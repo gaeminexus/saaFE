@@ -137,7 +137,7 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
                     <ol class="niveles">
                       @for (n of ea.niveles ?? []; track n.idNivel) {
                         <li [class.hecho]="n.decision === 1" [class.negado]="n.decision === 2" [class.actual]="n.orden === ea.nivelPendiente">
-                          <b>Nivel {{ n.orden }} · {{ n.nombre }}</b>
+                          <b>Nivel {{ n.orden }} · {{ n.nombre }}@if (n.esComite) { <span class="chip nivel">Comité</span> }</b>
                           <small>
                             @if (n.decision === 1) { Aprobó {{ n.aprobadoPor }} · {{ formatFecha(n.fecha) }} }
                             @else if (n.decision === 2) { Negó {{ n.aprobadoPor }} · {{ formatFecha(n.fecha) }} }
@@ -158,11 +158,14 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
                       <button mat-stroked-button color="warn" type="button" [disabled]="procesando()" (click)="decidir('rechazar')"><mat-icon>block</mat-icon> Rechazar</button>
                       <button mat-stroked-button type="button" [disabled]="procesando()" (click)="decidir('devolver')"><mat-icon>undo</mat-icon> Devolver</button>
                     }
-                    @if (!s.excepcionUsuario && (s.estado === 1 || s.estado === 2 || s.estado === 3)) {
-                      <button mat-button type="button" [disabled]="procesando()" (click)="decidir('excepcion')" title="Solo la registra un usuario del nivel Comité"><mat-icon>gavel</mat-icon> Excepción de capacidad</button>
+                    @if (estadoAprobacion()?.puedeExcepcion) {
+                      <button mat-button type="button" [disabled]="procesando()" (click)="decidir('excepcion')"><mat-icon>gavel</mat-icon> Excepción de capacidad</button>
                     }
                     @if (procesando()) { <mat-spinner diameter="22"></mat-spinner> }
                   </div>
+                  @if (!cargandoEstado() && estadoAprobacion() && !estadoAprobacion()!.puedeExcepcion && !s.excepcionUsuario && (s.estado === 1 || s.estado === 2 || s.estado === 3)) {
+                    <p class="nota">La excepción de capacidad la registra un usuario del nivel Comité cuando la evaluación no pasa. Si la solicitud nunca se evaluó, evalúe la capacidad primero (en la pantalla de ingreso).</p>
+                  }
                   @if (s.estado === 2 && !puedeAprobar() && !cargandoEstado()) {
                     <p class="nota">No le corresponde aprobar en este momento: su usuario no es del nivel pendiente, o ya aprobó otro nivel. Aun así puede rechazar o devolver si pertenece a algún nivel.</p>
                   }

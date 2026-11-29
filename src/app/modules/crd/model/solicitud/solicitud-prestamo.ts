@@ -221,6 +221,8 @@ export interface NivelEstadoSolicitud {
   idNivel: number;
   orden: number;
   nombre: string;
+  /** El nivel lleva la marca NVAPCMTE (Comité). */
+  esComite?: boolean;
   usuarios: string[] | null;
   aprobadoPor: string | null;
   fecha: unknown;
@@ -235,6 +237,8 @@ export interface EstadoAprobacionSolicitud {
   nivelPendiente: number | null;
   totalNiveles: number;
   puedeAprobar: boolean;
+  /** true si quien consulta es de un nivel Comité, la solicitud admite excepción (1, 2 o 3), la evaluación guardada NO pasa y aún no hay excepción. */
+  puedeExcepcion?: boolean;
   mensaje: string | null;
   motivoSinCuentaDestino: string | null;
 }
