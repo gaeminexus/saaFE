@@ -88,3 +88,44 @@ se queda en 500 con texto, porque un 409 con JSON podría mostrarse como JSON cr
 - Un préstamo con un evento suelto (pago manual) de la misma fecha y valor que el depósito de un cobro aprobado (ver `c45-1`). Procesar sin
   omisión: error `POSIBLE_COBRO_DUPLICADO`. Con omisión y motivo: se procesa. Con omisión y motivo vacío: `OMISION_SIN_MOTIVO`.
 - Revisar la observación del cobro y la del préstamo, y el SQL 390.
+
+---
+
+## L-9 — Registro y reenvío del cobro con referencia «9»/«09» (campos nuevos, FE)
+
+**Origen:** L-9 (lote 36, saaBE `docs/logica-negocio/crd/L9-COBRO-DUPLICADO-REFERENCIA-9.md`, rama `ear/siguiente`).
+
+Con referencia «9»/«09», `POST /cbcr/registrar` y `POST /cbcr/{id}/reenviar` rechazan con un error cuyo texto empieza por
+`POSIBLE_COBRO_DUPLICADO: …` si hay otro cobro igual: mismo préstamo, valor de la línea y fecha de afectación (cualquier cuenta), o la
+misma entidad, cuenta, fecha y valor (DS-01). Ambos aceptan dos campos **opcionales** nuevos en el cuerpo:
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `omitirControlDuplicado` | boolean | `true` = registrar igual |
+| `motivoOmision` | string | Obligatorio con `true` (no vacío): sin él, `OMISION_SIN_MOTIVO`. Con motivo queda la constancia `[OMISION-COBRO-DUPLICADO] …` en la observación del cobro |
+
+Modelos TS: `SolicitudRegistroCobro` y `SolicitudEdicionCobro` (`src/app/modules/crd/model/cobros/cobro-credito.ts`).
+
+### Pantallas (FE)
+
+Si el error empieza por `POSIBLE_COBRO_DUPLICADO` (se reconoce por el **prefijo**), se abre `CobroDuplicadoDialogComponent` con el texto del
+backend y dos salidas:
+- **No registrar**: cancela; se muestra el rechazo como cualquier otro error (y el comprobante ya subido se descarta como siempre).
+- **Es otro depósito: registrar con motivo**: motivo obligatorio; reenvía el **mismo cuerpo** con `omitirControlDuplicado: true` y `motivoOmision`.
+
+`OMISION_SIN_MOTIVO` y cualquier otro error se muestran tal cual. La lógica es única: `enviarConOmisionDeDuplicado(dialog, solicitud, enviar)`
+en `src/app/modules/crd/util/omision-cobro-duplicado.ts`, usada en:
+- `registrar`: `pago-prestamo-dialog`, `abono-capital-dialog`, `precancelacion-dialog` (`dialog/pagos/`) y `cobros-personales`.
+- `reenviar`: `proceso-credito` (corregir y reenviar un cobro rechazado).
+
+⚠️ `POST /cbcr/{id}/procesar` también acepta los campos (c45-1), pero **la pantalla de procesar todavía no tiene este diálogo** (no se
+tocó en L-9). El registro de recepción de valores de seguro (`recepcion-valores-seguro`) usa otro servicio y no pasa por `/cbcr/registrar`.
+
+### Forma real del error en registrar / reenviar (corrección L-9)
+
+`CobroCreditoRest.respuestaErrorFechaAfectacion` responde un **String plano** (declarado `application/json`), no `{"mensaje": …}`, con un
+prefijo: `Error al registrar el cobro: POSIBLE_COBRO_DUPLICADO: …` o `Error al reenviar el cobro {id}: …`. Es 500; 400 solo para
+`FECHA_AFECTACION_*`, `PERIODO_CERRADO` y `CARTERA_CERRADA`. Por eso el FE:
+- `CobroCreditoService.normalizarError` usa el cuerpo como mensaje cuando es un String (quita comillas JSON si las trae); con objeto sigue
+  tomando `mensaje`. Un 400 con texto «Error al …» se trata como rechazo de negocio, no como `errorCliente`.
+- Reconoce el código con `includes('POSIBLE_COBRO_DUPLICADO')` (no con `startsWith`) y el diálogo muestra el texto desde el código.

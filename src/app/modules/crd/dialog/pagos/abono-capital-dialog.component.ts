@@ -19,6 +19,8 @@ import { CobroRegistradoDialogComponent } from './cobro-registrado-dialog.compon
 import { ContextoPrestamo, SalidaDialogoPago } from './contexto-prestamo';
 import { ReciboOperacionDialogComponent } from './recibo-operacion-dialog.component';
 import { RespaldoCobroComponent } from './respaldo-cobro.component';
+import { enviarConOmisionDeDuplicado } from '../../util/omision-cobro-duplicado';
+import { SolicitudRegistroCobro, ResultadoRegistroCobro } from '../../model/cobros/cobro-credito';
 
 type Paso = 'datos' | 'comparativa';
 
@@ -496,8 +498,7 @@ export class AbonoCapitalDialogComponent {
       return;
     }
 
-    this.cobroCreditoService
-      .registrar({
+    enviarConOmisionDeDuplicado<SolicitudRegistroCobro, ResultadoRegistroCobro>(this.dialog, {
         idEntidad: this.data.idEntidad ?? 0,
         tipoOperacion: 'ABONO_CAPITAL',
         idCuentaBancaria: cuenta.codigo,
@@ -517,8 +518,7 @@ export class AbonoCapitalDialogComponent {
             aportes: aportes.length ? aportes : undefined,
           },
         ],
-      })
-      .subscribe((resp) => {
+      }, (s) => this.cobroCreditoService.registrar(s)).subscribe((resp) => {
         this.aplicando.set(false);
         if (!resp.exito || !resp.resultado) {
           this.errorCodigo.set(resp.errorCliente ? 'ERROR_CLIENTE' : '');
