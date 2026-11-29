@@ -212,10 +212,19 @@ export class CobroCreditoService {
    */
   private normalizarError<T>(e: HttpErrorResponse): ResultadoOperacionCobro<T> {
     const cuerpo = e.error;
+    // Dos formas de error conviven: `{"mensaje": "..."}` (objeto) y, en registrar/reenviar (`respuestaErrorFechaAfectacion`
+    // del REST), un String plano con prefijo («Error al registrar el cobro: POSIBLE_COBRO_DUPLICADO: …») declarado como JSON.
+    // El string se usa como mensaje (sin comillas JSON si las trae).
+    const textoPlano = typeof cuerpo === 'string' ? cuerpo.trim().replace(/^"([\s\S]*)"$/, '$1').trim() : '';
     const mensajeCuerpo =
-      cuerpo && typeof cuerpo === 'object' && typeof cuerpo.mensaje === 'string' ? cuerpo.mensaje : null;
+      cuerpo && typeof cuerpo === 'object' && typeof cuerpo.mensaje === 'string'
+        ? cuerpo.mensaje
+        : textoPlano || null;
+    // Un 400 con texto del backend («Error al …») es un rechazo de negocio (FECHA_AFECTACION_*, PERIODO_CERRADO,
+    // CARTERA_CERRADA), no el 400 de RESTEasy por una clave desconocida del DTO.
+    const esRechazoDeNegocio = !!mensajeCuerpo && (typeof cuerpo === 'object' || /^Error al /.test(mensajeCuerpo));
 
-    if (e.status === 400) {
+    if (e.status === 400 && !esRechazoDeNegocio) {
       return {
         exito: false,
         errorCliente: true,

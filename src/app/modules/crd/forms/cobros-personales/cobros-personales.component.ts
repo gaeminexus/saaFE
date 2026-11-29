@@ -56,6 +56,8 @@ import { PrestamoService } from '../../service/prestamo.service';
 import { ComponentesPagados, SaldoPrestamoService } from '../../service/saldo-prestamo.service';
 import { TipoAporteService } from '../../service/tipo-aporte.service';
 import { VigenciaContratoService } from '../../service/vigencia-contrato.service';
+import { enviarConOmisionDeDuplicado } from '../../util/omision-cobro-duplicado';
+import { SolicitudRegistroCobro, ResultadoRegistroCobro } from '../../model/cobros/cobro-credito';
 
 /**
  * Los tipos de aporte del socio que esta pantalla puede cobrar (docs/crd/
@@ -1579,8 +1581,7 @@ export class CobrosPersonalesComponent implements OnDestroy {
     ];
     const valorTotal = +detalles.reduce((s, d) => s + d.valor, 0).toFixed(2);
 
-    this.cobroCreditoService
-      .registrar({
+    enviarConOmisionDeDuplicado<SolicitudRegistroCobro, ResultadoRegistroCobro>(this.dialog, {
         idEntidad: entidad.codigo,
         tipoOperacion,
         idCuentaBancaria: cuenta.codigo,
@@ -1592,8 +1593,7 @@ export class CobrosPersonalesComponent implements OnDestroy {
         observacion,
         usuario,
         detalles,
-      })
-      .subscribe((resp) => {
+      }, (s) => this.cobroCreditoService.registrar(s)).subscribe((resp) => {
         this.registrando.set(false);
         if (!resp.exito || !resp.resultado) {
           this.errorOperacion.set(resp.mensaje ?? 'No se pudo registrar el cobro.');

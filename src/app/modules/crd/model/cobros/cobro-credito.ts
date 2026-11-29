@@ -61,6 +61,12 @@ export interface SolicitudRegistroCobro {
   observacion?: string | null;
   usuario: string;
   detalles: DetalleCobroCredito[];
+  /**
+   * L-9 (docs/crd/API-OMISION-COBRO-DUPLICADO.md): omitir el control de cobro duplicado (referencia «9»/«09») tras un
+   * `POSIBLE_COBRO_DUPLICADO`. Con `true` el `motivoOmision` es obligatorio (si no: `OMISION_SIN_MOTIVO`). Opcionales.
+   */
+  omitirControlDuplicado?: boolean;
+  motivoOmision?: string;
 }
 
 /** HTTP 201. */
@@ -100,6 +106,12 @@ export interface SolicitudEdicionCobro {
   observacion?: string | null;
   detalles: DetalleCobroCredito[];
   usuario: string;
+  /**
+   * L-9 (docs/crd/API-OMISION-COBRO-DUPLICADO.md): omitir el control de cobro duplicado (referencia «9»/«09») tras un
+   * `POSIBLE_COBRO_DUPLICADO`. Con `true` el `motivoOmision` es obligatorio (si no: `OMISION_SIN_MOTIVO`). Opcionales.
+   */
+  omitirControlDuplicado?: boolean;
+  motivoOmision?: string;
 }
 
 // ══════════════ POST /cbcr/{id}/procesar ══════════════

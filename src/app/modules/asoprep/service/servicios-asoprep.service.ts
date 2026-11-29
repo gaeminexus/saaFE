@@ -105,8 +105,10 @@ export class ServiciosAsoprepService {
    * Procesa la carga a nombre de quien pulsa «Procesar» (`docs/crd/API-PROCESAR-CARGA-CON-USUARIO.md`).
    * `usuario` es obligatorio: sin él el backend responde 400 y no procesa nada.
    */
-  aplicarPagosArchivoPetro(idCargaArchivo: number, usuario: string): Observable<any | null> {
-    const wsEndpoint = `/aplicarPagosArchivoPetro/${idCargaArchivo}?usuario=${encodeURIComponent(usuario)}`;
+  aplicarPagosArchivoPetro(idCargaArchivo: number, usuario: string, motivoExcepcionAlerta?: string): Observable<any | null> {
+    // L-10: con alerta de cuadre en la carga, el backend exige `motivoExcepcionAlerta` (parámetro de consulta, opcional).
+    const motivo = motivoExcepcionAlerta?.trim() ? `&motivoExcepcionAlerta=${encodeURIComponent(motivoExcepcionAlerta.trim())}` : '';
+    const wsEndpoint = `/aplicarPagosArchivoPetro/${idCargaArchivo}?usuario=${encodeURIComponent(usuario)}${motivo}`;
     const url = `${ServiciosAsoprep.RS_ASGN}${wsEndpoint}`;
     return this.http.post<any>(url, {}).pipe(catchError(this.handleError));
   }

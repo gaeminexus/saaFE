@@ -235,3 +235,18 @@
   background-color: $warning-color;
   color: white;
 }
+
+.aviso-redondeos {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fff4e5;
+  border: 1px solid #f5c26b;
+  color: #7a4a00;
+  word-break: break-word;
+
+  mat-icon { flex-shrink: 0; }
+}
