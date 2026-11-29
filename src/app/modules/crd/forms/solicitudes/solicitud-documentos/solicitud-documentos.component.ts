@@ -1,0 +1,288 @@
+import { DecimalPipe } from '@angular/common';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
+import { forkJoin } from 'rxjs';
+
+import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { ComprobanteViewerComponent } from '../../../dialog/cobros/comprobante-viewer.component';
+import { TipoAdjunto } from '../../../model/tipo-adjunto';
+import { TipoRequisitoPrestamo } from '../../../model/tipo-requisito-prestamo';
+import { AdjuntoSolicitud, RequisitoSolicitud, SolicitudPrestamo } from '../../../model/solicitud/solicitud-prestamo';
+import { SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
+import { TipoAdjuntoService } from '../../../service/tipo-adjunto.service';
+import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-prestamo.service';
+
+/**
+ * Requisitos (RQPR), adjuntos (ADJN) e informe legal de una solicitud. Los requisitos y adjuntos cuelgan de la solicitud
+ * (`idSolicitud`, sin préstamo). Un adjunto se sube en dos llamadas (archivo y fila) con nombre único; el tope de 10 MB se valida
+ * aquí porque el servidor no lo aplica. Las marcas del informe legal («vigente» y «cubre el monto») las confirma Asesoría Legal.
+ */
+@Component({
+  selector: 'app-solicitud-documentos',
+  standalone: true,
+  imports: [
+    DecimalPipe,
+    FormsModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+    MatSelectModule,
+    ComprobanteViewerComponent,
+  ],
+  template: `
+    <div class="sd">
+      @if (cargando()) { <mat-spinner diameter="24"></mat-spinner> }
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+      <h4>Requisitos</h4>
+      @if (!tiposRequisito().length) { <p class="ayuda">No hay requisitos configurados.</p> }
+      @for (t of tiposRequisito(); track t.codigo) {
+        <div class="req">
+          <mat-checkbox [checked]="cumplido(t.codigo)" [disabled]="!editable() || guardando()" (change)="marcarRequisito(t, $event.checked)">{{ t.nombre }}</mat-checkbox>
+        </div>
+      }
+
+      <h4>Informe legal de la garantía</h4>
+      <p class="ayuda">Lo confirma Asesoría Legal. Solo se exige en reestructuraciones con garantía prendaria o hipotecaria.</p>
+      <div class="informe">
+        <mat-checkbox [ngModel]="vigente()" (ngModelChange)="vigente.set($event)" [disabled]="!permiteInforme()" name="ilVigente">Vigente</mat-checkbox>
+        <mat-checkbox [ngModel]="cubre()" (ngModelChange)="cubre.set($event)" [disabled]="!permiteInforme()" name="ilCubre">Cubre el monto</mat-checkbox>
+        <button mat-stroked-button type="button" [disabled]="!permiteInforme() || guardando()" (click)="guardarInforme()">Guardar marcas</button>
+        @if (solicitud().informeLegalUsuario) {
+          <small>Última marca: {{ solicitud().informeLegalUsuario }}</small>
+        }
+      </div>
+
+      <h4>Adjuntos</h4>
+      @if (editable()) {
+        <div class="subida">
+          <mat-form-field appearance="outline">
+            <mat-label>Tipo de documento *</mat-label>
+            <mat-select [ngModel]="tipoAdjunto()" (ngModelChange)="tipoAdjunto.set($event)" name="tipoAdj">
+              @for (t of tiposAdjunto(); track t.codigo) { <mat-option [value]="t.codigo">{{ t.nombre }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Observación</mat-label>
+            <input matInput maxlength="500" [ngModel]="observacion()" (ngModelChange)="observacion.set($event)" name="obsAdj" />
+          </mat-form-field>
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.gif,.doc,.docx,.xls,.xlsx,.txt" (change)="elegirArchivo($event)" />
+          <button mat-flat-button color="primary" type="button" [disabled]="!tipoAdjunto() || !archivo() || guardando()" (click)="subir()">
+            <mat-icon>upload_file</mat-icon> Subir
+          </button>
+        </div>
+        @if (archivo(); as a) { <small>{{ a.name }} · {{ (a.size / 1024) | number: '1.0-0' }} KB</small> }
+      }
+      @for (a of adjuntos(); track a.codigo) {
+        <div class="adjunto">
+          <div>
+            <b>{{ nombreTipoAdjunto(a) }}</b> · {{ a.nombreArchivo }}
+            @if (a.observacion) { <small> — {{ a.observacion }}</small> }
+          </div>
+          <div class="acc">
+            <button mat-button type="button" (click)="visor.set(visor() === a.urlArchivo ? null : a.urlArchivo)">
+              <mat-icon>visibility</mat-icon> {{ visor() === a.urlArchivo ? 'Ocultar' : 'Ver' }}
+            </button>
+            @if (editable()) {
+              <button mat-button color="warn" type="button" [disabled]="guardando()" (click)="quitar(a)"><mat-icon>delete</mat-icon> Quitar</button>
+            }
+          </div>
+        </div>
+        @if (visor() === a.urlArchivo) { <app-comprobante-viewer [ruta]="a.urlArchivo"></app-comprobante-viewer> }
+      }
+      @if (!adjuntos().length) { <p class="ayuda">Sin adjuntos.</p> }
+    </div>
+  `,
+  styles: [
+    `
+      h4 { margin: 1rem 0 0.4rem; }
+      .ayuda { color: #64748b; margin: 0 0 0.4rem; font-size: 0.88rem; }
+      .error { color: #b71c1c; }
+      .informe { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+      .subida { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
+      .adjunto { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 1px solid #e2e8f0; padding: 0.4rem 0; }
+    `,
+  ],
+})
+export class SolicitudDocumentosComponent {
+  private servicio = inject(SolicitudPrestamoService);
+  private tiposRequisitoSvc = inject(TipoRequisitoPrestamoService);
+  private tiposAdjuntoSvc = inject(TipoAdjuntoService);
+
+  solicitud = input.required<SolicitudPrestamo>();
+  editable = input(false);
+  /** La solicitud cambió (por las marcas del informe legal). */
+  actualizada = output<SolicitudPrestamo>();
+
+  tiposRequisito = signal<TipoRequisitoPrestamo[]>([]);
+  tiposAdjunto = signal<TipoAdjunto[]>([]);
+  requisitos = signal<RequisitoSolicitud[]>([]);
+  adjuntos = signal<AdjuntoSolicitud[]>([]);
+
+  cargando = signal(false);
+  guardando = signal(false);
+  error = signal('');
+
+  tipoAdjunto = signal<number | null>(null);
+  observacion = signal('');
+  archivo = signal<File | null>(null);
+  visor = signal<string | null>(null);
+  vigente = signal(false);
+  cubre = signal(false);
+
+  /** Las marcas del informe legal se pueden guardar en INGRESADA, EN_APROBACION y DEVUELTA. */
+  permiteInforme = computed(() => [1, 2, 3].includes(this.solicitud().estado ?? 0));
+
+  constructor() {
+    effect(() => {
+      const s = this.solicitud();
+      this.vigente.set(s.informeLegalVigente === 1);
+      this.cubre.set(s.informeLegalCubre === 1);
+    });
+    effect(() => {
+      const id = this.solicitud().codigo;
+      if (id) this.cargar(id);
+    });
+  }
+
+  private cargar(id: number): void {
+    this.cargando.set(true);
+    this.error.set('');
+    forkJoin({
+      tr: this.tiposRequisitoSvc.getAll(),
+      ta: this.tiposAdjuntoSvc.getAll(),
+      rq: this.servicio.requisitos(id),
+      ad: this.servicio.adjuntos(id),
+    }).subscribe({
+      next: ({ tr, ta, rq, ad }) => {
+        this.tiposRequisito.set((tr ?? []).filter((t) => t.estado == null || t.estado === 1));
+        this.tiposAdjunto.set((ta ?? []).filter((t) => t.estado == null || t.estado === 1));
+        this.requisitos.set(rq);
+        this.adjuntos.set(ad);
+        this.cargando.set(false);
+      },
+      error: (e) => {
+        this.error.set(textoErrorSolicitud(e));
+        this.cargando.set(false);
+      },
+    });
+  }
+
+  private requisitoDe(idTipo: number): RequisitoSolicitud | undefined {
+    return this.requisitos().find((r) => r.tipoRequisitoPrestamo?.codigo === idTipo);
+  }
+
+  cumplido(idTipo: number): boolean {
+    return this.requisitoDe(idTipo)?.validado === 1;
+  }
+
+  marcarRequisito(tipo: TipoRequisitoPrestamo, marcado: boolean): void {
+    const id = this.solicitud().codigo;
+    if (!id) return;
+    const existente = this.requisitoDe(tipo.codigo);
+    this.guardando.set(true);
+    this.error.set('');
+    this.servicio
+      .guardarRequisito(
+        {
+          ...(existente ?? {}),
+          tipoRequisitoPrestamo: { codigo: tipo.codigo },
+          validado: marcado ? 1 : 0,
+          idSolicitud: id,
+          estado: 1,
+          observacion: existente?.observacion ?? null,
+        },
+        usuarioSesion(),
+        this.servicio.ahoraLocalIso(),
+      )
+      .subscribe({
+        next: (r) => {
+          this.guardando.set(false);
+          this.requisitos.update((l) => [...l.filter((x) => x.tipoRequisitoPrestamo?.codigo !== tipo.codigo), r]);
+        },
+        error: (e) => {
+          this.guardando.set(false);
+          this.error.set(textoErrorSolicitud(e));
+          this.cargar(id);
+        },
+      });
+  }
+
+  guardarInforme(): void {
+    const id = this.solicitud().codigo;
+    if (!id) return;
+    this.guardando.set(true);
+    this.error.set('');
+    this.servicio.informeLegal(id, { usuario: usuarioSesion(), vigente: this.vigente(), cubreMonto: this.cubre() }).subscribe({
+      next: (s) => {
+        this.guardando.set(false);
+        this.actualizada.emit(s);
+      },
+      error: (e) => {
+        this.guardando.set(false);
+        this.error.set(textoErrorSolicitud(e));
+      },
+    });
+  }
+
+  elegirArchivo(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const f = input.files?.[0] ?? null;
+    input.value = '';
+    if (!f) return;
+    const problema = this.servicio.problemaDelArchivo(f);
+    this.error.set(problema ?? '');
+    this.archivo.set(problema ? null : f);
+  }
+
+  subir(): void {
+    const s = this.solicitud();
+    const tipo = this.tipoAdjunto();
+    const f = this.archivo();
+    if (!s.codigo || !tipo || !f) return;
+    this.guardando.set(true);
+    this.error.set('');
+    this.servicio.subirAdjunto(s.codigo, s.idEntidad, tipo, f, this.observacion().trim(), usuarioSesion()).subscribe({
+      next: (a) => {
+        this.guardando.set(false);
+        this.adjuntos.update((l) => [...l, a]);
+        this.archivo.set(null);
+        this.observacion.set('');
+      },
+      error: (e) => {
+        this.guardando.set(false);
+        this.error.set(textoErrorSolicitud(e));
+      },
+    });
+  }
+
+  quitar(a: AdjuntoSolicitud): void {
+    if (!a.codigo) return;
+    this.guardando.set(true);
+    this.servicio.quitarAdjunto(a.codigo).subscribe({
+      next: () => {
+        this.guardando.set(false);
+        this.adjuntos.update((l) => l.filter((x) => x.codigo !== a.codigo));
+        if (this.visor() === a.urlArchivo) this.visor.set(null);
+      },
+      error: (e) => {
+        this.guardando.set(false);
+        this.error.set(textoErrorSolicitud(e));
+      },
+    });
+  }
+
+  nombreTipoAdjunto(a: AdjuntoSolicitud): string {
+    return this.tiposAdjunto().find((t) => t.codigo === a.tipoAdjunto?.codigo)?.nombre ?? a.tipoAdjunto?.nombre ?? 'Documento';
+  }
+}

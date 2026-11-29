@@ -173,6 +173,22 @@ export class MenucreditosComponent {
       ],
     },
     {
+      // Módulo de solicitudes (separado del préstamo). Con saa.crd.solicitudesSeparadas apagada, las pantallas muestran el aviso.
+      // Los permisos son los de «Préstamos» hasta que se creen los propios del módulo.
+      displayName: 'Solicitudes',
+      iconName: 'request_page',
+      idPermiso: Permisos.CRD_PRESTAMOS,
+      route: '/menucreditos/solicitud-edit',
+      children: [
+        {
+          displayName: 'Ingreso',
+          iconName: 'note_add',
+          idPermiso: Permisos.CRD_PRESTAMOS_INGRESO,
+          route: '/menucreditos/solicitud-edit',
+        },
+      ],
+    },
+    {
       displayName: 'Prestamos',
       iconName: 'account_balance',
       idPermiso: Permisos.CRD_PRESTAMOS,

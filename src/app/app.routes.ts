@@ -1382,6 +1382,16 @@ export const routes: Routes = [
         canDeactivate: [canDeactivateGuard],
       },
       {
+        path: 'solicitud-edit',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-edit/solicitud-edit.component').then((m) => m.SolicitudEditComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'solicitud-edit/:id',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-edit/solicitud-edit.component').then((m) => m.SolicitudEditComponent),
+        canActivate: [authGuard],
+      },
+      {
         path: 'prestamo-edit',
         loadComponent: () => import('./modules/crd/forms/prestamo/prestamo-edit/prestamo-edit.component').then((m) => m.PrestamoEditComponent),
         canActivate: [authGuard],
