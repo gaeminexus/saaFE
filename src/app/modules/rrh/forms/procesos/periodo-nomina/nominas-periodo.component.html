@@ -95,6 +95,16 @@
             >
               <mat-icon>person_remove</mat-icon>
             </button>
+            @if (fila.excluida) {
+              <button
+                mat-icon-button
+                (click)="onReincorporar(fila)"
+                [disabled]="!permiteAcciones || !fila.excluida"
+                matTooltip="Reincorporar al período"
+              >
+                <mat-icon>person_add</mat-icon>
+              </button>
+            }
           </td>
         </ng-container>
 

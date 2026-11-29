@@ -47,6 +47,7 @@ export class NominasPeriodoComponent implements OnChanges {
 
   @Output() recalcular = new EventEmitter<number>();
   @Output() excluir = new EventEmitter<{ idEmpleado: number; nombre: string }>();
+  @Output() reincorporar = new EventEmitter<{ idEmpleado: number; nombre: string }>();
 
   columnas = [
     'empleado',
@@ -178,6 +179,10 @@ export class NominasPeriodoComponent implements OnChanges {
 
   onExcluir(fila: any): void {
     this.excluir.emit({ idEmpleado: fila.empleado?.codigo, nombre: fila.nombreEmpleado });
+  }
+
+  onReincorporar(fila: any): void {
+    this.reincorporar.emit({ idEmpleado: fila.empleado?.codigo, nombre: fila.nombreEmpleado });
   }
 
   /** Resumen: una fila por colaborador. Dice quién no cuadra. */
