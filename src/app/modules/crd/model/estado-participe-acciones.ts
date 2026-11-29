@@ -31,3 +31,44 @@ export interface PreviaCesante {
   aportes: AporteDejaDeDescontarse[] | null;
   advertencia: string | null;
 }
+
+/**
+ * Fallecimiento (saaBE docs/logica-negocio/crd/API-FALLECIMIENTO-PARTICIPE.md):
+ *  · GET  /rest/entd/{id}/previaFallecimiento?fechaDeceso=yyyy-MM-dd
+ *  · POST /rest/entd/{id}/registrarFallecimiento  (multipart)
+ */
+export interface PrestamoVivoPreviaFallecimiento {
+  idPrestamo: number;
+  idAsoprep: number | string | null;
+  producto: string | null;
+  estado: string | number | null;
+  capital: number | null;
+  interes: number | null;
+  mora: number | null;
+  desgravamen: number | null;
+  seguroIncendio: number | null;
+  total: number | null;
+}
+
+export interface AportePreviaFallecimiento {
+  nombre: string;
+  saldo: number | null;
+  clase: 'CESANTIA' | 'JUBILACION' | 'RENDIMIENTO' | 'POR_ENTREGAR' | 'OTRO' | string;
+}
+
+export interface BeneficiarioPreviaFallecimiento {
+  nombre: string;
+  porcentaje: number | null;
+}
+
+export interface PreviaFallecimiento {
+  estadoActual: number | string | null;
+  puede: boolean;
+  motivo: string | null;
+  prestamosVivos: PrestamoVivoPreviaFallecimiento[] | null;
+  totalDeudaAlDeceso: number | null;
+  aportes: AportePreviaFallecimiento[] | null;
+  beneficiarios: BeneficiarioPreviaFallecimiento[] | null;
+  sepelioRegistrado: boolean | null;
+  advertencias: string[] | null;
+}

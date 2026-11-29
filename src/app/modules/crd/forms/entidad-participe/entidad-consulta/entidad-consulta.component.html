@@ -357,6 +357,11 @@
                   <mat-icon>person_add</mat-icon>
                 </button>
               }
+              @if (puedeRegistrarFallecimiento(entidad)) {
+                <button mat-icon-button (click)="registrarFallecimiento(entidad)" matTooltip="Registrar fallecimiento">
+                  <mat-icon>sentiment_very_dissatisfied</mat-icon>
+                </button>
+              }
               @if (estadosManuales().length) {
                 <button
                   mat-icon-button

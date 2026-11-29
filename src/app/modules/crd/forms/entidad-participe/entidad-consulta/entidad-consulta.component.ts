@@ -28,6 +28,7 @@ import { ExportService } from '../../../../../shared/services/export.service';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../../shared/model/permisos';
 import { AccionEstadoParticipeDialogComponent } from '../../../dialog/estado-participe/accion-estado-participe-dialog.component';
+import { RegistrarFallecimientoDialogComponent } from '../../../dialog/estado-participe/registrar-fallecimiento-dialog.component';
 import { CodigoEstadoParticipe } from '../../../model/estado-participe';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { AuditoriaDialogComponent, CambiarEstadoDialogData } from '../../../dialog/auditoria-dialog/auditoria-dialog.component';
@@ -958,6 +959,44 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
   /** «Reintegrar a activo»: solo CESANTE. */
   puedeReintegrar(entidad: Entidad): boolean {
     return entidad?.idEstado === CodigoEstadoParticipe.CESANTE;
+  }
+
+  /** «Registrar fallecimiento»: desde 1, 2, 4, 6, 7, 8 o 9 (no desde 3 ni 5). */
+  puedeRegistrarFallecimiento(entidad: Entidad): boolean {
+    const e = entidad?.idEstado;
+    return (
+      e === CodigoEstadoParticipe.ACTIVO ||
+      e === CodigoEstadoParticipe.CESANTE ||
+      e === CodigoEstadoParticipe.CESANTE_DESAFILIADO ||
+      e === CodigoEstadoParticipe.JUBILADO_APORTANTE ||
+      e === CodigoEstadoParticipe.JUBILADO_PASIVO ||
+      e === CodigoEstadoParticipe.ACTIVO_EN_MORA ||
+      e === CodigoEstadoParticipe.NUEVO
+    );
+  }
+
+  registrarFallecimiento(entidad: Entidad): void {
+    if (!entidad?.codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(RegistrarFallecimientoDialogComponent, {
+            width: '800px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+            disableClose: true,
+            data: { idEntidad: entidad.codigo, nombre: entidad.razonSocial ?? '' },
+          })
+          .afterClosed()
+          .subscribe((hecho?: boolean) => {
+            if (!hecho) return;
+            this.snackBar.open('Fallecimiento registrado', 'Cerrar', { duration: 4000 });
+            this.refrescarEstado(entidad);
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
   }
 
   pasarACesante(entidad: Entidad): void {

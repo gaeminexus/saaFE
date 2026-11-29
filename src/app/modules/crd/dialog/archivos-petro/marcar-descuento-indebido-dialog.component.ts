@@ -24,6 +24,8 @@ import { Prestamo } from '../../model/prestamo';
 import { DescuentoIndebidoService } from '../../service/descuento-indebido.service';
 import { EntidadService } from '../../service/entidad.service';
 import { PrestamoService } from '../../service/prestamo.service';
+import { TipoAporteService } from '../../service/tipo-aporte.service';
+import { CodigoEstadoParticipe } from '../../model/estado-participe';
 import { criterioEntidadPorCodigoPetro } from '../../util/rol-participe';
 
 export interface MarcarDescuentoIndebidoDialogData {
@@ -101,12 +103,12 @@ export interface MarcarDescuentoIndebidoResultado {
         @if (forma() === 'APORTE') {
           <mat-form-field appearance="outline" class="campo">
             <mat-label>Tipo de aporte *</mat-label>
-            <mat-select [ngModel]="tipoAporte()" (ngModelChange)="tipoAporte.set($event)" name="tipoAporteDescuento" [disabled]="cargando() || !tiposAporte().length">
-              @for (t of tiposAporte(); track t.idTipoAporte) {
+            <mat-select [ngModel]="tipoAporte()" (ngModelChange)="tipoAporte.set($event)" name="tipoAporteDescuento" [disabled]="cargando() || !tiposOfrecidos().length">
+              @for (t of tiposOfrecidos(); track t.idTipoAporte) {
                 <mat-option [value]="t.idTipoAporte">{{ nombreTipo(t) }}</mat-option>
               }
             </mat-select>
-            @if (!cargando() && !tiposAporte().length) {
+            @if (!cargando() && !tiposOfrecidos().length) {
               <mat-hint>El partícipe no tiene aportes de cesantía ni de jubilación</mat-hint>
             }
           </mat-form-field>
@@ -186,11 +188,16 @@ export class MarcarDescuentoIndebidoDialogComponent implements OnInit {
   motivo = signal('');
 
   tiposAporte = signal<{ idTipoAporte: number; nombre: string }[]>([]);
+  /** Tipos que solo aplican a un partícipe fallecido (excedente del desgravamen). */
+  tiposExtra = signal<{ idTipoAporte: number; nombre: string }[]>([]);
+  tiposOfrecidos = computed(() => [...this.tiposAporte(), ...this.tiposExtra()]);
   prestamos = signal<Prestamo[]>([]);
   cargando = signal(false);
   errorContexto = signal('');
   private entidadCodigo: number | null = null;
   private contextoCargado = false;
+  private fallecido = false;
+  static readonly TIPO_EXCEDENTE_DESGRAVAMEN = 'EXCEDENTE DE DESGRAVAMEN POR ENTREGAR';
 
   /** Máximo marcable: lo sin aplicar; si el BE no lo manda, lo descontado. */
   get maximo(): number {
@@ -222,6 +229,7 @@ export class MarcarDescuentoIndebidoDialogComponent implements OnInit {
     private servicio: DescuentoIndebidoService,
     private entidadService: EntidadService,
     private prestamoService: PrestamoService,
+    private tipoAporteService: TipoAporteService,
   ) {}
 
   ngOnInit(): void {}
@@ -263,6 +271,7 @@ export class MarcarDescuentoIndebidoDialogComponent implements OnInit {
           return;
         }
         this.entidadCodigo = entidad.codigo;
+        this.fallecido = entidad.idEstado === CodigoEstadoParticipe.CESANTE_FALLECIDO;
         this.cargarTiposYPrestamos(entidad.codigo);
       },
       error: (error) => {
@@ -274,7 +283,7 @@ export class MarcarDescuentoIndebidoDialogComponent implements OnInit {
   }
 
   private cargarTiposYPrestamos(entidad: number): void {
-    let pendientes = 2;
+    let pendientes = 2 + (this.fallecido ? 1 : 0);
     const fin = () => {
       if (--pendientes === 0) this.cargando.set(false);
     };
@@ -285,6 +294,20 @@ export class MarcarDescuentoIndebidoDialogComponent implements OnInit {
       if (tipos === null) this.errorContexto.set('No se pudieron consultar los tipos de aporte del partícipe.');
       fin();
     });
+
+    if (this.fallecido) {
+      // Partícipe fallecido: además de cesantía/jubilación, el tipo del excedente del desgravamen (se busca por nombre).
+      this.tipoAporteService.getAll().subscribe({
+        next: (tipos) => {
+          const t = (tipos ?? []).find(
+            (x) => x.nombre?.trim().toUpperCase() === MarcarDescuentoIndebidoDialogComponent.TIPO_EXCEDENTE_DESGRAVAMEN,
+          );
+          if (t) this.tiposExtra.set([{ idTipoAporte: t.codigo, nombre: t.nombre }]);
+          fin();
+        },
+        error: () => fin(),
+      });
+    }
 
     const dbEntidad = new DatosBusqueda();
     dbEntidad.asignaValorConCampoPadre(TipoDatosBusqueda.LONG, 'entidad', 'codigo', String(entidad), TipoComandosBusqueda.IGUAL);
