@@ -1022,11 +1022,18 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
     reader.readAsText(file, 'UTF-8');
   }
 
+  /** Une las advertencias presentes de una misma respuesta en un solo texto, para que un snackbar no tape al otro. */
+  private unirAdvertencias(...avisos: (string | null | undefined)[]): string {
+    return avisos.filter((a): a is string => typeof a === 'string' && a.trim() !== '').join(' ');
+  }
+
   /** Reacciona a los campos NUEVOS de la respuesta del proceso XML (reembolso). */
   private procesarRespuestaReembolso(resp: any, doc: DocumentoCxp): void {
     if (!resp) return;
-    if (resp.advertenciaReembolso) {
-      this.snackBar.open(resp.advertenciaReembolso, 'Cerrar', { duration: 8000, panelClass: ['warning-snackbar'] });
+    // G04: si además trae `advertenciaValoresTerceros` (bomberos/basura de planilla eléctrica no leídos), van juntas en un solo aviso.
+    const avisoReembolso = this.unirAdvertencias(resp.advertenciaReembolso, resp.advertenciaValoresTerceros);
+    if (avisoReembolso) {
+      this.snackBar.open(avisoReembolso, 'Cerrar', { duration: 10000, panelClass: ['warning-snackbar'] });
     }
     if (resp.reembolsoManualPendiente || resp.contabilizacionPendiente) {
       const idFactura = resp.idFacturaCompra || resp.idDocumentoBD || doc.idDocumentoBD;
@@ -1095,8 +1102,10 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
           const accion = hayAsiento ? 'Imprimir asiento' : 'Cerrar';
           // Se registró bien; un segundo snack taparía al primero, así que sale uno solo: la
           // advertencia si hay (que ya implica el registro) o el éxito.
-          const snackRef = resp?.advertenciaAplicacion
-            ? this.snackBar.open(resp.advertenciaAplicacion, accion, { duration: 10000, panelClass: ['warning-snackbar'] })
+          // G04: `advertenciaValoresTerceros` se une a `advertenciaAplicacion` en el mismo aviso.
+          const aviso = this.unirAdvertencias(resp?.advertenciaAplicacion, resp?.advertenciaValoresTerceros);
+          const snackRef = aviso
+            ? this.snackBar.open(aviso, accion, { duration: 10000, panelClass: ['warning-snackbar'] })
             : this.snackBar.open(`Registrado: ${resp?.mensaje || 'OK'}`, accion, { duration: hayAsiento ? 10000 : 4000, panelClass: ['snack-success'] });
           if (hayAsiento) {
             snackRef.onAction().subscribe(() => this.imprimirAsiento(idAsiento, resp?.asiento));
