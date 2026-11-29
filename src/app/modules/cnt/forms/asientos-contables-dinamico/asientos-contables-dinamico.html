@@ -295,6 +295,8 @@
                   {{ detalle.centroCosto }}
                   <span class="tipo-badge tipo-movimiento">MOV</span>
                 </span>
+                } @else if (detalle.sinCentro) {
+                <span class="sin-centro-requerido">Requerido</span>
                 } @else {
                 <span class="sin-centro">-</span>
                 }
