@@ -197,7 +197,15 @@
                       [ngModelOptions]="{standalone: true}"></textarea>
           </mat-form-field>
 
-          @if (!est.cuadra) {
+          @if (!est.cuadra && hayExcedente(est)) {
+            <div class="paso1-motivo-bloqueo">
+              <mat-icon>info</mat-icon>
+              <span>
+                Las transferencias superan lo descontado en {{ formatMonto(-est.diferencia) }}. Si ese excedente no tiene dueño, al
+                confirmar puede llevarlo a otros ingresos (pide un motivo).
+              </span>
+            </div>
+          } @else if (!est.cuadra) {
             <div class="paso1-motivo-bloqueo">
               <mat-icon>block</mat-icon>
               <span>
@@ -208,14 +216,14 @@
           }
 
           <button mat-raised-button color="accent"
-                  [disabled]="!est.cuadra || confirmando()"
+                  [disabled]="!(est.cuadra || hayExcedente(est)) || confirmando()"
                   (click)="confirmarRecepcion()">
             @if (confirmando()) {
               <mat-spinner diameter="20"></mat-spinner>
             } @else {
               <mat-icon>check_circle</mat-icon>
             }
-            Confirmar recepción del dinero
+            {{ !est.cuadra && hayExcedente(est) ? 'Confirmar recepción (excedente a otros ingresos)' : 'Confirmar recepción del dinero' }}
           </button>
         </div>
       }
