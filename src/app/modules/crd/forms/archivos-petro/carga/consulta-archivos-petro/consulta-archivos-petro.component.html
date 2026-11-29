@@ -109,6 +109,10 @@
         </div>
       </mat-card-content>
 
+      @if (carga.alertaCuadre) {
+        <app-alerta-cuadre-banner [alerta]="carga.alertaCuadre" />
+      }
+
       <mat-card-actions align="end">
         <button mat-button color="primary" (click)="verDetalle(carga)">
           <mat-icon>visibility</mat-icon>

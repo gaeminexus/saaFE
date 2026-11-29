@@ -50,6 +50,9 @@
   <!-- Área de contenido -->
   @if (!isLoading && cargaArchivo) {
     <div class="content-area">
+      <!-- L-10: alerta de cuadre de la carga -->
+      <app-alerta-cuadre-banner [alerta]="cargaArchivo.alertaCuadre" />
+
       <!-- Información del archivo -->
       <div class="file-info-section">
         <mat-card class="file-info-card">

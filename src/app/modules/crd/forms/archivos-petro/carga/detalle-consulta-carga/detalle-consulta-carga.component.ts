@@ -63,6 +63,8 @@ import { DestinoSobranteService } from '../../../../service/destino-sobrante.ser
 import { criterioEntidadPorCodigoPetro, entidadCorrespondeACodigoPetro } from '../../../../util/rol-participe';
 import { ProcesoArchivoErrorDialogComponent } from '../../../../dialog/archivos-petro/proceso-archivo-error-dialog/proceso-archivo-error-dialog.component';
 import { usuarioSesion } from '../../../../../../shared/services/usuario-sesion';
+import { ejecutarConExcepcionDeAlerta } from '../../../../util/alerta-cuadre-carga';
+import { AlertaCuadreBannerComponent } from '../../alerta-cuadre-banner/alerta-cuadre-banner.component';
 
 const RUBRO_ESTADOS_CARGA = 166;
 const RUBRO_NOVEDADES_CARGA = 169;
@@ -126,7 +128,7 @@ interface ResultadoCargaPrestamo {
 @Component({
   selector: 'app-detalle-consulta-carga.component',
   standalone: true,
-  imports: [CommonModule, MaterialFormModule],
+  imports: [CommonModule, MaterialFormModule, AlertaCuadreBannerComponent],
   templateUrl: './detalle-consulta-carga.component.html',
   styleUrl: './detalle-consulta-carga.component.scss'
 })
@@ -1077,7 +1079,13 @@ export class DetalleConsultaCargaComponent implements OnInit, AfterViewInit {
         // Quien pulsa «Procesar»; se lee antes de marcar el archivo como procesado.
         const usuario = usuarioSesion();
         this.archivoYaProcesado.set(true);
-        this.serviciosAsoprepService.aplicarPagosArchivoPetro(this.cargaArchivo!.codigo!, usuario).subscribe({
+        ejecutarConExcepcionDeAlerta(
+          this.dialog,
+          this.cargaArchivo!.alertaCuadre,
+          (motivo) => this.serviciosAsoprepService.aplicarPagosArchivoPetro(this.cargaArchivo!.codigo!, usuario, motivo),
+          () => this.archivoYaProcesado.set(false),
+          'aplicar los pagos de la carga',
+        ).subscribe({
           next: () => {
             this.snackBar.open('Archivo procesado exitosamente. Los registros han sido generados en el sistema.', 'Cerrar', { duration: 5000 });
           },

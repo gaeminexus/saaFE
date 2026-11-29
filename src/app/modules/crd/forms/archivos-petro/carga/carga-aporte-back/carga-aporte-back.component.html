@@ -62,6 +62,8 @@
 
   <!-- Área de contenido -->
   <div class="content-area">
+    <!-- L-10: alerta de cuadre de la carga -->
+    <app-alerta-cuadre-banner [alerta]="cargaArchivoActual?.alertaCuadre" />
     @if (cargaExitosa()) {
       <!-- Mensaje de éxito final -->
       <div class="success-state">
