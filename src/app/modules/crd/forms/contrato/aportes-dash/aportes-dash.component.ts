@@ -9,6 +9,11 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Permisos } from '../../../../../shared/model/permisos';
+import { PermisosService } from '../../../../../shared/services/permisos.service';
+import { RecuperarPagoIndebidoDialogComponent } from '../../../dialog/aportes/recuperar-pago-indebido-dialog.component';
 
 import { AporteService } from '../../../service/aporte.service';
 import { EntidadService } from '../../../service/entidad.service';
@@ -110,7 +115,10 @@ export class AportesDashComponent implements OnInit {
     private entidadService: EntidadService,
     private tipoAporteService: TipoAporteService,
     private exportService: ExportService,
-    private funcionesDatos: FuncionesDatosService
+    private funcionesDatos: FuncionesDatosService,
+    private permisosService: PermisosService,
+    private dialog: MatDialog,
+    private snackBar: MatSnackBar
   ) {
     this.filtrosForm.get('tipoAporte')!.valueChanges.subscribe((valor) => this.tipoAporteFiltro.set(valor));
   }
@@ -188,6 +196,39 @@ export class AportesDashComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  /**
+   * N-6b (D-251): «Recuperar pago indebido» — debita de la cesantía personal (y, si no alcanza, de la jubilación personal) del partícipe.
+   * Permiso: el de Devolución de aportes (también debita la cuenta individual con asiento). Al registrar, recarga el estado de cuenta.
+   */
+  recuperarPagoIndebido(): void {
+    const idEmpresa = parseInt(localStorage.getItem('idSucursal') || '0', 10);
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_DEVOLUCION_DE_APORTES,
+      () => {
+        if (!idEmpresa) {
+          this.snackBar.open('No hay empresa seleccionada. Vuelva a iniciar sesión.', 'Cerrar', { duration: 4000 });
+          return;
+        }
+        this.dialog
+          .open(RecuperarPagoIndebidoDialogComponent, {
+            data: { idEmpresa, idEntidad: this.codigoEntidad, nombre: this.entidad()?.razonSocial ?? null },
+            width: '680px',
+            maxWidth: '95vw',
+            disableClose: true,
+            autoFocus: false,
+          })
+          .afterClosed()
+          .subscribe((registrado?: boolean) => {
+            if (registrado) {
+              this.snackBar.open('Recupero registrado.', 'Cerrar', { duration: 5000 });
+              this.cargarEstadoCuenta();
+            }
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
   }
 
   aplicarFiltros(): void {
