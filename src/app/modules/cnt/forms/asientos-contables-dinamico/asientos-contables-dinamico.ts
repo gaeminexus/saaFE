@@ -165,9 +165,19 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
     private periodoService: PeriodoService
   ) {}
 
+  /**
+   * N-8 (b1): `saa.cxp.centroCostoObligatorio`, leído de `GET /cncs/obligatorio` al abrir la pantalla (si falla,
+   * false). El bloqueo al agregar, la validación al grabar y las marcas de «Requerido» corren SOLO si es true.
+   */
+  centroObligatorio = false;
+
   ngOnInit(): void {
     this.initializeForm();
     this.cargarRubros();
+    this.centroCostoService.obligatorio().subscribe((o) => {
+      this.centroObligatorio = o;
+      this.actualizarGridDetalles();
+    });
 
     // Cargar datos paralelos
     Promise.all([this.cargarCuentasPlan(), this.cargarCentrosCosto()]).then(() => {
@@ -622,7 +632,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
     const centro = grupo.get('centroCosto');
     if (!centro) return;
     const cuenta = grupo.get('cuenta')?.value as PlanCuenta | null;
-    if (cuenta && this.cuentaRequiereCentroCosto(cuenta)) {
+    if (this.centroObligatorio && cuenta && this.cuentaRequiereCentroCosto(cuenta)) {
       centro.setValidators([Validators.required]);
     } else {
       centro.clearValidators();
@@ -718,7 +728,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
 
     // N-8 (b1): una cuenta que maneja centro de costo no entra al grid sin él (la celda del grid es de solo
     // lectura: después no habría cómo agregarlo). El control queda touched para que salga el mat-error.
-    if (this.cuentaRequiereCentroCosto(cuenta) && !centroCosto) {
+    if (this.centroObligatorio && this.cuentaRequiereCentroCosto(cuenta) && !centroCosto) {
       this.aplicarRequisitoCentroCosto(ultimoControl);
       ultimoControl.get('centroCosto')?.markAsTouched();
       this.snackBar.open(`La cuenta ${cuenta.nombre} requiere centro de costo`, 'Cerrar', {
@@ -1619,7 +1629,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
 
   /** N-8 (b1): la línea del grid tiene una cuenta que maneja centro de costo y no trae ninguno. */
   private lineaSinCentroRequerido(item: CuentaItem): boolean {
-    return !!item.cuenta && this.cuentaRequiereCentroCosto(item.cuenta) && !item.centroCosto;
+    return this.centroObligatorio && !!item.cuenta && this.cuentaRequiereCentroCosto(item.cuenta) && !item.centroCosto;
   }
 
   /**
@@ -2113,6 +2123,8 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
    */
   validarCentrosCostos(): { valido: boolean; errores: string[] } {
     const errores: string[] = [];
+    // N-8 (b1): sin la propiedad en el backend el centro no es obligatorio y no se valida nada aquí.
+    if (!this.centroObligatorio) return { valido: true, errores };
 
     // Las líneas que se graban salen del GRID (cuentasDebeGrid/cuentasHaberGrid); los FormArrays solo son el
     // respaldo cuando los dos grids están vacíos (ver grabarDetallesDelAsiento). Se revisa lo que de verdad se envía.
