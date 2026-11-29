@@ -82,8 +82,8 @@
             <button
               mat-icon-button
               (click)="onRecalcular(fila)"
-              [disabled]="!permiteAcciones"
-              matTooltip="Recalcular este colaborador"
+              [disabled]="!permiteAcciones || fila.excluida"
+              [matTooltip]="fila.excluida ? 'Empleado excluido del período' : 'Recalcular este colaborador'"
             >
               <mat-icon>refresh</mat-icon>
             </button>
