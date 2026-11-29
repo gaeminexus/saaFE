@@ -465,15 +465,6 @@
         </button>
         <button
           mat-icon-button
-          color="accent"
-          (click)="cambiarEstadoPrestamo(prestamo, $event)"
-          matTooltip="Cambiar Estado"
-          class="estado-action-button"
-        >
-          <mat-icon>swap_horiz</mat-icon>
-        </button>
-        <button
-          mat-icon-button
           color="warn"
           (click)="generarPDFPrestamo(prestamo, $event)"
           matTooltip="Generar PDF del Préstamo"
@@ -767,14 +758,6 @@
               >
                 <mat-icon>visibility</mat-icon>
               </button>
-              <button
-                mat-icon-button
-                (click)="cambiarEstadoCuota(detalle.detalle, $event)"
-                matTooltip="Cambiar Estado"
-                color="accent"
-              >
-                <mat-icon>swap_horiz</mat-icon>
-              </button>
             </td>
             <td mat-footer-cell *matFooterCellDef></td>
           </ng-container>
@@ -915,15 +898,6 @@
           >
             <mat-icon>description</mat-icon>
           </button>
-          <button
-            mat-icon-button
-            class="estado-button"
-            (click)="cambiarEstadoTipoAporte(tipoAporte, $event)"
-            matTooltip="Cambio de Estado"
-            color="accent"
-          >
-            <mat-icon>swap_horiz</mat-icon>
-          </button>
           <button mat-icon-button class="expand-button">
             <mat-icon>{{ tipoAporte.expandido ? 'expand_less' : 'expand_more' }}</mat-icon>
           </button>
@@ -982,14 +956,6 @@
                 color="primary"
               >
                 <mat-icon>visibility</mat-icon>
-              </button>
-              <button
-                mat-icon-button
-                (click)="cambiarEstadoAporte(aporte, $event)"
-                matTooltip="Cambiar Estado"
-                color="accent"
-              >
-                <mat-icon>swap_horiz</mat-icon>
               </button>
             </td>
           </ng-container>
