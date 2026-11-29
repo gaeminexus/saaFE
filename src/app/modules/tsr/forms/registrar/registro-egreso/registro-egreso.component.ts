@@ -419,6 +419,8 @@ export class RegistroEgresoComponent implements OnInit {
       return false;
     }
 
+    if (this.centroObligatorio && this.regIdCentroCosto == null) return false;
+
     return this.regIdProducto != null
       && !!this.regDescripcion.trim()
       && this.regValorNumerico > 0
@@ -509,8 +511,10 @@ export class RegistroEgresoComponent implements OnInit {
     });
   }
 
-  /** N-8 (b2): centro de costo del egreso (opcional). Se conserva entre registros seguidos; `nuevo()` lo borra. */
+  /** N-8 (b2): centro de costo del egreso (opcional; requerido solo si el backend lo declara obligatorio). Se conserva entre registros seguidos; `nuevo()` lo borra. */
   regIdCentroCosto: number | null = null;
+  /** `saa.cxp.centroCostoObligatorio` (lo carga el selector). El asiento del egreso se arma al confirmar el pago: sin centro, fallaría tarde en tesorería. */
+  centroObligatorio = false;
 
   /** Se conserva el grupo: se cargan varios seguidos. */
   limpiar(): void {
