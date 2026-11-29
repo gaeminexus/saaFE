@@ -87,6 +87,8 @@ export interface RegistrarEgresoRequest {
   debitoAutomatico?: boolean;
   referencia?: string;
   observacion?: string;
+  /** N-8 (b2): centro de costo del egreso (activo, de movimiento). OPCIONAL: el backend lo exige solo con su propiedad. */
+  idCentroCosto?: number;
   idUsuario: number;
   /** Ver FormaPagoAplicacion (2 transferencia, 3 cheque, 4 débito automático). */
   formaPago?: number;

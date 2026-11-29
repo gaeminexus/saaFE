@@ -59,7 +59,7 @@
         </button>
         @if (REGISTRO_LOTE_DISPONIBLE) {
           <button mat-raised-button color="accent" (click)="registrarLote()" [disabled]="loteBloqueado()"
-                  matTooltip="Registra y contabiliza todos los documentos de la carga que ya tengan XML">
+                  matTooltip="Registra y contabiliza todos los documentos de la carga que ya tengan XML. Pide un centro de costo, que se aplica a todos los documentos del lote.">
             <mat-icon>playlist_add_check</mat-icon> Registrar y contabilizar
           </button>
         }

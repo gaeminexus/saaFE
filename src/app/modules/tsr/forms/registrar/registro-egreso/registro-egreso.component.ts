@@ -17,6 +17,7 @@ import { TipoDatosBusqueda as TipoDatos } from '../../../../../shared/model/dato
 import { DetalleRubro } from '../../../../../shared/model/detalle-rubro';
 import { FormaPagoAplicacion, FORMA_PAGO_LABELS } from '../../../../../shared/model/pagos-cobros/catalogos-aplicacion-pago';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
+import { SelectorCentroCostoComponent } from '../../../../../shared/components/selector-centro-costo/selector-centro-costo.component';
 import { DetalleRubroService } from '../../../../../shared/services/detalle-rubro.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { ImprimirAsientoService } from '../../../../../shared/services/imprimir-asiento.service';
@@ -53,7 +54,7 @@ import { idUsuarioSesion, MENSAJE_SIN_USUARIO_SESION } from '../../../../../shar
 @Component({
   selector: 'app-registro-egreso',
   standalone: true,
-  imports: [CommonModule, FormsModule, MaterialFormModule],
+  imports: [CommonModule, FormsModule, MaterialFormModule, SelectorCentroCostoComponent],
   templateUrl: './registro-egreso.component.html',
   styleUrls: ['./registro-egreso.component.scss'],
 })
@@ -418,6 +419,8 @@ export class RegistroEgresoComponent implements OnInit {
       return false;
     }
 
+    if (this.centroObligatorio && this.regIdCentroCosto == null) return false;
+
     return this.regIdProducto != null
       && !!this.regDescripcion.trim()
       && this.regValorNumerico > 0
@@ -452,6 +455,8 @@ export class RegistroEgresoComponent implements OnInit {
       idCuentaDestinoTitular: this.pagarConAnticipo() ? undefined : (this.regIdCuentaDestino ?? undefined),
       idAnticipo: this.pagarConAnticipo() ? (this.regIdAnticipo() ?? undefined) : undefined,
       observacion: this.regObservacion.trim() || undefined,
+      // N-8 (b2): opcional; solo viaja si se eligió.
+      ...(this.regIdCentroCosto != null ? { idCentroCosto: this.regIdCentroCosto } : {}),
       idUsuario: idUsuario,
     }).subscribe({
       next: (resp) => {
@@ -506,6 +511,11 @@ export class RegistroEgresoComponent implements OnInit {
     });
   }
 
+  /** N-8 (b2): centro de costo del egreso (opcional; requerido solo si el backend lo declara obligatorio). Se conserva entre registros seguidos; `nuevo()` lo borra. */
+  regIdCentroCosto: number | null = null;
+  /** `saa.cxp.centroCostoObligatorio` (lo carga el selector). El asiento del egreso se arma al confirmar el pago: sin centro, fallaría tarde en tesorería. */
+  centroObligatorio = false;
+
   /** Se conserva el grupo: se cargan varios seguidos. */
   limpiar(): void {
     this.regIdProducto = null;
@@ -525,6 +535,7 @@ export class RegistroEgresoComponent implements OnInit {
   /** Empieza un registro nuevo desde cero: borra todo, incluido el grupo. */
   nuevo(): void {
     this.limpiar();
+    this.regIdCentroCosto = null;
     this.regGrupo = null;
     this.regIdGrupo = null;
     this.filtroProducto = '';

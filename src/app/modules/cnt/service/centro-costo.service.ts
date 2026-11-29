@@ -1,6 +1,6 @@
 import { HttpHeaders, HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable, catchError, of, throwError } from 'rxjs';
+import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { CentroCosto } from '../model/centro-costo';
 import { ServiciosCnt } from './ws-cnt';
 
@@ -22,6 +22,19 @@ export class CentroCostoService {
     const url = `${ServiciosCnt.RS_CNCS}${wsGetById}`;
     return this.http.get<CentroCosto[]>(url).pipe(
       catchError(this.handleError)
+    );
+  }
+
+  /**
+   * N-8: ¿el backend exige centro de costo? (`GET /cncs/obligatorio` → `{obligatorio: boolean}`, la propiedad
+   * `saa.cxp.centroCostoObligatorio`). Una sola propiedad gobierna compras, gastos y asiento manual.
+   * Si la lectura falla se trata como `false`: no se bloquea la operación por un fallo de lectura, y el backend
+   * sigue siendo la última palabra cuando la propiedad está encendida.
+   */
+  obligatorio(): Observable<boolean> {
+    return this.http.get<{ obligatorio?: boolean }>(`${ServiciosCnt.RS_CNCS}/obligatorio`).pipe(
+      map((r) => r?.obligatorio === true),
+      catchError(() => of(false)),
     );
   }
 

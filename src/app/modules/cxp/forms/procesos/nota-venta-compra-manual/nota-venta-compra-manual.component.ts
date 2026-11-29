@@ -9,6 +9,8 @@ import { FuncionesDatosService, TipoFormatoFechaBackend } from '../../../../../s
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
+import { SelectorCentroCostoComponent } from '../../../../../shared/components/selector-centro-costo/selector-centro-costo.component';
+import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { TitularSelectorDialogComponent } from '../../../../../shared/components/titular-selector-dialog/titular-selector-dialog.component';
 import { Titular } from '../../../../tsr/model/titular';
 import { ProductoPago } from '../../../model/producto_pago';
@@ -54,7 +56,7 @@ const RUBRO_POR_CLASIFICAR = 3;
 @Component({
   selector: 'app-nota-venta-compra-manual',
   standalone: true,
-  imports: [CommonModule, FormsModule, MaterialFormModule],
+  imports: [CommonModule, FormsModule, MaterialFormModule, SelectorCentroCostoComponent],
   templateUrl: './nota-venta-compra-manual.component.html',
   styleUrl: './nota-venta-compra-manual.component.scss',
 })
@@ -313,6 +315,7 @@ export class NotaVentaCompraManualComponent implements OnInit {
   // ─── VALIDAR Y GUARDAR ────────────────────────────────────
 
   private validar(): string | null {
+    if (this.centroObligatorio && this.idCentroCosto == null) return 'Elija el centro de costo del documento';
     if (!this.titular()) return 'Seleccione el proveedor';
     if (!this.form.numEstablecimiento.trim() || !this.form.numPtoEmision.trim() || !this.form.secuencial.trim()) {
       return 'Complete establecimiento, punto de emisión y secuencial';
@@ -327,6 +330,11 @@ export class NotaVentaCompraManualComponent implements OnInit {
     if (!(Number(this.form.total) > 0)) return 'El total de la nota de venta debe ser mayor que cero';
     return null;
   }
+
+  /** N-8 (b2): centro de costo del documento (requerido). Se conserva entre registros seguidos. */
+  idCentroCosto: number | null = null;
+  /** `saa.cxp.centroCostoObligatorio` (lo carga el selector). Sin la propiedad el centro es opcional, pero si se elige viaja. */
+  centroObligatorio = false;
 
   guardar(): void {
     const error = this.validar();
@@ -366,6 +374,7 @@ export class NotaVentaCompraManualComponent implements OnInit {
       // ISO local sin zona (yyyy-MM-ddT00:00:00) — nunca un Date crudo ni nada terminado en "Z".
       fecha: this.funcionesDatos.formatearFechaParaBackend(this.fechaControl.value, TipoFormatoFechaBackend.FECHA_HORA_ISO)!,
       observacion: this.form.observacion.trim() || undefined,
+      idCentroCosto: this.idCentroCosto ?? undefined,
       subtotal: Number(this.form.subtotal) || 0,
       subcero: Number(this.form.subcero) || 0,
       descuento: Number(this.form.descuento) || 0,
@@ -394,7 +403,7 @@ export class NotaVentaCompraManualComponent implements OnInit {
       },
       error: (err) => {
         this.guardando.set(false);
-        this.snackBar.open('Error al registrar la nota de venta: ' + mensajeDeError(err), 'Cerrar', { duration: 7000, panelClass: ['snack-error'] });
+        this.snackBar.open(mensajeErrorGuardadoFicha(err, 'Error al registrar la nota de venta'), 'Cerrar', { duration: 7000, panelClass: ['snack-error'] });
       },
     });
   }

@@ -43,6 +43,8 @@ export interface NotaVentaCompraManualRequest {
   autorizacion?: string;
   fecha: string;
   observacion?: string;
+  /** N-8 (b2): centro de costo del documento (activo, de movimiento). */
+  idCentroCosto?: number;
   subtotal: number;
   subcero?: number;
   descuento?: number;
