@@ -76,7 +76,20 @@ El (b1) del asiento manual también entra con el EAR.
 | tsr Gastos de caja chica | `registrarGasto` | `+ idCentroCosto` |
 | tsr Registro de egreso | el endpoint de `registro-egreso` (~l.452) | `+ idCentroCosto` (opcional en el FE si ninguna línea lo necesita; lo exige el BE con la propiedad) |
 
+| cxp bandeja: clasificar productos nuevos y registrar (cuando `registrarBD` responde `requiereProductos`) | `POST /carga-documentos/crearProductosYRegistrar/{idDocumentoCxp}` | `+ idCentroCosto` (lo encontró el FE el 2026-11-28; contabiliza igual que `registrarBD`) |
+
 El ingreso de tesorería no lleva centro: no es gasto.
+
+**Cuerpos exactos que manda el FE** (medidos por `omen-saa-2-fe`; `idUsuario` lo pone el servicio con el usuario de
+la sesión):
+1. `POST /carga-documentos/registrarBD/{id}`: `{ idEmpresa, idUsuario, esIntermediario?, idProductoIntermediario?, observacionAdicional?, idCentroCosto }`
+2. `POST /carga-documentos/registrarLote/{idCargaTxt}`: `{ idEmpresa, idUsuario, idCentroCosto }`
+3. `POST /fctc/manual`: `{ idEmpresa, idUsuario, idTitular, numEstablecimiento, numPtoEmision, secuencial, autorizacion?, fecha, observacion?, idCentroCosto, subtotal, subcero, descuento, pIVA, vIVA, total, detalles, formasPago? }`
+4. `POST /mvch/gasto`: `{ idCaja, fecha, valor, descripcion, observacion, idTitular?, numeroDocumento?, idCentroCosto, idUsuario, (tipoDocumento+idDocumento | idProducto) }`
+5. `POST /egrs/procesar`: `{ idEmpresa, idTitular?, idProductoPago, descripcion, valor, fecha, idCuentaDestinoTitular?, idAnticipo?, observacion?, idCentroCosto?, idUsuario }`
+6. `POST /carga-documentos/crearProductosYRegistrar/{idDocumentoCxp}`: `{ idEmpresa, idUsuario, productosConGrupo, idCentroCosto }`
+
+`idCentroCosto` puede ser nulo en todos cuando la obligatoriedad está apagada.
 
 **El FE:**
 - Un componente compartido de selección, `selector-centro-costo`, con el catálogo de `cnt/service/centro-costo.service.ts`
