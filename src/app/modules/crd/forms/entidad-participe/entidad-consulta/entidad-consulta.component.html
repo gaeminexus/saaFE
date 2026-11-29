@@ -347,6 +347,16 @@
               >
                 <mat-icon>person_play</mat-icon>
               </button>
+              @if (puedePasarACesante(entidad)) {
+                <button mat-icon-button color="warn" (click)="pasarACesante(entidad)" matTooltip="Pasar a cesante">
+                  <mat-icon>person_off</mat-icon>
+                </button>
+              }
+              @if (puedeReintegrar(entidad)) {
+                <button mat-icon-button color="primary" (click)="reintegrarActivo(entidad)" matTooltip="Reintegrar a activo">
+                  <mat-icon>person_add</mat-icon>
+                </button>
+              }
               @if (estadosManuales().length) {
                 <button
                   mat-icon-button

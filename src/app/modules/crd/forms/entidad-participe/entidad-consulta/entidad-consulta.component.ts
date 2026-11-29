@@ -27,6 +27,8 @@ import { TipoDatosBusqueda as TipoDatos } from '../../../../../shared/model/dato
 import { ExportService } from '../../../../../shared/services/export.service';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../../shared/model/permisos';
+import { AccionEstadoParticipeDialogComponent } from '../../../dialog/estado-participe/accion-estado-participe-dialog.component';
+import { CodigoEstadoParticipe } from '../../../model/estado-participe';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { AuditoriaDialogComponent, CambiarEstadoDialogData } from '../../../dialog/auditoria-dialog/auditoria-dialog.component';
 import {
@@ -945,6 +947,68 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
         },
         error: (mensaje: string) => this.snackBar.open(mensaje, 'Cerrar', { duration: 8000, panelClass: ['error-snackbar'] }),
       });
+  }
+
+  /** «Pasar a cesante»: solo ACTIVO, ACTIVO EN MORA o NUEVO. */
+  puedePasarACesante(entidad: Entidad): boolean {
+    const e = entidad?.idEstado;
+    return e === CodigoEstadoParticipe.ACTIVO || e === CodigoEstadoParticipe.ACTIVO_EN_MORA || e === CodigoEstadoParticipe.NUEVO;
+  }
+
+  /** «Reintegrar a activo»: solo CESANTE. */
+  puedeReintegrar(entidad: Entidad): boolean {
+    return entidad?.idEstado === CodigoEstadoParticipe.CESANTE;
+  }
+
+  pasarACesante(entidad: Entidad): void {
+    this.abrirAccionEstado(entidad, 'cesante');
+  }
+
+  reintegrarActivo(entidad: Entidad): void {
+    this.abrirAccionEstado(entidad, 'reintegro');
+  }
+
+  private abrirAccionEstado(entidad: Entidad, modo: 'cesante' | 'reintegro'): void {
+    if (!entidad?.codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(AccionEstadoParticipeDialogComponent, {
+            width: '680px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+            disableClose: true,
+            data: { modo, idEntidad: entidad.codigo, nombre: entidad.razonSocial ?? '' },
+          })
+          .afterClosed()
+          .subscribe((hecho?: boolean) => {
+            if (!hecho) return;
+            this.snackBar.open(modo === 'cesante' ? 'Partícipe pasado a cesante' : 'Partícipe reintegrado a activo', 'Cerrar', { duration: 4000 });
+            this.refrescarEstado(entidad);
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  /** Vuelve a leer la entidad y pone su estado nuevo en la tabla. */
+  private refrescarEstado(entidad: Entidad): void {
+    this.entidadService.getById(String(entidad.codigo)).subscribe((actual) => {
+      if (!actual) return;
+      const lista = this.entidades();
+      const i = lista.findIndex((e) => e.codigo === entidad.codigo);
+      if (i !== -1) {
+        lista[i].idEstado = actual.idEstado;
+        this.entidades.set([...lista]);
+      }
+      const data = this.dataSource.data;
+      const j = data.findIndex((e) => e.codigo === entidad.codigo);
+      if (j !== -1) {
+        data[j].idEstado = actual.idEstado;
+        this.dataSource.data = [...data];
+      }
+    });
   }
 
   /**
