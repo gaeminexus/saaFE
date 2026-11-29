@@ -405,6 +405,39 @@
     </mat-card>
     }
 
+    <!-- Solicitudes (módulo de solicitudes): aparte de los préstamos -->
+    @if (solicitudesHabilitadas && solicitudes.length > 0) {
+    <mat-card class="dashboard-card prestamos-card">
+      <mat-card-content>
+        <div class="search-box">
+          <button mat-stroked-button color="primary" (click)="toggleSolicitudes()">
+            {{ mostrarSolicitudes ? 'Ocultar solicitudes' : 'Solicitudes (' + solicitudes.length + ')' }}
+          </button>
+        </div>
+        @if (mostrarSolicitudes) {
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem">
+          <thead>
+            <tr><th style="text-align:left">N.º</th><th style="text-align:left">Operación</th><th style="text-align:right">Monto</th><th style="text-align:right">Plazo</th><th style="text-align:left">Estado</th><th style="text-align:left">Registro</th><th></th></tr>
+          </thead>
+          <tbody>
+            @for (s of solicitudes; track s.codigo) {
+            <tr>
+              <td><b>{{ s.codigo }}</b></td>
+              <td>{{ nombreOperacionSolicitud[s.operacion ?? 1] }}</td>
+              <td style="text-align:right">{{ s.montoSolicitado | number: '1.2-2' }}</td>
+              <td style="text-align:right">{{ s.plazo }}</td>
+              <td>{{ nombreEstadoSolicitud[s.estado ?? 1] }}</td>
+              <td>{{ formatoFechaSolicitud(s.fechaRegistro) }}</td>
+              <td><button mat-button color="primary" (click)="abrirSolicitud(s)">Abrir</button></td>
+            </tr>
+            }
+          </tbody>
+        </table>
+        }
+      </mat-card-content>
+    </mat-card>
+    }
+
     <!-- Tarjetas de Préstamos individuales -->
     @for (prestamo of prestamosVisibles; track prestamo.codigo) {
     <mat-card class="dashboard-card prestamos-card" [ngClass]="obtenerClaseTarjetaPrestamo(prestamo)" (click)="verDetallePrestamo(prestamo)">

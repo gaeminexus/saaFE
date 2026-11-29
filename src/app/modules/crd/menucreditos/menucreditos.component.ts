@@ -186,6 +186,18 @@ export class MenucreditosComponent {
           idPermiso: Permisos.CRD_PRESTAMOS_INGRESO,
           route: '/menucreditos/solicitud-edit',
         },
+        {
+          displayName: 'Consulta',
+          iconName: 'manage_search',
+          idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,
+          route: '/menucreditos/solicitud-consulta',
+        },
+        {
+          displayName: 'Dash',
+          iconName: 'monitoring',
+          idPermiso: Permisos.CRD_PRESTAMOS_DASH,
+          route: '/menucreditos/solicitud-dash',
+        },
       ],
     },
     {

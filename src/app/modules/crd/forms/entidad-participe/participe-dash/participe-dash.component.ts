@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, ViewChild, AfterViewInit, QueryList, ViewChildren } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, ViewChild, AfterViewInit, QueryList, ViewChildren, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSort } from '@angular/material/sort';
@@ -55,6 +55,13 @@ import { EstadoCuotaPrestamoService } from '../../../service/estado-cuota-presta
 import { PagoPrestamoService } from '../../../service/pago-prestamo.service';
 import { ParticipeService } from '../../../service/participe.service';
 import { PrestamoService } from '../../../service/prestamo.service';
+import {
+  CLASE_ESTADO_SOLICITUD,
+  NOMBRE_ESTADO_SOLICITUD,
+  NOMBRE_OPERACION_SOLICITUD,
+  SolicitudPrestamo,
+} from '../../../model/solicitud/solicitud-prestamo';
+import { ErrorSolicitud, SolicitudPrestamoService } from '../../../service/solicitud-prestamo.service';
 import { TipoAporteService } from '../../../service/tipo-aporte.service';
 
 const ESTADO_ACTIVO = "1";
@@ -174,6 +181,58 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   // 500 por lista vacía no puede pintarse igual que una caída genuina.
   errorAportes: string | null = null;
   errorPrestamos: string | null = null;
+
+  // ---- Módulo de solicitudes: «ver todos» lista SOLO préstamos; las solicitudes van en su propia sección ----
+  private solicitudService = inject(SolicitudPrestamoService);
+  /** `true` si el módulo de solicitudes está habilitado en el servidor (saa.crd.solicitudesSeparadas). */
+  solicitudesHabilitadas = false;
+  solicitudes: SolicitudPrestamo[] = [];
+  mostrarSolicitudes = false;
+  readonly nombreEstadoSolicitud = NOMBRE_ESTADO_SOLICITUD;
+  readonly claseEstadoSolicitud = CLASE_ESTADO_SOLICITUD;
+  readonly nombreOperacionSolicitud = NOMBRE_OPERACION_SOLICITUD;
+
+  /** Estados de PRST que son solicitudes en trámite: GENERADO (1), PENDIENTE (6) y RECHAZADO (7). */
+  private readonly ESTADOS_DE_SOLICITUD_EN_PRST = new Set<number>([1, 6, 7]);
+
+  /**
+   * Los préstamos que se muestran. Con el módulo de solicitudes habilitado, las solicitudes que todavía viven en PRST
+   * (1, 6, 7) no se mezclan con los préstamos: se ven en la sección «Solicitudes». Apagado, todo como hoy.
+   */
+  private get prestamosBase(): Prestamo[] {
+    if (!this.solicitudesHabilitadas) return this.prestamos;
+    return this.prestamos.filter((p) => {
+      const codigo = this.obtenerCodigoEstadoPrestamo(p);
+      return codigo == null || !this.ESTADOS_DE_SOLICITUD_EN_PRST.has(codigo);
+    });
+  }
+
+  private cargarSolicitudes(idEntidad: number): void {
+    this.solicitudService.porEntidad(idEntidad).subscribe({
+      next: (lista) => {
+        this.solicitudesHabilitadas = true;
+        this.solicitudes = lista ?? [];
+      },
+      error: (e) => {
+        // 409 SOLICITUDES_NO_HABILITADAS (u otro fallo): el dashboard queda como hoy.
+        this.solicitudesHabilitadas = false;
+        this.solicitudes = [];
+        if (!(e instanceof ErrorSolicitud && e.moduloApagado)) console.warn("No se pudieron cargar las solicitudes del partícipe", e);
+      },
+    });
+  }
+
+  toggleSolicitudes(): void {
+    this.mostrarSolicitudes = !this.mostrarSolicitudes;
+  }
+
+  abrirSolicitud(s: SolicitudPrestamo): void {
+    this.router.navigate(['/menucreditos/solicitud-edit', s.codigo]);
+  }
+
+  formatoFechaSolicitud(f: unknown): string {
+    return this.funcionesDatos.formatoFecha(f, 2) || '—';
+  }
 
   constructor(
     private entidadService: EntidadService,
@@ -2050,6 +2109,7 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
 
     this.isLoadingPrestamos = true;
     this.errorPrestamos = null;
+    this.cargarSolicitudes(this.entidadEncontrada.codigo);
 
     this.prestamoService.porEntidad(this.entidadEncontrada.codigo).subscribe({
       next: (prestamos: any) => {
@@ -2321,7 +2381,7 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   get estadosDisponiblesFiltroPrestamo(): Array<{ codigo: number; nombre: string }> {
     const estadosMap = new Map<number, string>();
 
-    this.prestamos.forEach((prestamo) => {
+    this.prestamosBase.forEach((prestamo) => {
       const codigoEstado = this.obtenerCodigoEstadoPrestamo(prestamo);
       if (codigoEstado == null) {
         return;
@@ -2340,21 +2400,22 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   }
 
   get prestamosVisibles(): Prestamo[] {
-    if (!this.prestamos || this.prestamos.length === 0) {
+    const base = this.prestamosBase;
+    if (!base || base.length === 0) {
       return [];
     }
 
     if (this.filtroEstadoPrestamo !== 'TODOS') {
-      return this.prestamos.filter(
+      return base.filter(
         (prestamo) => this.obtenerCodigoEstadoPrestamo(prestamo) === this.filtroEstadoPrestamo
       );
     }
 
     if (this.mostrarTodosPrestamos) {
-      return this.prestamos;
+      return base;
     }
 
-    return this.prestamos.filter((prestamo) => this.esEstadoPrioritarioPrestamo(prestamo));
+    return base.filter((prestamo) => this.esEstadoPrioritarioPrestamo(prestamo));
   }
 
   toggleVerTodosPrestamos(): void {

@@ -13,6 +13,7 @@ import {
   GaranteSolicitud,
   RequisitoSolicitud,
   ResultadoAprobacionSolicitud,
+  ResumenSolicitudes,
   SimulacionSolicitud,
   SolicitudDetalle,
   SolicitudEvento,
@@ -165,6 +166,16 @@ export class SolicitudPrestamoService {
     return this.http
       .get<EstadoAprobacionSolicitud>(`${this.base}/estadoAprobacion/${id}`, { params })
       .pipe(this.falla('No se pudo consultar el estado de aprobación.'));
+  }
+
+  /** Dashboard. Fechas yyyy-MM-dd (vacías = por defecto del servidor: el mes de hoy). */
+  resumen(filtros: { desde?: string; hasta?: string; idFilial?: number | null; idProducto?: number | null }): Observable<ResumenSolicitudes> {
+    let params = new HttpParams();
+    if (filtros.desde) params = params.set('desde', filtros.desde);
+    if (filtros.hasta) params = params.set('hasta', filtros.hasta);
+    if (filtros.idFilial != null) params = params.set('idFilial', String(filtros.idFilial));
+    if (filtros.idProducto != null) params = params.set('idProducto', String(filtros.idProducto));
+    return this.http.get<ResumenSolicitudes>(this.base + '/resumen', { params }).pipe(this.falla('No se pudo cargar el resumen.'));
   }
 
   // ------------------------------------------------------------------ garante

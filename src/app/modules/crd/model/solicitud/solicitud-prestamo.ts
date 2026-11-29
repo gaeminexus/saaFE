@@ -284,3 +284,43 @@ export interface CriterioSolicitud {
   campoOrderBy?: number;
   tipoOrden?: number;
 }
+
+/** GET /slpr/resumen */
+export interface CifraEstadoSolicitud {
+  estado: number;
+  nombre: string;
+  cantidad: number;
+  monto: number;
+}
+
+export interface TiempoPromedioSolicitud {
+  clave: string;
+  muestras: number;
+  diasPromedio: number;
+}
+
+export interface PendienteSolicitud {
+  idSolicitud: number;
+  idEntidad: number;
+  monto: number;
+  fechaEnvio: unknown;
+  dias: number;
+}
+
+export interface ResumenSolicitudes {
+  desde: unknown;
+  hasta: unknown;
+  total: number;
+  /** Siempre las seis filas (estados 1 a 6). */
+  porEstado: CifraEstadoSolicitud[];
+  /** Solo aparecen las claves con al menos una: NUEVO, NOVACION, REESTRUCTURACION. */
+  porOperacion: Record<string, number> | null;
+  /** Solo aparecen las claves con al menos una: CREDITO, APP. */
+  porCanal: Record<string, number> | null;
+  montoSolicitado: number;
+  montoAprobado: number;
+  tiempoPorEstado: TiempoPromedioSolicitud[] | null;
+  tiempoPorNivel: TiempoPromedioSolicitud[] | null;
+  /** Hasta 10; NO respeta el período ni los filtros: son las más antiguas de las que están hoy EN_APROBACION. */
+  pendientesMasViejas: PendienteSolicitud[] | null;
+}
