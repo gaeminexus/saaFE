@@ -24,6 +24,8 @@ import { PrestamoVivoPreviaFallecimiento } from '../../model/estado-participe-ac
 import { ComprobanteCobroService } from '../../service/comprobante-cobro.service';
 import { EstadoParticipeAccionesService } from '../../service/estado-participe-acciones.service';
 import { FallecimientoService } from '../../service/fallecimiento.service';
+import { CphdService } from '../../service/cphd.service';
+import { GarantePrestamoService } from '../../service/garante-prestamo.service';
 import { RespaldoCobroComponent } from '../pagos/respaldo-cobro.component';
 
 export interface DesgravamenFallecimientoDialogData {
@@ -132,6 +134,12 @@ function hoyLocal(): string {
                 @if (p.depositoCubreExigible === false) {
                   <p class="aviso"><mat-icon>warning</mat-icon><span>El depósito no cubre lo exigible a la fecha del deceso. Revise las advertencias de arriba antes de registrar.</span></p>
                 }
+                <div class="aviso-garante">
+                  <label class="etiqueta">Aviso al garante (opcional · PDF, imagen o Word)</label>
+                  <input type="file" accept=".pdf,.jpg,.jpeg,.png,.gif,.doc,.docx" (change)="elegirAviso($event)" />
+                  @if (aviso(); as a) { <span class="nombre-aviso">{{ a.name }}</span> }
+                  @if (errorAviso()) { <p class="error" role="alert">{{ errorAviso() }}</p> }
+                </div>
                 <mat-form-field appearance="outline" class="campo">
                   <mat-label>Modalidad del abono *</mat-label>
                   <mat-select [ngModel]="modalidad()" (ngModelChange)="modalidad.set($event)" name="modalidadAbono">
@@ -204,6 +212,9 @@ function hoyLocal(): string {
       .reparto .exceso { color: #166534; }
       .aviso { display: flex; gap: 0.5rem; background: #fff8e1; border: 1px solid #ffe082; color: #5d4037; padding: 0.4rem 0.7rem; border-radius: 6px; margin: 0.3rem 0; }
       .destinos { display: flex; flex-direction: column; margin-bottom: 0.4rem; }
+      .aviso-garante { margin: 0.4rem 0 0.8rem; }
+      .etiqueta { display: block; font-size: 0.85rem; color: #475569; margin-bottom: 0.25rem; }
+      .nombre-aviso { margin-left: 0.5rem; font-size: 0.85rem; color: #166534; }
       .nota { color: #475569; font-size: 0.85rem; margin: 0.2rem 0 0.5rem; }
       .error { color: #b71c1c; margin: 0.25rem 0 0.5rem; font-size: 0.88rem; }
       mat-dialog-actions { gap: 0.5rem; flex-wrap: wrap; }
@@ -215,6 +226,8 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
   private comprobantes = inject(ComprobanteCobroService);
   private accionesParticipe = inject(EstadoParticipeAccionesService);
   private servicio = inject(FallecimientoService);
+  private cphd = inject(CphdService);
+  private garantes = inject(GarantePrestamoService);
 
   readonly hoy = hoyLocal();
   readonly respaldo = viewChild(RespaldoCobroComponent);
@@ -236,6 +249,10 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
   tratamiento = signal<string | null>(null);
   /** 1 reduce plazo, 2 reduce cuota; obligatoria con GARANTE_SALDO_VIVO. */
   modalidad = signal<number | null>(null);
+  aviso = signal<File | null>(null);
+  errorAviso = signal('');
+  /** El desgravamen ya quedó registrado (si el aviso falla, no se puede registrar de nuevo). */
+  registrado = signal(false);
   destino = signal<string | null>(null);
   idPrestamoDestino = signal<number | null>(null);
   fechaCredito = signal('');
@@ -260,7 +277,7 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
 
   puedeRegistrar = computed(() => {
     const p = this.previa();
-    if (!p || this.enviando() || this.calculando()) return false;
+    if (!p || this.enviando() || this.calculando() || this.registrado()) return false;
     // El reparto mostrado tiene que ser el del valor que se va a registrar.
     if (this.valorNumero() === null || this.valorNumero() !== this.valorCalculado()) return false;
     if (!this.fechaCredito() || this.fechaCredito() > this.hoy) return false;
@@ -317,13 +334,27 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
     this.valorTexto.set(v);
   }
 
+  elegirAviso(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const f = input.files?.[0] ?? null;
+    input.value = '';
+    if (!f) return;
+    const problema = this.cphd.problemaDelArchivo(f);
+    this.errorAviso.set(problema ?? '');
+    this.aviso.set(problema ? null : f);
+  }
+
   nombreTratamiento(t: string): string {
     return NOMBRE_TRATAMIENTO_FALTANTE[t] ?? t;
   }
 
   elegirTratamiento(t: string): void {
     this.tratamiento.set(t);
-    if (t !== TRATAMIENTO_GARANTE_SALDO_VIVO) this.modalidad.set(null);
+    if (t !== TRATAMIENTO_GARANTE_SALDO_VIVO) {
+      this.modalidad.set(null);
+      this.aviso.set(null);
+      this.errorAviso.set('');
+    }
   }
 
   elegirDestino(d: string): void {
@@ -366,7 +397,39 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
   }
 
   cancelar(): void {
-    this.dialogRef.close(false);
+    // Si ya se registró (y solo falló el aviso), cerrar es avisar que el desgravamen quedó registrado.
+    this.dialogRef.close(this.registrado());
+  }
+
+  /**
+   * El aviso al garante es opcional y se sube DESPUÉS de registrar, como adjunto de la entidad del GARANTE con el código del
+   * registro como referencia. Si falla, el desgravamen ya está registrado: se avisa y se deja cerrar.
+   */
+  private subirAvisoYCerrar(idPrestamo: number, idRegistro: number | null): void {
+    const archivo = this.aviso();
+    if (!archivo || !idRegistro || this.tratamiento() !== TRATAMIENTO_GARANTE_SALDO_VIVO) {
+      this.enviando.set(false);
+      this.dialogRef.close(true);
+      return;
+    }
+    const falla = (e: unknown) => {
+      this.enviando.set(false);
+      this.errorEnvio.set(`El desgravamen quedó registrado, pero el aviso al garante no se pudo subir: ${typeof e === 'string' ? e : 'error desconocido'}. Súbalo después desde el expediente del garante.`);
+    };
+    this.garantes.porPrestamo(idPrestamo).subscribe({
+      next: (g) => {
+        const idGarante = g?.idEntidad ?? null;
+        if (!idGarante) return falla("el garante no es partícipe, no tiene entidad donde adjuntar");
+        this.cphd.crearAvisoGarante(idGarante, idRegistro, archivo, usuarioSesion()).subscribe({
+          next: () => {
+            this.enviando.set(false);
+            this.dialogRef.close(true);
+          },
+          error: falla,
+        });
+      },
+      error: () => falla("no se pudo consultar al garante"),
+    });
   }
 
   /**
@@ -408,9 +471,9 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
           usuario: usuarioSesion(),
         })
         .subscribe({
-          next: () => {
-            this.enviando.set(false);
-            this.dialogRef.close(true);
+          next: (registro) => {
+            this.registrado.set(true);
+            this.subirAvisoYCerrar(idPrestamo, registro?.codigo ?? null);
           },
           error: (mensaje: string) => {
             this.enviando.set(false);

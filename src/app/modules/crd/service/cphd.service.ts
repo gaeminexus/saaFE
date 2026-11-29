@@ -102,22 +102,31 @@ export class CphdService {
   }
 
   /**
-   * Crea el adjunto de la decisión del castigo (ADJN del partícipe fallecido, tipo «DECISION DE CASTIGO») en dos pasos: sube el
-   * archivo y crea la fila. Devuelve el código del adjunto, que va como `idAdjuntoDecision`.
+   * Crea un adjunto (ADJN) en dos pasos —sube el archivo y crea la fila— del tipo indicado por NOMBRE. Devuelve el código del
+   * adjunto. Si la fila no se puede crear, el archivo subido se borra para no dejarlo huérfano.
    */
-  crearAdjuntoDecisionCastigo(idEntidad: number, idCuenta: number, archivo: File, observacion: string, usuario: string): Observable<number> {
+  private crearAdjunto(
+    nombreTipo: string,
+    carpeta: string,
+    prefijoArchivo: string,
+    idEntidad: number,
+    idReferencia: number,
+    archivo: File,
+    observacion: string,
+    usuario: string,
+  ): Observable<number> {
     const problema = this.problemaDelArchivo(archivo);
     if (problema) return throwError(() => problema);
     return this.tiposAdjunto.getAll().pipe(
       map((tipos) => {
-        const t = (tipos ?? []).find((x) => (x.nombre ?? '').trim().toUpperCase() === NOMBRE_TIPO_ADJUNTO_CASTIGO);
-        if (!t) throw `El tipo de documento «${NOMBRE_TIPO_ADJUNTO_CASTIGO}» no está configurado (semilla 432).`;
+        const t = (tipos ?? []).find((x) => (x.nombre ?? '').trim().toUpperCase() === nombreTipo);
+        if (!t) throw `El tipo de documento «${nombreTipo}» no está configurado (semilla 432).`;
         return t.codigo;
       }),
       switchMap((idTipo) => {
         const ext = archivo.name.slice(archivo.name.lastIndexOf('.')).toLowerCase();
-        const nombre = `decision-castigo-${idCuenta}-${Date.now()}${ext}`;
-        return this.archivos.uploadFileCustomPath(archivo, `cphd/castigos/${idCuenta}`, nombre).pipe(
+        const nombre = `${prefijoArchivo}-${Date.now()}${ext}`;
+        return this.archivos.uploadFileCustomPath(archivo, carpeta, nombre).pipe(
           switchMap((resp) => {
             if (!resp?.success || !resp.filePath) return throwError(() => resp?.message || 'No se pudo subir el archivo.');
             const filePath = resp.filePath;
@@ -129,24 +138,36 @@ export class CphdService {
                 urlArchivo: filePath,
                 mimeType: archivo.type || null,
                 observacion: observacion || null,
-                idReferencia: idCuenta,
+                idReferencia,
                 fechaRegistro: this.ahoraLocalIso(),
                 usuarioRegistro: usuario,
               })
               .pipe(
                 map((a) => a.codigo),
                 catchError((e) => {
-                  this.archivos.deleteFile(filePath).subscribe({ error: () => undefined }); // no queda un archivo huérfano
-                  return throwError(() => mensajeDeError(e, 'No se pudo registrar el documento de la decisión.'));
+                  this.archivos.deleteFile(filePath).subscribe({ error: () => undefined });
+                  return throwError(() => mensajeDeError(e, 'No se pudo registrar el documento.'));
                 }),
               );
           }),
         );
       }),
-      catchError((e) => throwError(() => (typeof e === 'string' ? e : mensajeDeError(e, 'No se pudo crear el documento de la decisión.')))),
+      catchError((e) => throwError(() => (typeof e === 'string' ? e : mensajeDeError(e, 'No se pudo crear el documento.')))),
     );
   }
 
+  /** Adjunto de la decisión del castigo: ADJN del partícipe fallecido, tipo «DECISION DE CASTIGO». El código va como `idAdjuntoDecision`. */
+  crearAdjuntoDecisionCastigo(idEntidad: number, idCuenta: number, archivo: File, observacion: string, usuario: string): Observable<number> {
+    return this.crearAdjunto(NOMBRE_TIPO_ADJUNTO_CASTIGO, `cphd/castigos/${idCuenta}`, `decision-castigo-${idCuenta}`, idEntidad, idCuenta, archivo, observacion, usuario);
+  }
+
+  /**
+   * «AVISO AL GARANTE» (opcional): adjunto de la entidad del GARANTE con `idReferencia` = el código del registro de desgravamen.
+   * Se sube DESPUÉS de registrar el desgravamen.
+   */
+  crearAvisoGarante(idEntidadGarante: number, idRegistro: number, archivo: File, usuario: string): Observable<number> {
+    return this.crearAdjunto('AVISO AL GARANTE', `fallecimientos/avisos/${idRegistro}`, `aviso-garante-${idRegistro}`, idEntidadGarante, idRegistro, archivo, '', usuario);
+  }
   private ahoraLocalIso(): string {
     const d = new Date();
     const dos = (n: number) => String(n).padStart(2, '0');
