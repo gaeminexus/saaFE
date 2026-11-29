@@ -24,6 +24,7 @@ import { GaranteG50Service } from '../../service/garante-g50.service';
 import { GarantiaRealG51Service } from '../../service/garantia-real-g51.service';
 import { DetalleEjecucionReporte } from '../../model/detalle-ejecucion-reporte';
 import { EjecucionReporte } from '../../model/ejecucion-reporte';
+import { ObservacionValidacionG } from '../../model/observacion-validacion-g';
 import { MatDialog } from '@angular/material/dialog';
 import { ConfirmDialogComponent } from '../../../../shared/basics/confirm-dialog/confirm-dialog.component';
 import { guardarArchivo } from '../../../../shared/services/descarga-reporte';
@@ -80,6 +81,7 @@ export class ReportesSuperBancosComponent implements OnInit {
     1: 'En proceso',
     2: 'Con novedades',
     3: 'Completo',
+    4: 'Con errores de validación',
   };
 
   readonly estadoEjrdLabel: Partial<Record<number, string>> = {
@@ -101,6 +103,26 @@ export class ReportesSuperBancosComponent implements OnInit {
   };
 
   puedeReintentar    = computed(() => this.ejecucion()?.estado === 2);
+
+  /**
+   * L-3: observaciones de la validación previa (`/ejrc/validar`) de la ejecución cargada.
+   * `validacion` distingue «sin observaciones» (ok + lista vacía) de «no se pudo validar» (fallo) y de
+   * «aún no llega» (pendiente/cargando): solo el primero permite la descarga definitiva.
+   */
+  observaciones = signal<ObservacionValidacionG[]>([]);
+  validacion    = signal<'pendiente' | 'cargando' | 'ok' | 'fallo'>('pendiente');
+  /** Ejecución a la que pertenecen `observaciones` (descarta respuestas de una consulta anterior). */
+  private validacionDe: number | null = null;
+
+  /** ERROR primero, luego ADVERTENCIA; dentro de cada nivel, por estructura. */
+  observacionesOrdenadas = computed(() => {
+    const peso = (o: ObservacionValidacionG) => (o.nivel === 'ERROR' ? 0 : 1);
+    return [...this.observaciones()].sort(
+      (a, b) => peso(a) - peso(b) || a.estructura.localeCompare(b.estructura),
+    );
+  });
+
+  private erroresValidacion = computed(() => this.observaciones().filter((o) => o.nivel === 'ERROR'));
   descargandoTodos    = signal<boolean>(false);
 
   /** C36: sección "Todos los reportes del mes" (B17, estados, comparativo, flujo, G). */
@@ -130,7 +152,30 @@ export class ReportesSuperBancosComponent implements OnInit {
         motivo: `Ejecución ${id}: ${conNovedad.join(', ')} con novedades o pendientes; revise antes de presentar. ${registros} registros.`,
       };
     }
-    return { estado: 'disponible', motivo: `Ejecución ${id} completa, ${registros} registros. Los .txt los arma esta pantalla.` };
+    // L-3 (contrato §3): definitiva SOLO con la ejecución en 3 y la validación cargada sin ningún ERROR.
+    if (ej?.estado !== 3) {
+      const nombre = ej ? (this.estadoEjrcLabel[ej.estado] ?? `estado ${ej.estado}`) : 'estado desconocido';
+      return {
+        estado: 'preliminar',
+        motivo: `Ejecución ${id}: ${nombre}; la descarga sale PRELIMINAR. ${registros} registros.`,
+      };
+    }
+    const validacion = this.validacion();
+    if (validacion !== 'ok') {
+      return {
+        estado: 'preliminar',
+        motivo: `Ejecución ${id}: validación no disponible${validacion === 'cargando' ? ' (aún cargando)' : ''}; la descarga sale PRELIMINAR. ${registros} registros.`,
+      };
+    }
+    const errores = this.erroresValidacion();
+    if (errores.length) {
+      const casos = errores.reduce((s, o) => s + (o.cantidad ?? 0), 0);
+      return {
+        estado: 'preliminar',
+        motivo: `Ejecución ${id}: ${errores.length} regla(s) de validación con ERROR (${casos} casos); la descarga sale PRELIMINAR. ${registros} registros.`,
+      };
+    }
+    return { estado: 'disponible', motivo: `Ejecución ${id} completa, sin errores de validación, ${registros} registros. Los .txt los arma esta pantalla.` };
   });
 
   /** Los .txt de las G40–G51 del mes, para la sección C36. */
@@ -264,6 +309,7 @@ export class ReportesSuperBancosComponent implements OnInit {
     this.mensajeInfo.set('');
     this.errorMsg.set('');
     this.ejecucion.set(null);
+    this.limpiarValidacion();
     this.detalles.set([]);
     this.detalleSeleccionado.set(null);
     this.registrosG.set([]);
@@ -345,6 +391,7 @@ export class ReportesSuperBancosComponent implements OnInit {
     this.mensajeInfo.set('');
     this.errorMsg.set('');
     this.ejecucion.set(null);
+    this.limpiarValidacion();
     this.detalles.set([]);
     this.detalleSeleccionado.set(null);
     this.registrosG.set([]);
@@ -406,8 +453,49 @@ export class ReportesSuperBancosComponent implements OnInit {
     'G40','G41','G42','G43','G44','G45','G46','G47','G48','G49','G50','G51',
   ] as const;
 
+  private limpiarValidacion(): void {
+    this.validacionDe = null;
+    this.observaciones.set([]);
+    this.validacion.set('pendiente');
+  }
+
+  /**
+   * L-3: pide la validación previa de la ejecución. Un fallo (HTTP, 200 ilegible o cuerpo que no es una
+   * lista) NO se lee como «sin observaciones»: queda en `fallo` y la descarga sale preliminar.
+   */
+  private cargarValidacion(idEjecucion: number): void {
+    this.validacionDe = idEjecucion;
+    this.observaciones.set([]);
+    this.validacion.set('cargando');
+    this.ejecucionService.validar(idEjecucion).subscribe({
+      next: (lista) => {
+        if (this.validacionDe !== idEjecucion) return;
+        if (Array.isArray(lista)) {
+          this.observaciones.set(lista);
+          this.validacion.set('ok');
+        } else {
+          this.validacion.set('fallo');
+        }
+      },
+      error: () => {
+        if (this.validacionDe !== idEjecucion) return;
+        this.validacion.set('fallo');
+      },
+    });
+  }
+
   private cargarDetalle(idEjecucion: number): void {
     this.periodoDetalles.set(this.clavePeriodo());
+    this.cargarValidacion(idEjecucion);
+    if (!this.ejecucion()) {
+      // Camino «ya fueron generados»: el backend solo devolvió el id; hace falta su estado para decidir.
+      this.ejecucionService.getById(idEjecucion).subscribe({
+        next: (ej) => {
+          if (ej && !this.ejecucion()) this.ejecucion.set(ej);
+        },
+        error: () => {},
+      });
+    }
     this.cargandoDetalle.set(true);
     this.detalleService.getByEjecucion(idEjecucion).subscribe({
       next: (data) => {
@@ -592,7 +680,9 @@ export class ReportesSuperBancosComponent implements OnInit {
     const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
     const periodicidad = tipoReporte === 'G40' ? 'S' : 'M';
     const fechaNombre  = `${String(lastDay).padStart(2, '0')}${String(mes).padStart(2, '0')}${anio}`;
-    return { nombre: `${tipoReporte}${periodicidad}3968${fechaNombre}.txt`, blob };
+    // L-3 (contrato §3): todo lo que no sea definitivo lleva `_PRELIMINAR` antes de `.txt`; el contenido no cambia.
+    const sufijo = this.estadoG().estado === 'disponible' ? '' : '_PRELIMINAR';
+    return { nombre: `${tipoReporte}${periodicidad}3968${fechaNombre}${sufijo}.txt`, blob };
   }
 
   /** Los 12 .txt de las G40–G51 de la ejecución cargada (consulta los registros de cada G). */

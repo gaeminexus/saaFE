@@ -188,6 +188,7 @@
   &.badge-estado-1 { background: #fff9c4; color: #f57f17; }
   &.badge-estado-2 { background: #ffe0b2; color: #e65100; }
   &.badge-estado-3 { background: #e8f5e9; color: #2e7d32; }
+  &.badge-estado-4 { background: #ffcdd2; color: #b71c1c; }
 }
 
 .ejrc-obs {
@@ -240,4 +241,34 @@
   margin-top: 20px;
   color: #555;
   font-size: 14px;
+}
+
+/* L-3: validación previa de las G */
+.validacion-panel {
+  margin: 12px 0;
+}
+.validacion-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.validacion-aviso {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #fff3e0;
+  color: #e65100;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.nivel-badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #fff3e0;
+  color: #e65100;
+  font-size: 0.75rem;
+  font-weight: 600;
+  &.nivel-error { background: #ffcdd2; color: #b71c1c; }
 }
