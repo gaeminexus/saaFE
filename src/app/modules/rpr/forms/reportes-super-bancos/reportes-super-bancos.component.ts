@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, ViewChild, signal, computed } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { forkJoin, Observable, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { MaterialFormModule } from '../../../../shared/modules/material-form.module';
@@ -25,6 +26,7 @@ import { GarantiaRealG51Service } from '../../service/garantia-real-g51.service'
 import { DetalleEjecucionReporte } from '../../model/detalle-ejecucion-reporte';
 import { EjecucionReporte } from '../../model/ejecucion-reporte';
 import { ObservacionValidacionG } from '../../model/observacion-validacion-g';
+import { ResultadoFaltantesG } from '../../model/resultado-faltantes-g';
 import { MatDialog } from '@angular/material/dialog';
 import { ConfirmDialogComponent } from '../../../../shared/basics/confirm-dialog/confirm-dialog.component';
 import { guardarArchivo } from '../../../../shared/services/descarga-reporte';
@@ -34,7 +36,7 @@ import { EstadoG, ReportesDelMesComponent } from './reportes-del-mes/reportes-de
 @Component({
   selector: 'app-reportes-super-bancos',
   standalone: true,
-  imports: [CommonModule, MaterialFormModule, ReportesDelMesComponent],
+  imports: [CommonModule, MaterialFormModule, ReportesDelMesComponent, RouterLink],
   templateUrl: './reportes-super-bancos.component.html',
   styleUrls: ['./reportes-super-bancos.component.scss'],
 })
@@ -122,6 +124,21 @@ export class ReportesSuperBancosComponent implements OnInit {
     );
   });
 
+  /**
+   * L-6: datos faltantes de la ficha de los partícipes (`/ejrc/faltantes`) de la ejecución cargada.
+   * Mismo criterio que la validación: `fallo` es «no disponible», nunca «sin faltantes».
+   */
+  faltantes      = signal<ResultadoFaltantesG | null>(null);
+  faltantesEstado = signal<'pendiente' | 'cargando' | 'ok' | 'fallo'>('pendiente');
+  private faltantesDe: number | null = null;
+
+  /** «Faltan N datos de M partícipes» cuando la lista trae algo; vacío si no. */
+  textoFaltantes = computed(() => {
+    const f = this.faltantes();
+    if (this.faltantesEstado() !== 'ok' || !f || !(f.totalCampos > 0)) return '';
+    return `Faltan ${f.totalCampos} datos de ${f.totalParticipes} partícipes`;
+  });
+
   private erroresValidacion = computed(() => this.observaciones().filter((o) => o.nivel === 'ERROR'));
   descargandoTodos    = signal<boolean>(false);
 
@@ -145,11 +162,12 @@ export class ReportesSuperBancosComponent implements OnInit {
     const registros = dets.reduce((s, d) => s + (d.cantidadRegistros ?? 0), 0);
     const conNovedad = dets.filter((d) => d.estado !== 1).map((d) => d.tipoReporte);
     const ej = this.ejecucion();
+    const faltan = this.textoFaltantes() ? ` ${this.textoFaltantes()}.` : '';
     const id = ej?.codigo ?? dets.find((d) => d.ejecucionReporte?.codigo)?.ejecucionReporte?.codigo ?? '—';
     if (conNovedad.length) {
       return {
         estado: 'preliminar',
-        motivo: `Ejecución ${id}: ${conNovedad.join(', ')} con novedades o pendientes; revise antes de presentar. ${registros} registros.`,
+        motivo: `Ejecución ${id}: ${conNovedad.join(', ')} con novedades o pendientes; revise antes de presentar. ${registros} registros.${faltan}`,
       };
     }
     // L-3 (contrato §3): definitiva SOLO con la ejecución en 3 y la validación cargada sin ningún ERROR.
@@ -157,14 +175,14 @@ export class ReportesSuperBancosComponent implements OnInit {
       const nombre = ej ? (this.estadoEjrcLabel[ej.estado] ?? `estado ${ej.estado}`) : 'estado desconocido';
       return {
         estado: 'preliminar',
-        motivo: `Ejecución ${id}: ${nombre}; la descarga sale PRELIMINAR. ${registros} registros.`,
+        motivo: `Ejecución ${id}: ${nombre}; la descarga sale PRELIMINAR. ${registros} registros.${faltan}`,
       };
     }
     const validacion = this.validacion();
     if (validacion !== 'ok') {
       return {
         estado: 'preliminar',
-        motivo: `Ejecución ${id}: validación no disponible${validacion === 'cargando' ? ' (aún cargando)' : ''}; la descarga sale PRELIMINAR. ${registros} registros.`,
+        motivo: `Ejecución ${id}: validación no disponible${validacion === 'cargando' ? ' (aún cargando)' : ''}; la descarga sale PRELIMINAR. ${registros} registros.${faltan}`,
       };
     }
     const errores = this.erroresValidacion();
@@ -172,7 +190,7 @@ export class ReportesSuperBancosComponent implements OnInit {
       const casos = errores.reduce((s, o) => s + (o.cantidad ?? 0), 0);
       return {
         estado: 'preliminar',
-        motivo: `Ejecución ${id}: ${errores.length} regla(s) de validación con ERROR (${casos} casos); la descarga sale PRELIMINAR. ${registros} registros.`,
+        motivo: `Ejecución ${id}: ${errores.length} regla(s) de validación con ERROR (${casos} casos); la descarga sale PRELIMINAR. ${registros} registros.${faltan}`,
       };
     }
     return { estado: 'disponible', motivo: `Ejecución ${id} completa, sin errores de validación, ${registros} registros. Los .txt los arma esta pantalla.` };
@@ -457,6 +475,31 @@ export class ReportesSuperBancosComponent implements OnInit {
     this.validacionDe = null;
     this.observaciones.set([]);
     this.validacion.set('pendiente');
+    this.faltantesDe = null;
+    this.faltantes.set(null);
+    this.faltantesEstado.set('pendiente');
+  }
+
+  /** L-6: pide los datos faltantes de la ejecución. Un fallo queda en `fallo`, nunca como «sin faltantes». */
+  private cargarFaltantes(idEjecucion: number): void {
+    this.faltantesDe = idEjecucion;
+    this.faltantes.set(null);
+    this.faltantesEstado.set('cargando');
+    this.ejecucionService.faltantes(idEjecucion).subscribe({
+      next: (r) => {
+        if (this.faltantesDe !== idEjecucion) return;
+        if (r && Array.isArray(r.faltantes)) {
+          this.faltantes.set(r);
+          this.faltantesEstado.set('ok');
+        } else {
+          this.faltantesEstado.set('fallo');
+        }
+      },
+      error: () => {
+        if (this.faltantesDe !== idEjecucion) return;
+        this.faltantesEstado.set('fallo');
+      },
+    });
   }
 
   /**
@@ -487,6 +530,7 @@ export class ReportesSuperBancosComponent implements OnInit {
   private cargarDetalle(idEjecucion: number): void {
     this.periodoDetalles.set(this.clavePeriodo());
     this.cargarValidacion(idEjecucion);
+    this.cargarFaltantes(idEjecucion);
     if (!this.ejecucion()) {
       // Camino «ya fueron generados»: el backend solo devolvió el id; hace falta su estado para decidir.
       this.ejecucionService.getById(idEjecucion).subscribe({

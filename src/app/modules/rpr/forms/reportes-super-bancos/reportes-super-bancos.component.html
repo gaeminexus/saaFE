@@ -156,6 +156,63 @@
       </div>
     }
 
+    <!-- L-6: datos faltantes de la ficha de los partícipes -->
+    @if (ejecucion()) {
+      @switch (faltantesEstado()) {
+        @case ('fallo') {
+          <div class="msg-error">
+            <mat-icon>error_outline</mat-icon>
+            <span>No se pudo obtener la lista de datos faltantes</span>
+          </div>
+        }
+        @case ('ok') {
+          @if (faltantes()!.faltantes.length > 0) {
+            <div class="validacion-panel">
+              <h4 class="validacion-titulo">
+                <mat-icon>person_search</mat-icon>
+                Datos faltantes de los partícipes
+              </h4>
+              <p class="faltantes-aviso">
+                <mat-icon>warning</mat-icon>
+                <span>Faltan {{ faltantes()!.totalCampos }} datos de {{ faltantes()!.totalParticipes }} partícipes: complételos y vuelva a generar. Mientras tanto las G solo se descargan como preliminares.</span>
+              </p>
+              <div class="rp-tabla-scroll">
+                <table class="rp-tabla">
+                  <thead>
+                    <tr>
+                      <th>Razón social</th>
+                      <th>Estructuras</th>
+                      <th>Campo</th>
+                      <th>Descripción</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (f of faltantes()!.faltantes; track $index) {
+                      <tr>
+                        <td>
+                          @if (f.codigoEntidad != null) {
+                            <a [routerLink]="['/menucreditos/entidad-edit']"
+                               [queryParams]="{ codigoEntidad: f.codigoEntidad }"
+                               target="_blank"
+                               matTooltip="Abrir la ficha en otra pestaña">{{ f.razonSocial || ('Entidad ' + f.codigoEntidad) }}</a>
+                          } @else {
+                            {{ f.razonSocial }}
+                          }
+                        </td>
+                        <td>{{ f.estructuras.join(', ') }}</td>
+                        <td>{{ f.campo }}</td>
+                        <td>{{ f.descripcion }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+        }
+      }
+    }
+
     <!-- Spinner cargando detalle -->
     @if (cargandoDetalle()) {
       <div class="loading-detalle">
