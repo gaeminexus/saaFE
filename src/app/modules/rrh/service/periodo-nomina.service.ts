@@ -154,6 +154,16 @@ export class PeriodoNominaService {
     });
   }
 
+  /** POST /rest/prdn/reincorporarEmpleado: deshace la exclusión de un colaborador (motivo obligatorio). */
+  reincorporarEmpleado(idPeriodo: number, idEmpleado: number, motivo: string): Observable<unknown> {
+    return this.proceso<unknown>('/reincorporarEmpleado', {
+      idPeriodo,
+      idEmpleado,
+      motivo,
+      usuarioRegistro: usuarioSesion(),
+    });
+  }
+
   /** GET /rest/prdn/previsualizarAsiento/{id}/{tipo} — líneas del asiento antes de emitirlo. */
   previsualizarAsiento(idPeriodo: number, tipo: number): Observable<LineaAsientoNomina[]> {
     const url = `${ServiciosRhh.RS_PRDN}/previsualizarAsiento/${idPeriodo}/${tipo}`;

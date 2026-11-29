@@ -377,6 +377,32 @@ export class PeriodoNominaDashComponent implements OnInit {
     });
   }
 
+  /** Deshace la exclusión: confirmación y motivo obligatorio; luego se recargan la tabla y la cabecera. */
+  onReincorporarEmpleado(evento: { idEmpleado: number; nombre: string }): void {
+    const data: ConfirmDialogData = {
+      title: 'Reincorporar al período',
+      message: `Se recalculará la nómina de ${evento.nombre} y volverá a entrar en el período. ¿Desea continuar?`,
+      type: 'warning',
+      confirmText: 'Sí, reincorporar',
+    };
+    this.dialog
+      .open(ConfirmDialogComponent, { width: '480px', data })
+      .afterClosed()
+      .subscribe((confirmado: boolean) => {
+        if (!confirmado) return;
+        this.pedirMotivo(`Reincorporar a ${evento.nombre}`, 'Motivo de la reincorporación').subscribe((motivo) => {
+          if (!motivo) return;
+          this.ejecutar(
+            this.periodoService.reincorporarEmpleado(this.periodo()!.codigo, evento.idEmpleado, motivo),
+            () => {
+              this.avisar('Colaborador reincorporado al período.');
+              this.refrescar();
+            },
+          );
+        });
+      });
+  }
+
   onRecalcularEmpleado(idEmpleado: number): void {
     this.ejecutar(
       this.periodoService.recalcularEmpleado(this.periodo()!.codigo, idEmpleado, true),
@@ -433,6 +459,7 @@ export class PeriodoNominaDashComponent implements OnInit {
   /** El backend explica el fallo en el cuerpo, a veces como texto plano y a veces como JSON. */
   private mensajeDeError(error: any, generico = 'El proceso no se pudo completar'): string {
     if (typeof error === 'string' && error.trim()) return error;
+    if (typeof error?.text === 'string' && error.text.trim()) return error.text;
     return error?.mensaje || error?.message || generico;
   }
 
