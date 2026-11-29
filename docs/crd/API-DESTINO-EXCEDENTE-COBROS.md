@@ -18,7 +18,7 @@
 ```
 - Trae solo los tipos 11 y 9 que el partícipe tiene. Es el mismo predicado con que el BE valida.
 - **Con la propiedad apagada,** responde `[]`.
-- **500** con texto.
+- **500** con texto (es una lectura: no tiene rechazos de negocio).
 
 ## 3. Campos nuevos en `DetalleCobroCredito` de la solicitud (`POST /rest/cbcr`)
 
@@ -37,10 +37,33 @@
   - dos préstamos + devolución, `PAGO_MULTIPLE`;
   - préstamo + aporte `sinDevengo`, `COBRO_MIXTO`, como hoy.
 
-**Rechazos** (500 con texto, que se muestra con `err.error.text` cuando llega como texto):
-- `DESTINO_EXCEDENTE_NO_HABILITADO: …`, con la propiedad apagada;
-- los de las reglas de arriba;
-- un tipo de aporte que el partícipe no tiene.
+**Rechazos.** Desde la rama BE `omen2-destino-excedente-4xx` (691b54e4), responden **400 o 409** con texto. Antes eran
+500.
+- El cuerpo es «Error al registrar el cobro: CODIGO: …», o el prefijo que corresponda a cada endpoint («Error al procesar
+  el cobro N: », «Error al anular…», «Error al reversar…»).
+- El texto se muestra con `err.error.text` cuando llega como texto.
+- El FE no cambia: `normalizarError` toma el 400 como rechazo de negocio por el prefijo «Error al », y el 409 lo muestra
+  como hoy el 500.
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `DESTINO_EXCEDENTE_DESCONOCIDO` | 400 | `destinoExcedente` distinto de `DEVOLUCION` |
+| `DEVOLUCION_DUPLICADA` | 400 | más de una línea DEVOLUCION |
+| `COBRO_SOLO_DEVOLUCION` | 400 al registrar o reenviar, 409 al procesar | no hay otra línea aparte de la devolución |
+| `DEVOLUCION_CON_CAMPOS` | 400 | la línea de devolución trae campos que no lleva |
+| `SIN_DEVENGO_TIPO_NO_ADMITIDO` | 400 | `sinDevengo` en un tipo distinto de 11 o 9 |
+| `SIN_DEVENGO_CON_PERIODO` | 400 | `sinDevengo` y `periodoDevengo` juntos |
+| `TIPO_APORTE_NO_DEL_PARTICIPE` | 400 | el partícipe no tiene ese tipo de aporte |
+| `SIN_DEVENGO_FUERA_DE_APORTE` | 400 | `sinDevengo` en una línea que no es de aporte |
+| `TIPO_APORTE_REPETIDO` | 400 | el mismo tipo de aporte en dos líneas; aplica a todo aporte, no solo al excedente |
+| `DESTINO_EXCEDENTE_NO_HABILITADO` | 409 | la propiedad está apagada |
+| `DEVOLUCION_REQUIERE_CONTABILIDAD` | 409 | al procesar, con la contabilidad de CRD apagada |
+| `LINEA_DEVOLUCION_NO_CONFIGURADA` | 409 | falta la línea 61 de la plantilla de aplicación, o su cuenta |
+| `PRODUCTO_PAGO_DEVOLUCION_NO_RESUELTO` | 409 | no se resuelve el producto de pago de la devolución |
+| `DEVOLUCION_YA_PAGADA` | 409 | al anular o reversar, la orden de la devolución ya se pagó |
+| `DEVOLUCION_EN_ARCHIVO` | 409 | al anular o reversar, la orden está en un archivo enviado al banco |
+
+Siguen en 500 el asiento descuadrado y cualquier error sin uno de estos códigos.
 
 ## 4. Qué hace el FE en `crd/forms/cobros-personales`
 1. **Al cargar,** se llama a `GET /cnfg/destinoExcedente`. Con `false` no se hace nada más.
