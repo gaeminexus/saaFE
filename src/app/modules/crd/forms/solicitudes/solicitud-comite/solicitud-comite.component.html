@@ -85,6 +85,12 @@
               <div class="kv">
                 <div><small>Nombre</small><b>{{ p.nombre }}</b></div>
                 <div><small>Cédula</small><b>{{ cedula(p.identificacion) }}</b></div>
+                <div><small>Estado</small><b>{{ p.estadoNombre || '—' }}</b></div>
+                <div><small>Condición</small><b>{{ p.condicion || '—' }}</b></div>
+                <div><small>Filial</small><b>{{ p.nombreFilial || '—' }}</b></div>
+                <div><small>Ingreso al fondo</small><b>{{ fechaTolerante(p.fechaIngresoFondo) }}@if (p.antiguedadAnios != null) { · {{ p.antiguedadAnios }} años }</b></div>
+                <div><small>Edad</small><b>{{ p.edad != null ? p.edad + ' años' : '—' }}</b></div>
+                <div><small>Nacimiento</small><b>{{ fechaTolerante(p.fechaNacimiento) }}</b></div>
                 <div><small>Remuneración</small><b>{{ p.remuneracion != null ? (p.remuneracion | number: '1.2-2') : '—' }}</b></div>
                 <div><small>Contacto</small><b>{{ p.telefono || '—' }} · {{ p.correo || '—' }}</b></div>
               </div>
@@ -95,6 +101,17 @@
                   <div class="barra"><i [style.width.%]="ancho(a.saldo, maxAporte())" style="background: var(--brand)"></i></div>
                 </div>
               } @empty { <p class="vacio">Sin aportes.</p> }
+              @if (historialAportes().length) {
+                <details class="desplegable">
+                  <summary>Aportes de los últimos 12 meses</summary>
+                  <table>
+                    <tr><th>Mes</th><th>Detalle</th><th class="n">Total</th></tr>
+                    @for (m of historialAportes(); track m.mes) {
+                      <tr><td>{{ m.mes }}</td><td>@for (x of m.items; track $index) { {{ x.tipo }} {{ x.valor | number: '1.2-2' }}@if (!$last) { · } }</td><td class="n">{{ m.total | number: '1.2-2' }}</td></tr>
+                    }
+                  </table>
+                </details>
+              }
             } @else { <p class="vacio">No se encontró la ficha del partícipe.</p> }
           </section>
 
@@ -115,7 +132,7 @@
                     <div class="et"><span>Cupo: capital vigente frente a la cuenta individual</span><b>{{ c.saldoCapitalCupo | number: '1.2-2' }} de {{ c.saldoCuentaIndividual | number: '1.2-2' }}</b></div>
                     <div class="barra"><i [style.width.%]="ancho((cupoUsado() ?? 0) * 100, 100)" [style.background]="colorUso(cupoUsado())"></i></div>
                   </div>
-                  <p class="nota">La capacidad de pago es el 50 % de la remuneración ({{ c.remuneracion | number: '1.2-2' }}). Cuota nueva {{ c.cuotaNueva | number: '1.2-2' }}.</p>
+                  <p class="nota">La capacidad de pago es el {{ pctCapacidad() | number: '1.0-1' }} % de la remuneración ({{ c.remuneracion | number: '1.2-2' }}); el cupo, el {{ pctCupo() | number: '1.0-1' }} % de la cuenta individual. Cuota nueva {{ c.cuotaNueva | number: '1.2-2' }}.</p>
                 </div>
               </div>
               @for (m of c.mensajes ?? []; track m) { <p class="msg">• {{ m }}</p> }
@@ -134,10 +151,10 @@
             <h3><span class="ico">💼</span> Préstamos del partícipe</h3>
             @if ((p?.prestamosVigentes?.length ?? 0) + (p?.prestamosCancelados?.length ?? 0) > 0) {
               <table>
-                <tr><th>Operación</th><th>Producto</th><th class="n">Saldo</th><th class="n">Cuota</th><th class="n">Mora</th></tr>
+                <tr><th>Operación</th><th>Producto</th><th class="n">Saldo</th><th class="n">Cuota</th><th class="n">Mora · Calif.</th></tr>
                 @for (x of p?.prestamosVigentes ?? []; track x.idPrestamo) {
                   <tr><td>{{ x.idAsoprep ?? x.idPrestamo }}</td><td>{{ x.producto }}</td><td class="n">{{ x.saldoCapital | number: '1.2-2' }}</td><td class="n">{{ x.valorCuota | number: '1.2-2' }}</td>
-                    <td class="n"><span class="chip" [ngClass]="(x.diasVencido ?? 0) > 0 ? 'bad' : 'ok'">{{ x.diasVencido ?? 0 }} d</span></td></tr>
+                    <td class="n"><span class="chip" [ngClass]="(x.diasVencido ?? 0) > 0 ? 'bad' : 'ok'">{{ x.diasVencido ?? 0 }} d</span>@if (x.calificacion) { <span class="chip" title="Calificación de riesgo{{ x.porcentajeProvision != null ? ' · provisión ' + x.porcentajeProvision + ' %' : '' }}">{{ x.calificacion }}</span> }</td></tr>
                 }
                 @for (x of p?.prestamosCancelados ?? []; track x.idPrestamo) {
                   <tr class="inactivo"><td>{{ x.idAsoprep ?? x.idPrestamo }}</td><td>{{ x.producto }} (cancelado)</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>

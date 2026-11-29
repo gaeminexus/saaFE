@@ -349,6 +349,14 @@ export interface AporteResumenComite {
   saldo: number | null;
 }
 
+/** Aporte de un mes: `mes` es «2026-11». */
+export interface AporteMesComite {
+  mes: string;
+  idTipoAporte: number;
+  tipo: string;
+  valor: number | null;
+}
+
 export interface PrestamoResumenComite {
   idPrestamo: number;
   idAsoprep: number | null;
@@ -360,6 +368,10 @@ export interface PrestamoResumenComite {
   cuotasEnMora: number | null;
   valorCuota: number | null;
   diasVencido: number | null;
+  /** Calificación de riesgo (A1, B…). Solo en los vigentes; puede venir null. */
+  calificacion?: string | null;
+  porcentajeProvision?: number | null;
+  calificacionFecha?: unknown;
 }
 
 export interface AnteriorResumenComite {
@@ -393,6 +405,20 @@ export interface ParticipeComite {
   correo: string | null;
   idEstado: number | null;
   idFilial: number | null;
+  /** Texto del estado del partícipe (ACTIVO, CESANTE, JUBILADO…). */
+  estadoNombre?: string | null;
+  condicion?: string | null;
+  nombreFilial?: string | null;
+  /** Estos cuatro PUEDEN venir null (la fecha de nacimiento es texto en la base): se muestra «—». */
+  fechaIngresoFondo?: unknown;
+  antiguedadAnios?: number | null;
+  fechaNacimiento?: unknown;
+  edad?: number | null;
+  /** 0.5 = la capacidad de pago es el 50 % de la remuneración. */
+  porcentajeCapacidadPago?: number | null;
+  /** 1.0 = el cupo es el 100 % del saldo de la cuenta individual. */
+  porcentajeCupoCuentaIndividual?: number | null;
+  aportesUltimos12Meses?: AporteMesComite[] | null;
   remuneracion: number | null;
   aportes: AporteResumenComite[] | null;
   totalAportes: number | null;

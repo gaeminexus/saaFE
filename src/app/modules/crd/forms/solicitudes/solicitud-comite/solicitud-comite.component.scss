@@ -123,3 +123,6 @@ tr.inactivo td { color: var(--tx-3); }
 .tiempo li.dev::before { background: var(--warn); } .tiempo li.ok::before { background: var(--ok); }
 .tiempo small { color: var(--tx-3); display: block; }
 .coment { font-size: 0.85rem; color: var(--tx-2); margin: 6px 0; }
+
+.desplegable { margin-top: 10px; }
+.desplegable > summary { cursor: pointer; font-weight: 600; color: var(--brand); margin-bottom: 6px; }

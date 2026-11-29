@@ -83,8 +83,25 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
   cupoUsado = computed(() => {
     const c = this.datos()?.capacidadDeudor;
     if (!c || !c.saldoCuentaIndividual) return null;
-    return (c.saldoCapitalCupo ?? 0) / c.saldoCuentaIndividual;
+    const tope = c.saldoCuentaIndividual * ((this.datos()?.participe?.porcentajeCupoCuentaIndividual ?? 1));
+    return tope > 0 ? (c.saldoCapitalCupo ?? 0) / tope : null;
   });
+  /** Aportes de los últimos 12 meses agrupados por mes (más reciente primero). */
+  historialAportes = computed(() => {
+    const filas = this.datos()?.participe?.aportesUltimos12Meses ?? [];
+    const porMes = new Map<string, { tipo: string; valor: number }[]>();
+    for (const f of filas) {
+      const l = porMes.get(f.mes) ?? [];
+      l.push({ tipo: f.tipo, valor: f.valor ?? 0 });
+      porMes.set(f.mes, l);
+    }
+    return [...porMes.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([mes, items]) => ({ mes, items, total: items.reduce((s, x) => s + x.valor, 0) }));
+  });
+  /** Porcentaje de capacidad y de cupo que dice el BE (no constantes del FE). */
+  pctCapacidad = computed(() => (this.datos()?.participe?.porcentajeCapacidadPago ?? 0.5) * 100);
+  pctCupo = computed(() => (this.datos()?.participe?.porcentajeCupoCuentaIndividual ?? 1) * 100);
   maxAporte = computed(() => Math.max(0, ...(this.datos()?.participe?.aportes ?? []).map((a) => a.saldo ?? 0)));
   perfil = computed(() => (this.datos()?.perfilEconomico ?? []).find((p) => p.estado !== 0) ?? null);
   decisionesVigentes = computed(() => (this.datos()?.decisiones ?? []).filter((d) => d.estado !== 0));
@@ -207,6 +224,16 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
 
   fecha(f: unknown): string {
     return this.funcionesDatos.formatoFecha(f, 2) || '—';
+  }
+
+  /** Fecha que puede venir null, arreglo, ISO o texto libre (la de nacimiento es texto en la base): si no se entiende, «—». */
+  fechaTolerante(f: unknown): string {
+    if (f == null || f === '') return '—';
+    try {
+      return this.funcionesDatos.formatoFecha(f, 2) || (typeof f === 'string' ? f : '—');
+    } catch {
+      return typeof f === 'string' ? f : '—';
+    }
   }
 
   claseAlerta(a: AlertaComite): string {
