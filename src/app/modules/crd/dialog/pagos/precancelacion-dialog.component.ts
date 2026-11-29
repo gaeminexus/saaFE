@@ -20,6 +20,8 @@ import { ContextoPrestamo, SalidaDialogoPago } from './contexto-prestamo';
 import { FuenteAportes, FuenteAportesGaranteComponent, confirmarPagoConGarante } from './fuente-aportes-garante.component';
 import { ReciboOperacionDialogComponent } from './recibo-operacion-dialog.component';
 import { RespaldoCobroComponent } from './respaldo-cobro.component';
+import { enviarConOmisionDeDuplicado } from '../../util/omision-cobro-duplicado';
+import { SolicitudRegistroCobro, ResultadoRegistroCobro } from '../../model/cobros/cobro-credito';
 
 type Paso = 'simulacion' | 'reparto';
 
@@ -546,8 +548,7 @@ export class PrecancelacionDialogComponent {
       return;
     }
 
-    this.cobroCreditoService
-      .registrar({
+    enviarConOmisionDeDuplicado<SolicitudRegistroCobro, ResultadoRegistroCobro>(this.dialog, {
         idEntidad: this.data.idEntidad ?? 0,
         tipoOperacion: 'PRECANCELACION',
         idCuentaBancaria: cuenta.codigo,
@@ -565,8 +566,7 @@ export class PrecancelacionDialogComponent {
             aportes: aportes.length ? aportes : undefined,
           },
         ],
-      })
-      .subscribe((resp) => {
+      }, (s) => this.cobroCreditoService.registrar(s)).subscribe((resp) => {
         this.aplicando.set(false);
         if (!resp.exito || !resp.resultado) {
           this.errorCodigo.set(resp.errorCliente ? 'ERROR_CLIENTE' : '');

@@ -18,6 +18,8 @@ import { CuentaBancaria } from '../../../../../../tsr/model/cuenta-bancaria';
 import { CuentaBancariaService } from '../../../../../../tsr/service/cuenta-bancaria.service';
 import { BancoExterno } from '../../../../../../tsr/model/banco-externo.model';
 import { BancoExternoService } from '../../../../../../tsr/service/banco-externo.service';
+import { ejecutarConExcepcionDeAlerta } from '../../../../../util/alerta-cuadre-carga';
+import { mensajeDeError } from '../../../../../../../shared/utils/mensaje-error.util';
 import {
   AsientoCobroPetroDTO,
   EstadoTransferenciasCargaDTO,
@@ -281,12 +283,22 @@ export class CobroPetroPaso1Component implements OnInit {
         if (!confirmado) return;
 
         this.confirmando.set(true);
-        this.serviciosAsoprep
-          .confirmarRecepcion(this.idCarga(), {
-            usuario: usuarioSesion(),
-            ip: '0.0.0.0',
-            observacion: this.observacionConfirmar.trim() || null,
-          })
+        const usuario = usuarioSesion();
+        // L-10: la alerta de cuadre de esta carga no llega a esta pantalla (se embebe solo con `idCarga`): si la carga la
+        // tiene sin excepción, el backend responde `CARGA_CON_ALERTA_CUADRE` y el helper abre el diálogo y reintenta con motivo.
+        ejecutarConExcepcionDeAlerta(
+          this.dialog,
+          null,
+          (motivo) =>
+            this.serviciosAsoprep.confirmarRecepcion(this.idCarga(), {
+              usuario,
+              ip: '0.0.0.0',
+              observacion: this.observacionConfirmar.trim() || null,
+              ...(motivo ? { motivoExcepcionAlerta: motivo } : {}),
+            }),
+          () => this.confirmando.set(false),
+          'confirmar la recepción de la carga',
+        )
           .subscribe({
             next: (resultado) => {
               this.confirmando.set(false);
@@ -314,7 +326,7 @@ export class CobroPetroPaso1Component implements OnInit {
             },
             error: (err) => {
               this.confirmando.set(false);
-              this.snackBar.open(err?.mensaje || 'No se pudo confirmar la recepción.', 'Cerrar', { duration: 6000 });
+              this.snackBar.open(mensajeDeError(err, 'No se pudo confirmar la recepción.'), 'Cerrar', { duration: 6000 });
             },
           });
       });

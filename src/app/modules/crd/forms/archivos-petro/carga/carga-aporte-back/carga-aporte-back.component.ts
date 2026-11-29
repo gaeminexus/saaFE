@@ -32,6 +32,8 @@ import { NovedadParticipeCargaService } from '../../../../service/novedad-partic
 import { NovedadParticipeCarga } from '../../../../model/novedad-participe-carga';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { usuarioSesion } from '../../../../../../shared/services/usuario-sesion';
+import { ejecutarConExcepcionDeAlerta } from '../../../../util/alerta-cuadre-carga';
+import { AlertaCuadreBannerComponent } from '../../alerta-cuadre-banner/alerta-cuadre-banner.component';
 
 const RUBRO_NOVEDAES_CARGA = 169;
 
@@ -69,7 +71,8 @@ interface AporteAgrupado {
   standalone: true,
   imports: [
     FormsModule,
-    MaterialFormModule
+    MaterialFormModule,
+    AlertaCuadreBannerComponent
   ],
   templateUrl: './carga-aporte-back.component.html',
   styleUrl: './carga-aporte-back.component.scss'
@@ -736,7 +739,13 @@ export class CargaAporteBackComponent implements OnInit {
     const usuario = usuarioSesion();
     this.isLoadingData.set(true);
 
-    this.serviciosAsoprep.aplicarPagosArchivoPetro(codigoCarga, usuario).subscribe({
+    ejecutarConExcepcionDeAlerta(
+      this.dialog,
+      this.cargaArchivoActual?.alertaCuadre,
+      (motivo) => this.serviciosAsoprep.aplicarPagosArchivoPetro(codigoCarga, usuario, motivo),
+      () => this.isLoadingData.set(false),
+      'aplicar los pagos de la carga',
+    ).subscribe({
       next: () => {
         this.isLoadingData.set(false);
         this.archivoProcesado.set(true);

@@ -28,4 +28,6 @@ export interface CargaArchivo {
     usuarioAnulacion: Usuario;          // Usuario de Anulación
     motivoAnulacion: string;            // Motivo de Anulación
     fechaAnulacion: string;             // Fecha de Anulación (Timestamp)
+    /** L-10 (CRD.CRAR.CRARALCD, C46): diferencia de cuadre por sección; con excepción lleva ` | EXCEPCION <fecha> <usuario>: <motivo>`. */
+    alertaCuadre?: string | null;
 }
