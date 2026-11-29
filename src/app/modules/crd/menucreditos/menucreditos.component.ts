@@ -187,6 +187,12 @@ export class MenucreditosComponent {
           route: '/menucreditos/solicitud-edit',
         },
         {
+          displayName: 'Aprobación',
+          iconName: 'fact_check',
+          idPermiso: Permisos.CRD_PRESTAMOS_INGRESO,
+          route: '/menucreditos/solicitud-bandeja',
+        },
+        {
           displayName: 'Consulta',
           iconName: 'manage_search',
           idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,

@@ -94,9 +94,15 @@ export class SolicitudPrestamoService {
       .pipe(this.falla('No se pudieron cargar las solicitudes del partícipe.'));
   }
 
-  /** Sin `estados` = solo EN_APROBACION. */
-  bandeja(estados?: number[]): Observable<SolicitudPrestamo[]> {
-    const params = estados?.length ? new HttpParams().set('estados', estados.join(',')) : undefined;
+  /**
+   * Sin `estados` = solo EN_APROBACION. Cada solicitud en aprobación trae `nivelPendiente` y `nombreNivelPendiente`; con `nivel`
+   * (el `orden`) solo salen las que lo tienen pendiente; `idUsuario` es el que consulta (regla de niveles).
+   */
+  bandeja(estados?: number[], opciones?: { nivel?: number | null; idUsuario?: number | null }): Observable<SolicitudPrestamo[]> {
+    let params = new HttpParams();
+    if (estados?.length) params = params.set('estados', estados.join(','));
+    if (opciones?.nivel != null) params = params.set('nivel', String(opciones.nivel));
+    if (opciones?.idUsuario != null) params = params.set('idUsuario', String(opciones.idUsuario));
     return this.http.get<SolicitudPrestamo[]>(`${this.base}/bandeja`, { params }).pipe(this.falla('No se pudo cargar la bandeja.'));
   }
 

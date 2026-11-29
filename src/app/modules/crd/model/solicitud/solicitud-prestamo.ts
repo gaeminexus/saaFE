@@ -92,6 +92,9 @@ export interface SolicitudPrestamo {
   informeLegalCubre: number | null;
   informeLegalUsuario: string | null;
   informeLegalFecha: unknown;
+  /** Solo en la bandeja: `orden` del nivel que falta decidir; null fuera de EN_APROBACION o sin regla. */
+  nivelPendiente?: number | null;
+  nombreNivelPendiente?: string | null;
 }
 
 /** Fila de la tabla simulada (CRD.SLDT). `numeroCuota` es Double (0.0 = cuota cero). */
