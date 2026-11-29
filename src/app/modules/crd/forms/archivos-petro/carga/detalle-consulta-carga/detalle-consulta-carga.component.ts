@@ -65,6 +65,7 @@ import { ProcesoArchivoErrorDialogComponent } from '../../../../dialog/archivos-
 import { usuarioSesion } from '../../../../../../shared/services/usuario-sesion';
 import { ejecutarConExcepcionDeAlerta } from '../../../../util/alerta-cuadre-carga';
 import { AlertaCuadreBannerComponent } from '../../alerta-cuadre-banner/alerta-cuadre-banner.component';
+import { DescuentoIndebidoSeccionComponent } from '../../descuento-indebido-seccion/descuento-indebido-seccion.component';
 
 const RUBRO_ESTADOS_CARGA = 166;
 const RUBRO_NOVEDADES_CARGA = 169;
@@ -128,7 +129,7 @@ interface ResultadoCargaPrestamo {
 @Component({
   selector: 'app-detalle-consulta-carga.component',
   standalone: true,
-  imports: [CommonModule, MaterialFormModule, AlertaCuadreBannerComponent],
+  imports: [CommonModule, MaterialFormModule, AlertaCuadreBannerComponent, DescuentoIndebidoSeccionComponent],
   templateUrl: './detalle-consulta-carga.component.html',
   styleUrl: './detalle-consulta-carga.component.scss'
 })

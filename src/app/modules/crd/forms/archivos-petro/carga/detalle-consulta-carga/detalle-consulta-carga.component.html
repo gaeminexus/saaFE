@@ -53,6 +53,9 @@
       <!-- L-10: alerta de cuadre de la carga -->
       <app-alerta-cuadre-banner [alerta]="cargaArchivo.alertaCuadre" />
 
+      <!-- D18: descuento indebido / pago de más de la carga -->
+      <app-descuento-indebido-seccion [idCarga]="cargaArchivo.codigo" />
+
       <!-- Información del archivo -->
       <div class="file-info-section">
         <mat-card class="file-info-card">
