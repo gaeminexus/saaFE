@@ -142,7 +142,7 @@ export class ReportesSuperBancosComponent implements OnInit {
 
   /**
    * N-11 (e): problemas de formato hallados al armar los .txt, por estructura. Se llena en `construirTxtG`
-   * (al descargar), no al consultar. Cualquier problema vuelve preliminar el archivo de esa G.
+   * (al descargar), no al consultar. Solo AVISA: no cambia el nombre ni el contenido del archivo.
    */
   problemasFormato = signal<Record<string, ProblemaFormatoG[]>>({});
   /** Tope de filas que se muestran por estructura (el total se informa aparte). */
@@ -716,8 +716,9 @@ export class ReportesSuperBancosComponent implements OnInit {
     const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
     const periodicidad = tipoReporte === 'G40' ? 'S' : 'M';
     const fechaNombre  = `${String(lastDay).padStart(2, '0')}${String(mes).padStart(2, '0')}${anio}`;
-    // N-11 (e): el chequeo de formato corre sobre lo que se acaba de armar; con algún problema el archivo sale
-    // PRELIMINAR aunque estadoG sea 'disponible', y los problemas quedan visibles por estructura.
+    // N-11 (e): el chequeo de formato corre sobre lo que se acaba de armar y AVISA: los problemas quedan
+    // visibles por estructura, pero NO cambian el nombre del archivo (eso lo decide solo estadoG, regla de L-3;
+    // en el BE la regla ASCII, si va en ERROR, ya deja la ejecución en 4 y estadoG la vuelve preliminar).
     const problemas = chequearFormatoG(tipoReporte, rows, cols, numericCols);
     this.problemasFormato.update((actual) => {
       const siguiente = { ...actual };
@@ -726,7 +727,7 @@ export class ReportesSuperBancosComponent implements OnInit {
       return siguiente;
     });
     // L-3 (contrato §3): todo lo que no sea definitivo lleva `_PRELIMINAR` antes de `.txt`; el contenido no cambia.
-    const sufijo = this.estadoG().estado === 'disponible' && problemas.length === 0 ? '' : '_PRELIMINAR';
+    const sufijo = this.estadoG().estado === 'disponible' ? '' : '_PRELIMINAR';
     return { nombre: `${tipoReporte}${periodicidad}3968${fechaNombre}${sufijo}.txt`, blob };
   }
 
