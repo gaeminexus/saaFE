@@ -213,6 +213,49 @@
       }
     }
 
+    <!-- N-11 (e): problemas de formato hallados al armar los .txt -->
+    @if (problemasFormatoVista().length > 0) {
+      <div class="validacion-panel">
+        <h4 class="validacion-titulo">
+          <mat-icon>text_snippet</mat-icon>
+          Problemas de formato en los .txt
+          <span class="validacion-aviso">Los archivos afectados salen PRELIMINAR</span>
+        </h4>
+        <p class="faltantes-aviso">
+          <mat-icon>warning</mat-icon>
+          <span>Detectados al armar los archivos. No se cambia ningún dato por su cuenta (no se quitan tildes): corrija el dato en el SAA y regenere.</span>
+        </p>
+        @for (g of problemasFormatoVista(); track g.estructura) {
+          <p class="rp-total">
+            <strong>{{ g.estructura }}</strong>: {{ g.total }} problema(s)
+            @if (g.total > g.mostrados.length) { (se muestran los primeros {{ g.mostrados.length }}) }
+          </p>
+          <div class="rp-tabla-scroll">
+            <table class="rp-tabla">
+              <thead>
+                <tr>
+                  <th>Estructura</th>
+                  <th class="num">Fila (línea del TXT)</th>
+                  <th>Columna</th>
+                  <th>Problema</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of g.mostrados; track $index) {
+                  <tr>
+                    <td>{{ p.estructura }}</td>
+                    <td class="num">{{ p.fila }}</td>
+                    <td>{{ p.columna }}</td>
+                    <td>{{ p.problema }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    }
+
     <!-- Spinner cargando detalle -->
     @if (cargandoDetalle()) {
       <div class="loading-detalle">
