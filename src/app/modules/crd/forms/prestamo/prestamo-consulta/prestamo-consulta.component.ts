@@ -51,6 +51,7 @@ import { EstadoPrestamoService } from '../../../service/estado-prestamo.service'
 import { FilialService } from '../../../service/filial.service';
 import { PrestamoService } from '../../../service/prestamo.service';
 import { ProductoService } from '../../../service/producto.service';
+import { NormalizarSaldoOtrosDialogComponent } from '../../../dialog/cierre-cartera/normalizar-saldo-otros-dialog.component';
 
 /** Tope de códigos por llamada a `POST /prst/saldos` (ver contrato: 400 si se supera). */
 const MAX_CODIGOS_POR_LLAMADA_SALDOS = 500;
@@ -1016,6 +1017,35 @@ export class PrestamoConsultaComponent implements OnInit, AfterViewInit, OnDestr
     this.permisosService.ejecutarSiPermitido(
       Permisos.CRD_PRESTAMOS_INGRESO,
       () => this.router.navigate(['/menucreditos/prestamo-edit'], { state: { prestamo } }),
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  /** N-5: revierte (por préstamo) la normalización del saldo otros sin respaldo; simula primero y pide motivo para aplicar. */
+  revertirNormalizacionSaldoOtros(prestamo: Prestamo): void {
+    const idEmpresa = parseInt(localStorage.getItem('idSucursal') || '0', 10);
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_PRESTAMOS_INGRESO,
+      () => {
+        if (!idEmpresa) {
+          this.snackBar.open('No hay empresa seleccionada. Vuelva a iniciar sesión.', 'Cerrar', { duration: 4000 });
+          return;
+        }
+        this.dialog
+          .open(NormalizarSaldoOtrosDialogComponent, {
+            data: { modo: 'reversar', idEmpresa, idPrestamo: prestamo.codigo },
+            width: '900px',
+            maxWidth: '95vw',
+            disableClose: true,
+            autoFocus: false,
+          })
+          .afterClosed()
+          .subscribe((aplicado?: boolean) => {
+            if (aplicado) {
+              this.snackBar.open('Normalización revertida.', 'Cerrar', { duration: 4000 });
+            }
+          });
+      },
       (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
     );
   }

@@ -69,6 +69,11 @@
     <div class="error-banner">
       <mat-icon>error_outline</mat-icon>
       <span>{{ error() }}</span>
+      @if (bloqueoSaldoOtros()) {
+        <button mat-stroked-button type="button" (click)="revisarYNormalizar()" [disabled]="ocupado()">
+          <mat-icon>build</mat-icon> Revisar y normalizar
+        </button>
+      }
     </div>
   }
 
@@ -251,6 +256,11 @@
       @if (res.advertencias?.length) {
         <div class="advertencias">
           <div class="adv-titulo"><mat-icon>warning</mat-icon> Advertencias — léalas antes de ejecutar</div>
+          @if (origen() === 'previsualizacion' && bloqueoSaldoOtros()) {
+            <button mat-stroked-button type="button" (click)="revisarYNormalizar()" [disabled]="ocupado()">
+              <mat-icon>build</mat-icon> Revisar y normalizar el saldo otros sin respaldo
+            </button>
+          }
           <ul>
             @for (a of res.advertencias; track $index) {
               <li>{{ a }}</li>

@@ -383,6 +383,13 @@
                 </button>
                 <button
                   mat-icon-button
+                  (click)="revertirNormalizacionSaldoOtros(p)"
+                  matTooltip="Revertir la normalización del saldo otros (N-5)"
+                >
+                  <mat-icon>undo</mat-icon>
+                </button>
+                <button
+                  mat-icon-button
                   color="primary"
                   (click)="verDetalle(p)"
                   matTooltip="Ver detalle"

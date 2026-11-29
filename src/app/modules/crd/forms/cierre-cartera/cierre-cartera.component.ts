@@ -40,12 +40,14 @@ import {
 import { Periodo } from '../../../cnt/model/periodo';
 import { periodoCerrado } from '../../../cnt/service/cierre-periodo.service';
 import { PeriodoService } from '../../../cnt/service/periodo.service';
+import { NormalizarSaldoOtrosDialogComponent } from '../../dialog/cierre-cartera/normalizar-saldo-otros-dialog.component';
 import { ExcepcionesCierreCarteraDialogComponent } from '../../dialog/cierre-cartera/excepciones-cierre-cartera-dialog.component';
 import {
   BloqueoN4,
   ExcepcionesCierreCartera,
   bloqueosDeAdvertencias,
   bloqueosDeMensaje,
+  esBloqueoSaldoOtros,
   cubreTipo,
   unirExcepciones,
 } from '../../util/excepciones-cierre-cartera';
@@ -287,6 +289,37 @@ export class CierreCarteraComponent implements OnInit {
       .subscribe((confirmado) => {
         if (confirmado) {
           this.ejecutarConfirmado();
+        }
+      });
+  }
+
+  // ===================== N-5: normalizar el saldo otros sin respaldo (C35) =====================
+
+  /** La previsualización avisa del bloqueo C35 (DTPRSLOT sin respaldo) o el último ejecutar lo rechazó con SALDO_OTROS_SIN_RESPALDO. */
+  bloqueoSaldoOtros(): boolean {
+    return (
+      (this.resultado()?.advertencias ?? []).some((a) => esBloqueoSaldoOtros(a)) ||
+      esBloqueoSaldoOtros(this.error())
+    );
+  }
+
+  /** «Revisar y normalizar»: simula, muestra la tabla y, con motivo, normaliza; después vuelve a previsualizar. */
+  revisarYNormalizar(): void {
+    if (this.idEmpresa == null || this.ocupado()) {
+      return;
+    }
+    this.dialog
+      .open(NormalizarSaldoOtrosDialogComponent, {
+        data: { modo: 'normalizar', idEmpresa: this.idEmpresa, anio: this.anio, mes: this.mes, periodo: this.periodoTexto },
+        width: '900px',
+        maxWidth: '95vw',
+        disableClose: true,
+        autoFocus: false,
+      })
+      .afterClosed()
+      .subscribe((aplicado?: boolean) => {
+        if (aplicado) {
+          this.previsualizar();
         }
       });
   }

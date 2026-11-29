@@ -65,3 +65,14 @@ export function cubreTipo(ex: ExcepcionesCierreCartera, tipo: TipoBloqueoN4): bo
   if (tipo === 'BANDAS') return !!ex.excepcionToleranciaBandas && !!ex.motivoExcepcionToleranciaBandas?.trim();
   return false;
 }
+
+/**
+ * N-5 — ¿este texto del backend es el bloqueo C35 «saldo otros (DTPRSLOT) sin respaldo»? En `ejecutar` viene con el código
+ * `SALDO_OTROS_SIN_RESPALDO`; en la previsualización es una advertencia sin código («… con DTPRSLOT … sin pagos que lo respalden …»).
+ * Un control ya omitido por decisión del usuario («CONTROL C35 OMITIDO») no cuenta como bloqueo.
+ */
+export function esBloqueoSaldoOtros(texto: string | null | undefined): boolean {
+  const t = texto ?? '';
+  if (t.includes('CONTROL C35 OMITIDO')) return false;
+  return t.includes('SALDO_OTROS_SIN_RESPALDO') || (t.includes('DTPRSLOT') && t.includes('sin pagos que lo respalden'));
+}
