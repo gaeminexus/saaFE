@@ -23,6 +23,8 @@ export interface CambiarEstadoDialogData {
    * corresponde a `Entidad.idEstado`.
    */
   campoCodigoEstado?: string;
+  /** Si se manda, se muestra tal cual como estado actual (cuando el actual no está entre los `estadosDisponibles`). */
+  nombreEstadoActual?: string;
 }
 
 export interface CambiarEstadoDialogResult {
@@ -103,6 +105,7 @@ export class AuditoriaDialogComponent {
    * Obtiene el nombre del estado actual
    */
   getNombreEstadoActual(): string {
+    if (this.data.nombreEstadoActual) return this.data.nombreEstadoActual;
     const estadoActualCodigo = this.getEstadoActualCodigo();
     const estadoActual = this.data.estadosDisponibles.find(
       (e) => e[this.campoCodigoEstado] === estadoActualCodigo

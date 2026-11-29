@@ -12,6 +12,7 @@ import {
 import { PadronParticipeDTO, PadronParticipeFiltros } from '../model/padron-participe';
 import { ServiciosCrd } from './ws-crd';
 import { usuarioSesion } from '../../../shared/services/usuario-sesion';
+import { mensajeDeError } from '../../../shared/utils/mensaje-error.util';
 
 @Injectable({
   providedIn: 'root'
@@ -69,6 +70,20 @@ export class EntidadService {
     return this.http.post<Entidad>(ServiciosCrd.RS_ENTD, datos, { ...this.httpOptions, params: this.paramsUsuario(usuario) }).pipe(
       catchError(this.handleError)
     );
+  }
+
+  /** Estados del partícipe que se pueden poner a mano (los que no tienen funcionalidad propia). Vacío = no se ofrece el cambio. */
+  estadosManuales(): Observable<{ codigo: number; nombre: string }[]> {
+    return this.http
+      .get<{ codigo: number; nombre: string }[]>(`${ServiciosCrd.RS_ENTD}/estadosManuales`)
+      .pipe(catchError(() => of([])));
+  }
+
+  /** POST: cambia el estado a uno manual. 409 ESTADO_NO_MANUAL y 400 llegan como texto del BE (se rechaza con el mensaje). */
+  cambiarEstadoManual(id: number, cuerpo: { idEstado: number; motivo: string; usuario: string }): Observable<Entidad> {
+    return this.http
+      .post<Entidad>(`${ServiciosCrd.RS_ENTD}/${id}/cambiarEstadoManual`, cuerpo, this.httpOptions)
+      .pipe(catchError((e) => throwError(() => mensajeDeError(e, 'No se pudo cambiar el estado del partícipe.'))));
   }
 
   /** PUT: update record. `usuario` (opcional): ver `add()`. */

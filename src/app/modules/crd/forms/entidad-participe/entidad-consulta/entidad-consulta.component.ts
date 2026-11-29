@@ -27,6 +27,8 @@ import { TipoDatosBusqueda as TipoDatos } from '../../../../../shared/model/dato
 import { ExportService } from '../../../../../shared/services/export.service';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../../shared/model/permisos';
+import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { AuditoriaDialogComponent, CambiarEstadoDialogData } from '../../../dialog/auditoria-dialog/auditoria-dialog.component';
 import {
   FuncionesDatosService,
   TipoFormatoFechaBackend,
@@ -99,6 +101,8 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
   tiposIdentificacionOptions = signal<TipoIdentificacion[]>([]);
   estadosParticipesOptions = signal<EstadoParticipe[]>([]);
   tiposAporteOptions = signal<TipoAporte[]>([]);
+  /** Estados que se pueden poner a mano (GET /entd/estadosManuales). Vacío = no se muestra el botón. */
+  estadosManuales = signal<{ codigo: number; nombre: string }[]>([]);
   busquedaRealizada = signal<boolean>(false); // Controla visibilidad del paginador
   descargandoElegibles = signal<boolean>(false);
 
@@ -146,6 +150,7 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
   ngOnInit(): void {
     this.inicializarFiltros();
     this.cargarOpcionesSelects();
+    this.entidadService.estadosManuales().subscribe((lista) => this.estadosManuales.set(lista ?? []));
     this.dataSource = new MatTableDataSource<EntidadConExtr>([]);
   }
 
@@ -871,6 +876,75 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
         this.snackBar.open('Error al generar el padrón de elegibles', 'Cerrar', { duration: 3000 });
       },
     });
+  }
+
+  /**
+   * Cambio de estado manual: solo con los estados que el BE declara manuales (los demás tienen su propia funcionalidad).
+   * Motivo obligatorio; la bitácora la lleva el BE.
+   */
+  cambiarEstado(entidad: Entidad): void {
+    if (!entidad?.codigo) return;
+    const manuales = this.estadosManuales();
+    if (!manuales.length) return;
+
+    const dialogData: CambiarEstadoDialogData = {
+      entidad,
+      estadosDisponibles: manuales.filter((e) => e.codigo !== entidad.idEstado),
+      titulo: 'Cambiar Estado de Partícipe',
+      entidadTipo: 'Partícipe',
+      campoNombre: 'razonSocial',
+      campoIdentificacion: 'numeroIdentificacion',
+      campoEstadoActual: 'idEstado',
+      campoCodigoEstado: 'codigo',
+      nombreEstadoActual: this.obtenerNombreEstado(entidad.idEstado),
+    };
+
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(AuditoriaDialogComponent, {
+            width: '600px',
+            maxWidth: '90vw',
+            autoFocus: 'first-tabbable',
+            restoreFocus: true,
+            disableClose: false,
+            panelClass: 'custom-dialog-container',
+            data: dialogData,
+          })
+          .afterClosed()
+          .subscribe((result) => {
+            if (result && result.nuevoEstado !== undefined && result.motivo) {
+              this.ejecutarCambioEstado(entidad, result.nuevoEstado, result.motivo);
+            }
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  private ejecutarCambioEstado(entidad: Entidad, nuevoEstado: number, motivo: string): void {
+    this.entidadService
+      .cambiarEstadoManual(entidad.codigo!, { idEstado: nuevoEstado, motivo, usuario: usuarioSesion() })
+      .subscribe({
+        next: () => {
+          const entidadesActuales = this.entidades();
+          const index = entidadesActuales.findIndex((e) => e.codigo === entidad.codigo);
+          if (index !== -1) {
+            entidadesActuales[index].idEstado = nuevoEstado;
+            this.entidades.set([...entidadesActuales]);
+            const dataActual = this.dataSource.data;
+            const dataIndex = dataActual.findIndex((e) => e.codigo === entidad.codigo);
+            if (dataIndex !== -1) {
+              dataActual[dataIndex].idEstado = nuevoEstado;
+              this.dataSource.data = [...dataActual];
+            }
+          }
+          const nombre = this.estadosManuales().find((e) => e.codigo === nuevoEstado)?.nombre ?? 'Estado ' + nuevoEstado;
+          this.snackBar.open(`Estado cambiado a ${nombre}`, 'Cerrar', { duration: 3500 });
+        },
+        error: (mensaje: string) => this.snackBar.open(mensaje, 'Cerrar', { duration: 8000, panelClass: ['error-snackbar'] }),
+      });
   }
 
   /**
