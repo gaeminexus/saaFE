@@ -82,6 +82,8 @@ export interface ConfirmarRecepcionRequest {
   usuario: string;
   ip: string;
   observacion: string | null;
+  /** L-10: motivo de la excepción cuando la carga tiene alerta de cuadre (`CARGA_CON_ALERTA_CUADRE`). Opcional. */
+  motivoExcepcionAlerta?: string;
 }
 
 /** POST /rest/asgn/confirmarRecepcion/{idCarga} — respuesta, §2.2. */

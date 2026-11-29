@@ -14,10 +14,11 @@ import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { CuentaBancaria } from '../../../../tsr/model/cuenta-bancaria';
 import { CuentaBancariaService } from '../../../../tsr/service/cuenta-bancaria.service';
 import { EstadoCobro, nombreTipoOperacionCobro } from '../../../model/cobros/catalogos-cobro';
-import { CobroCredito, DetalleCobroCredito, DetalleCobroCreditoLectura } from '../../../model/cobros/cobro-credito';
+import { CobroCredito, DetalleCobroCredito, DetalleCobroCreditoLectura, SolicitudEdicionCobro } from '../../../model/cobros/cobro-credito';
 import { CobroCreditoService } from '../../../service/cobro-credito.service';
 import { ComprobanteCobroService } from '../../../service/comprobante-cobro.service';
 import { ComprobanteViewerComponent } from '../../../dialog/cobros/comprobante-viewer.component';
+import { enviarConOmisionDeDuplicado } from '../../../util/omision-cobro-duplicado';
 
 /**
  * Proceso de crédito (§5.2 de docs/crd/API-COBROS-APROBACION-CONTABILIDAD.md).
@@ -296,8 +297,7 @@ export class ProcesoCreditoComponent {
       ? [this.aDetalleEscritura(lineas[0], valorTotal)]
       : lineas.map((l) => this.aDetalleEscritura(l, l.valor));
 
-    this.cobros
-      .reenviar(cobro.codigo, {
+    enviarConOmisionDeDuplicado<SolicitudEdicionCobro, CobroCredito>(this.dialog, {
         idCuentaBancaria: cuenta.codigo,
         referencia: this.editReferencia().trim(),
         rutaRespaldo,
@@ -307,8 +307,7 @@ export class ProcesoCreditoComponent {
         observacion: this.editObservacion.trim() || null,
         detalles,
         usuario: usuarioSesion(),
-      })
-      .subscribe((resp) => {
+      }, (s) => this.cobros.reenviar(cobro.codigo, s)).subscribe((resp) => {
         this.guardandoEdicion.set(false);
         if (!resp.exito) {
           this.errorEdicion.set(resp.mensaje ?? 'No se pudo reenviar el cobro.');

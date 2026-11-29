@@ -19,6 +19,8 @@ import { ContextoPrestamo, SalidaDialogoPago } from './contexto-prestamo';
 import { FuenteAportes, FuenteAportesGaranteComponent, confirmarPagoConGarante } from './fuente-aportes-garante.component';
 import { ReciboOperacionDialogComponent } from './recibo-operacion-dialog.component';
 import { RespaldoCobroComponent } from './respaldo-cobro.component';
+import { enviarConOmisionDeDuplicado } from '../../util/omision-cobro-duplicado';
+import { SolicitudRegistroCobro, ResultadoRegistroCobro } from '../../model/cobros/cobro-credito';
 
 export type ModoPago = 'efectivo' | 'aportes';
 
@@ -426,8 +428,7 @@ export class PagoPrestamoDialogComponent {
       return;
     }
 
-    this.cobroCreditoService
-      .registrar({
+    enviarConOmisionDeDuplicado<SolicitudRegistroCobro, ResultadoRegistroCobro>(this.dialog, {
         idEntidad: this.data.idEntidad ?? 0,
         tipoOperacion: 'PAGO_CUOTA',
         idCuentaBancaria: cuenta.codigo,
@@ -439,8 +440,7 @@ export class PagoPrestamoDialogComponent {
         observacion: this.observacion.trim() || null,
         usuario: usuarioSesion(),
         detalles: [{ idPrestamo: this.data.idPrestamo, valor }],
-      })
-      .subscribe((resp) => {
+      }, (s) => this.cobroCreditoService.registrar(s)).subscribe((resp) => {
         this.registrando.set(false);
         if (!resp.exito || !resp.resultado) {
           this.manejarError(resp.errorCliente ? 'ERROR_CLIENTE' : undefined, resp.mensaje ?? 'No se pudo registrar el cobro.');
