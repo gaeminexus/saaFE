@@ -40,6 +40,15 @@ import {
 import { Periodo } from '../../../cnt/model/periodo';
 import { periodoCerrado } from '../../../cnt/service/cierre-periodo.service';
 import { PeriodoService } from '../../../cnt/service/periodo.service';
+import { ExcepcionesCierreCarteraDialogComponent } from '../../dialog/cierre-cartera/excepciones-cierre-cartera-dialog.component';
+import {
+  BloqueoN4,
+  ExcepcionesCierreCartera,
+  bloqueosDeAdvertencias,
+  bloqueosDeMensaje,
+  cubreTipo,
+  unirExcepciones,
+} from '../../util/excepciones-cierre-cartera';
 
 /** C17 — un mes CERRADO para cartera, con el estado contable del mes y del siguiente. */
 interface FilaEstadoCartera {
@@ -254,6 +263,13 @@ export class CierreCarteraComponent implements OnInit {
       detalles.push({ label: '⚠ Advertencias', value: `${res.advertencias.length} — revíselas antes de continuar` });
     }
 
+    // N-4b: con bloqueos N4 en la previsualización, el diálogo de excepciones pide el motivo y hace de confirmación.
+    const bloqueos = bloqueosDeAdvertencias(res.advertencias);
+    if (bloqueos.length) {
+      this.pedirExcepciones(bloqueos, {});
+      return;
+    }
+
     const data: ConfirmDialogData = {
       title: `Ejecutar cierre de ${this.periodoTexto}`,
       message:
@@ -275,10 +291,26 @@ export class CierreCarteraComponent implements OnInit {
       });
   }
 
-  private ejecutarConfirmado(): void {
+  /** Abre el diálogo de excepciones N-4b y, con motivo, ejecuta enviando las banderas (las que ya se mandaron se conservan). */
+  private pedirExcepciones(bloqueos: BloqueoN4[], yaEnviadas: ExcepcionesCierreCartera): void {
+    this.dialog
+      .open(ExcepcionesCierreCarteraDialogComponent, {
+        data: { periodo: this.periodoTexto, bloqueos },
+        width: '720px',
+        maxWidth: '95vw',
+        disableClose: true,
+        autoFocus: false,
+      })
+      .afterClosed()
+      .subscribe((nuevas?: ExcepcionesCierreCartera) => {
+        if (nuevas) this.ejecutarConfirmado(unirExcepciones(yaEnviadas, nuevas));
+      });
+  }
+
+  private ejecutarConfirmado(excepciones: ExcepcionesCierreCartera = {}): void {
     this.error.set(null);
     this.ejecutando.set(true);
-    this.cierreService.ejecutar(this.construirSolicitud()).subscribe({
+    this.cierreService.ejecutar({ ...this.construirSolicitud(), ...excepciones }).subscribe({
       next: (res) => {
         this.ejecutando.set(false);
         this.resultado.set(res);
@@ -291,6 +323,13 @@ export class CierreCarteraComponent implements OnInit {
       },
       error: (mensaje: string) => {
         this.ejecutando.set(false);
+        // N-4b: el ejecutar rechazó con N4_BLOQUEA (la previsualización no lo mostró o cambió): se piden las excepciones que falten.
+        // Si todo lo que bloquea ya se había exceptuado en este envío, no se reintenta (evita un ciclo): se muestra el error.
+        const pendientes = bloqueosDeMensaje(mensaje).filter((b) => !cubreTipo(excepciones, b.tipo));
+        if (pendientes.length) {
+          this.pedirExcepciones(pendientes, excepciones);
+          return;
+        }
         this.error.set(mensaje);
         this.notificar(mensaje, false);
       },
