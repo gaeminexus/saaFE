@@ -19,7 +19,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Observable, forkJoin, of } from 'rxjs';
+import { Observable, distinctUntilChanged, forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import {
   ConfirmDialogComponent,
@@ -37,6 +37,7 @@ import { AppStateService } from '../../../../../shared/services/app-state.servic
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { esConceptoRepartible, repartoPorDias } from './reparto-saa';
 import { empresaSesionCodigo } from '../../../../../shared/services/empresa-sesion';
 import { PlanCuenta } from '../../../../cnt/model/plan-cuenta';
 import { PlanCuentaService } from '../../../../cnt/service/plan-cuenta.service';
@@ -137,6 +138,11 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
   private sugerenciasPlantilla = signal<CuentaSugeridaLiquidacion[]>([]);
   /** Avisos del BE (línea sin configurar, sin plantilla) o del fallo de la llamada; no bloquean. */
   readonly avisosSugeridas = signal<string[]>([]);
+  /** H05 (3): el corte (fecha de arranque del SAA) y si la salida cae desde él; los da el backend. */
+  private fechaArranqueSaa = signal<string | null>(null);
+  readonly salidaDesdeElCorte = signal<boolean>(false);
+  /** Descarta respuestas de sugerencias de una fecha anterior. */
+  private turnoSugeridas = 0;
 
   readonly esNuevo = computed(() => this.liquidacion() === null);
 
@@ -196,23 +202,30 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
     const param = this.route.snapshot.paramMap.get('codigo');
     this.codigo = param && param !== 'nuevo' ? Number(param) : null;
     this.cargar();
-    this.cargarSugeridas();
   }
 
   /** Pide al BE las cuentas por plantilla de la empresa de la sesión. Si falla, el formulario sigue sin sugerencias. */
   private cargarSugeridas(): void {
+    const turno = ++this.turnoSugeridas;
+    const fecha: string | null = this.formulario?.get('fechaSalida')?.value || null;
+    const fechaSalida = fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : null;
     const empresa = empresaSesionCodigo();
     if (empresa == null) {
       this.avisosSugeridas.set(['No se pudieron cargar las cuentas sugeridas: no hay empresa en la sesión. Elija las cuentas a mano.']);
       return;
     }
-    this.liquidacionExternaService.cuentasSugeridas(empresa).subscribe({
+    this.liquidacionExternaService.cuentasSugeridas(empresa, fechaSalida).subscribe({
       next: (r) => {
+        if (turno !== this.turnoSugeridas) return;
         this.sugerenciasPlantilla.set(r?.sugerencias ?? []);
         this.avisosSugeridas.set(r?.avisos ?? []);
+        this.fechaArranqueSaa.set(r?.fechaArranqueSaa ?? null);
+        this.salidaDesdeElCorte.set(r?.salidaDesdeElCorte === true);
       },
       error: (err) => {
+        if (turno !== this.turnoSugeridas) return;
         this.sugerenciasPlantilla.set([]);
+        this.salidaDesdeElCorte.set(false);
         this.avisosSugeridas.set([mensajeDeError(err, 'No se pudieron cargar las cuentas sugeridas.') + ' Elija las cuentas a mano.']);
       },
     });
@@ -297,6 +310,9 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
     }
 
     this.formulario = this.fb.group(controles);
+    // H05 (3): las sugerencias dependen de la fecha de salida; se piden al cargar y cada vez que cambia.
+    this.cargarSugeridas();
+    this.formulario.get('fechaSalida')?.valueChanges.pipe(distinctUntilChanged()).subscribe(() => this.cargarSugeridas());
   }
 
   private aValorDeInput(valor: any): string | null {
@@ -332,6 +348,7 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
   actualizarTipoConcepto(indice: number, tipoConcepto: number | null): void {
     this.detalles.update((filas) => filas.map((f, i) => (i === indice ? { ...f, tipoConcepto } : f)));
     const sugeridas = this.cuentasSugeridasPara(tipoConcepto);
+    // Con dos sugerencias (anterior y SAA) NO se asigna sola: el operador reparte o elige.
     if (sugeridas.length === 1) this.asignarCuenta(indice, sugeridas[0]);
   }
 
@@ -369,6 +386,62 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
           this.cuentasMovimiento.find((c) => c.codigo === s.idPlanCuenta) ??
           ({ codigo: s.idPlanCuenta, cuentaContable: s.cuentaContable, nombre: s.nombreCuenta } as PlanCuenta),
       );
+  }
+
+  /** Sugeridas del tipo con su parte (ANTERIOR / SAA / UNICA), para rotular los chips. */
+  sugeridasConParte(tipoConcepto: number | null): { cuenta: PlanCuenta; parte: string }[] {
+    if (tipoConcepto === null) return [];
+    return this.sugerenciasPlantilla()
+      .filter((s) => Number(s.tipoConcepto) === tipoConcepto)
+      .map((s) => ({ cuenta: this.resolverCuenta(s), parte: s.parte ?? 'UNICA' }));
+  }
+
+  private resolverCuenta(s: CuentaSugeridaLiquidacion): PlanCuenta {
+    return (
+      this.cuentasMovimiento.find((c) => c.codigo === s.idPlanCuenta) ??
+      ({ codigo: s.idPlanCuenta, cuentaContable: s.cuentaContable, nombre: s.nombreCuenta } as PlanCuenta)
+    );
+  }
+
+  /** ¿Se ofrece «Repartir entre anterior y SAA» en esta fila? Salida desde el corte, concepto 2 a 6 con las dos partes. */
+  puedeRepartir(fila: FilaConcepto): boolean {
+    if (!this.salidaDesdeElCorte() || !esConceptoRepartible(fila.tipoConcepto)) return false;
+    const partes = this.sugeridasConParte(fila.tipoConcepto).map((s) => s.parte);
+    return partes.includes('ANTERIOR') && partes.includes('SAA');
+  }
+
+  /**
+   * H05 (3): reemplaza la fila por dos del mismo concepto, ANTERIOR y SAA, cada una con su cuenta sugerida y su
+   * descripción. Si hay valor, propone el reparto por días (`repartoPorDias`); es solo una propuesta: los dos
+   * valores se pueden cambiar y no se bloquea por la proporción.
+   */
+  repartirEntreAnteriorYSaa(indice: number): void {
+    const fila = this.detalles()[indice];
+    if (!fila || !this.puedeRepartir(fila)) return;
+    const sug = this.sugeridasConParte(fila.tipoConcepto);
+    const anterior = sug.find((s) => s.parte === 'ANTERIOR')!;
+    const saa = sug.find((s) => s.parte === 'SAA')!;
+    const base = (fila.descripcion || this.etiquetaTipoConcepto(fila.tipoConcepto)).replace(/\s*\((anterior al SAA|SAA)\)\s*$/, '');
+    const v = this.formulario.getRawValue();
+    const propuesta = repartoPorDias(fila.valor, fila.tipoConcepto as number, v.fechaSalida, v.fechaIngreso, this.fechaArranqueSaa());
+    const filaAnterior: FilaConcepto = {
+      ...fila,
+      descripcion: `${base} (anterior al SAA)`,
+      valor: propuesta ? propuesta.anterior : null,
+      cuentaContable: anterior.cuenta,
+    };
+    const filaSaa: FilaConcepto = {
+      ...fila,
+      descripcion: `${base} (SAA)`,
+      valor: propuesta ? propuesta.saa : null,
+      cuentaContable: saa.cuenta,
+    };
+    this.detalles.update((filas) => [...filas.slice(0, indice), filaAnterior, filaSaa, ...filas.slice(indice + 1)]);
+    this.avisar(
+      propuesta
+        ? 'Reparto propuesto por días: revise y corrija los dos valores si hace falta.'
+        : 'Digite los dos valores: falta un dato (valor, fecha de ingreso o de salida) para proponer el reparto.',
+    );
   }
 
   asignarCuenta(indice: number, cuenta: PlanCuenta | null): void {
@@ -532,9 +605,11 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
 
         this.ocupado.set(true);
         this.liquidacionExternaService.enviarATesoreria(l.codigo, { idUsuario }).subscribe({
-          next: () => {
+          next: (resp) => {
             this.ocupado.set(false);
             this.avisar('Liquidación enviada a tesorería.');
+            // H05 (3): avisos del backend al enviar (no bloquean).
+            if (resp?.avisos?.length) this.avisosSugeridas.set(resp.avisos);
             this.recargar(l.codigo);
           },
           error: (err) => {

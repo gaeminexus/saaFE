@@ -73,12 +73,18 @@ export interface CuentaSugeridaLiquidacion {
   cuentaContable: string;
   nombreCuenta: string;
   lineaPlantilla: number;
+  /** H05 (3): ANTERIOR (línea 46), SAA (40, 41, 42, 43, 45) o UNICA (concepto 7). */
+  parte?: 'ANTERIOR' | 'SAA' | 'UNICA';
 }
 
 /** Respuesta de las cuentas sugeridas: las del BE por plantilla, más los avisos (línea sin configurar, etc.). */
 export interface CuentasSugeridasLiquidacion {
   sugerencias: CuentaSugeridaLiquidacion[];
   avisos: string[];
+  /** H05 (3): fecha de arranque del SAA (el corte), que da el backend. */
+  fechaArranqueSaa?: string | null;
+  /** H05 (3): la fecha de salida enviada cae desde el corte (los conceptos 2 a 6 traen dos sugerencias). */
+  salidaDesdeElCorte?: boolean;
 }
 
 export function esIngresoLiquidacionExterna(tipoConcepto: number): boolean {
@@ -179,6 +185,8 @@ export interface EnviarATesoreriaLiquidacionExternaRequest {
 export interface EnviarATesoreriaLiquidacionExternaResponse {
   liquidacion: LiquidacionExterna;
   idPago: number;
+  /** H05 (3): avisos del backend al enviar (no bloquean). */
+  avisos?: string[];
 }
 
 /** Cuerpo de `POST /lqex/anular/{id}` (contrato §6). `motivo` es obligatorio. */

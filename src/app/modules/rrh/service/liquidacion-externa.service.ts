@@ -115,9 +115,11 @@ export class LiquidacionExternaService {
   }
 
   /** `GET /lqex/cuentasSugeridas/{idEmpresa}`: cuentas que sugiere la plantilla por tipo de concepto (P3 H05). */
-  cuentasSugeridas(idEmpresa: number): Observable<CuentasSugeridasLiquidacion> {
+  cuentasSugeridas(idEmpresa: number, fechaSalida?: string | null): Observable<CuentasSugeridasLiquidacion> {
+    // H05 (3): `fechaSalida` (yyyy-MM-dd) es opcional; sin ella solo sale la parte anterior al SAA.
+    const params = fechaSalida ? { fechaSalida } : undefined;
     return this.http
-      .get<CuentasSugeridasLiquidacion>(`${ServiciosRhh.RS_LQEX}/cuentasSugeridas/${idEmpresa}`)
+      .get<CuentasSugeridasLiquidacion>(`${ServiciosRhh.RS_LQEX}/cuentasSugeridas/${idEmpresa}`, { params })
       .pipe(catchError(this.handleError));
   }
 
