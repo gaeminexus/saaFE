@@ -14,6 +14,8 @@ import { ConfirmDialogComponent } from '../../../../../../shared/basics/confirm-
 import { PermisosService } from '../../../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../../../shared/model/permisos';
 import { usuarioSesion } from '../../../../../../shared/services/usuario-sesion';
+import { ejecutarConExcepcionDeAlerta } from '../../../../util/alerta-cuadre-carga';
+import { AlertaCuadreBannerComponent } from '../../alerta-cuadre-banner/alerta-cuadre-banner.component';
 
 interface MesCirculo {
   numero: number;
@@ -25,7 +27,7 @@ interface MesCirculo {
 @Component({
   selector: 'app-consulta-archivos-petro.component',
   standalone: true,
-  imports: [CommonModule, FormsModule, MaterialFormModule],
+  imports: [CommonModule, FormsModule, MaterialFormModule, AlertaCuadreBannerComponent],
   templateUrl: './consulta-archivos-petro.component.html',
   styleUrl: './consulta-archivos-petro.component.scss'
 })
@@ -315,7 +317,17 @@ export class ConsultaArchivosPetroComponent implements OnInit {
       procesando.add(carga.codigo!);
       this.procesandoCodigos.set(procesando);
 
-      this.serviciosAsoprepService.aplicarPagosArchivoPetro(carga.codigo!, usuario).subscribe({
+      ejecutarConExcepcionDeAlerta(
+        this.dialog,
+        carga.alertaCuadre,
+        (motivo) => this.serviciosAsoprepService.aplicarPagosArchivoPetro(carga.codigo!, usuario, motivo),
+        () => {
+          const actualizado = new Set(this.procesandoCodigos());
+          actualizado.delete(carga.codigo!);
+          this.procesandoCodigos.set(actualizado);
+        },
+        'aplicar los pagos de la carga',
+      ).subscribe({
         next: () => {
           const actualizado = new Set(this.procesandoCodigos());
           actualizado.delete(carga.codigo!);
