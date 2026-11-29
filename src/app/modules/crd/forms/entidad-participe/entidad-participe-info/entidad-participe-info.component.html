@@ -185,7 +185,7 @@
                 </div>
                 <div class="form-row">
                   <mat-form-field appearance="outline" class="full-width">
-                    <mat-label>Fecha de Nacimiento</mat-label>
+                    <mat-label>Fecha de Nacimiento *</mat-label>
                     <input
                       #fechaNacimientoInput
                       matInput
@@ -197,6 +197,9 @@
                       (blur)="syncFechaFromRaw($event, 'fechaNacimiento', 'entidad', 'fechaNacimiento', fechaNacimientoRef)">
                     <mat-datepicker-toggle matIconSuffix [for]="pickerNacimiento"></mat-datepicker-toggle>
                     <mat-datepicker #pickerNacimiento></mat-datepicker>
+                    @if (esCampoInvalido('fechaNacimiento')) {
+                      <mat-error>{{ obtenerErrorCampo('fechaNacimiento') }}</mat-error>
+                    }
                   </mat-form-field>
                 </div>
               </mat-card-content>
@@ -289,7 +292,7 @@
                 </div>
                 <div class="form-row">
                   <mat-form-field appearance="outline" class="half-width">
-                    <mat-label>Estado Civil</mat-label>
+                    <mat-label>Estado Civil *</mat-label>
                     <mat-select formControlName="estadoCivil" [compareWith]="compararPorCodigo">
                       <mat-option [value]="null">-- Seleccionar --</mat-option>
                       @for (ec of estadosCivilOptions(); track ec.codigo) {
@@ -297,15 +300,21 @@
                       }
                     </mat-select>
                     <mat-icon matSuffix>favorite</mat-icon>
+                    @if (esCampoInvalido('estadoCivil')) {
+                      <mat-error>{{ obtenerErrorCampo('estadoCivil') }}</mat-error>
+                    }
                   </mat-form-field>
                   <mat-form-field appearance="outline" class="half-width">
-                    <mat-label>Sexo</mat-label>
+                    <mat-label>Sexo *</mat-label>
                     <mat-select formControlName="sexo">
                       <mat-option [value]="null">-- Seleccionar --</mat-option>
                       <mat-option value="M">Masculino</mat-option>
                       <mat-option value="F">Femenino</mat-option>
                     </mat-select>
                     <mat-icon matSuffix>wc</mat-icon>
+                    @if (esCampoInvalido('sexo')) {
+                      <mat-error>{{ obtenerErrorCampo('sexo') }}</mat-error>
+                    }
                   </mat-form-field>
                 </div>
               </mat-card-content>
@@ -345,7 +354,7 @@
                 </div>
                 <div class="form-row">
                   <mat-form-field appearance="outline" class="half-width">
-                    <mat-label>Tipo Partícipe</mat-label>
+                    <mat-label>Tipo Partícipe *</mat-label>
                     <mat-select formControlName="tipoParticipante" [compareWith]="compararPorCodigo">
                       @if (loadingTiposParticipe()) {
                         <mat-option disabled><mat-spinner diameter="20"></mat-spinner> Cargando...</mat-option>
@@ -357,8 +366,8 @@
                       }
                     </mat-select>
                     <mat-icon matSuffix>category</mat-icon>
-                    @if (esCampoInvalido('tipoParticipe', 'participe')) {
-                      <mat-error>{{ obtenerErrorCampo('tipoParticipe', 'participe') }}</mat-error>
+                    @if (esCampoInvalido('tipoParticipante', 'participe')) {
+                      <mat-error>{{ obtenerErrorCampo('tipoParticipante', 'participe') }}</mat-error>
                     }
                   </mat-form-field>
                   <mat-form-field appearance="outline" class="half-width">
@@ -382,7 +391,7 @@
                     }
                   </mat-form-field>
                   <mat-form-field appearance="outline" class="half-width">
-                    <mat-label>Fecha Ingreso al Fondo</mat-label>
+                    <mat-label>Fecha Ingreso al Fondo *</mat-label>
                     <input
                       #fechaIngresoFondoInput
                       matInput
