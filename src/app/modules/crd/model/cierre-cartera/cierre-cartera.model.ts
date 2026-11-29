@@ -39,6 +39,14 @@ export interface SolicitudCierreCartera {
   usuario?: string | null;
   ip?: string | null;
   observacion?: string | null;
+  /**
+   * N-4b (docs/crd/API-CIERRE-CARTERA.md): solo en `ejecutar`. Liberan los bloqueos `N4_BLOQUEA:` — residuo del neteo ⑥ sobre su tope y
+   * neto de un grupo del ⑨ sobre su tolerancia. Con la bandera el motivo es obligatorio. Opcionales.
+   */
+  excepcionTopeNeteo?: boolean;
+  motivoExcepcionTopeNeteo?: string;
+  excepcionToleranciaBandas?: boolean;
+  motivoExcepcionToleranciaBandas?: string;
 }
 
 /** Una línea contable de un sub-proceso. Los campos de banda/producto pueden venir null. */

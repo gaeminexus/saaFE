@@ -477,3 +477,32 @@ POST /SaaBE/rest/cierrecartera/reversar/1?usuario=MSANCHEZ&ip=192.168.1.40&motiv
   las líneas de banda que ahora salen de `CRD.BNDP`): Fase 4. Lo que esta fase sí hizo está
   en `ACTUALIZACION-PLANTILLAS-CIERRE-CARTERA.md`.
 - **⑪ "Bancos vencidas":** descartado por el usuario (decisión D8).
+
+---
+
+## N-4 / N-4b — Bloqueos del neteo ⑥ y del ajuste de bandas ⑨, y su excepción con motivo (FE)
+
+**Origen:** N-4 / N-4b (lote 40, saaBE `docs/logica-negocio/crd/N4-NETEO-Y-BANDAS-CON-TOPE.md`, rama `ear/siguiente`). Si cambia uno, cambia el otro.
+
+Con las propiedades del servidor `saa.cartera.topeNeteoSinExplicar` y `saa.cartera.toleranciaBandas` definidas (sin ellas el cierre sale como siempre):
+- **Residuo del neteo ⑥ sobre el tope** y **neto de un grupo del ⑨ sobre su tolerancia**: `previsualizar` devuelve advertencias que **empiezan por `N4_BLOQUEA:`**
+  y `ejecutar` rechaza (antes de grabar) con un mensaje que las contiene (una por línea) y que dice cómo liberar.
+- Se libera con cuatro campos **opcionales** nuevos en el cuerpo de `POST /cierrecartera/ejecutar` (`SolicitudCierreCartera`; no aplican a `previsualizar`):
+
+| Campo | Efecto |
+|---|---|
+| `excepcionTopeNeteo` (boolean) + `motivoExcepcionTopeNeteo` (string) | El residuo del neteo ⑥ se asienta aunque supere el tope |
+| `excepcionToleranciaBandas` (boolean) + `motivoExcepcionToleranciaBandas` (string) | El neto del ⑨ sobre la tolerancia pasa (queda en la banda .25 como antes) |
+
+  Con la bandera y sin motivo: error «Para exceptuar … hace falta motivoExcepcion…». La excepción solo se usa (y deja constancia en la observación de la
+  corrida) si el residuo/neto de verdad supera el límite. **No crea la novedad C25** (queda para quien registra la excepción).
+
+### Pantalla (FE)
+
+- **Cómo se distingue cada bloqueo:** el aviso del neteo menciona «neteo ⑥»; el de bandas empieza por «⑨ grupo …». Un `N4_BLOQUEA:` que no se reconoce no se puede exceptuar.
+- **Ejecutar con bloqueos en la previsualización:** en vez de la confirmación normal se abre `ExcepcionesCierreCarteraDialogComponent` (hace de confirmación): lista cada bloqueo con
+  su texto, pide **un motivo obligatorio por tipo** y, con motivo, envía `ejecutar` con la bandera y el motivo de cada tipo presente (si son los dos, van en el mismo envío).
+- **Si `ejecutar` rechaza con `N4_BLOQUEA`** (la previsualización no lo mostró o cambió): se abre el mismo diálogo con los bloqueos del error y se reintenta con las excepciones
+  que faltaban, conservando las ya enviadas. Si todo lo que bloquea ya iba exceptuado no se reintenta (se muestra el error): no hay ciclos.
+- Cualquier otro error se muestra con el texto real del backend, como antes.
+- Código: `src/app/modules/crd/util/excepciones-cierre-cartera.ts`, `src/app/modules/crd/dialog/cierre-cartera/excepciones-cierre-cartera-dialog.component.ts`, `cierre-cartera.component.ts`.
