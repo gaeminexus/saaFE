@@ -225,6 +225,13 @@ export class MenucreditosComponent {
           route: '/menucreditos/prestamo-consulta',
         },
         {
+          // 13 caracteres: el menú lateral corta a 24. Faltante del desgravamen por fallecimiento.
+          displayName: 'CxC herederos',
+          iconName: 'family_restroom',
+          idPermiso: Permisos.CRD_AUDITORIA,
+          route: '/menucreditos/cuentas-herederos',
+        },
+        {
           displayName: 'Dash',
           iconName: 'money_bag',
           idPermiso: Permisos.CRD_PRESTAMOS_DASH,

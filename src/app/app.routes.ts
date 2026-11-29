@@ -1392,6 +1392,11 @@ export const routes: Routes = [
         canActivate: [authGuard],
       },
       {
+        path: 'cuentas-herederos',
+        loadComponent: () => import('./modules/crd/forms/cuentas-herederos/cuentas-herederos.component').then((m) => m.CuentasHerederosComponent),
+        canActivate: [authGuard],
+      },
+      {
         path: 'solicitud-bandeja',
         loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-bandeja/solicitud-bandeja.component').then((m) => m.SolicitudBandejaComponent),
         canActivate: [authGuard],

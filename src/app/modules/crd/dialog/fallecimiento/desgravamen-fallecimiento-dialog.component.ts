@@ -13,7 +13,13 @@ import { MatSelectModule } from '@angular/material/select';
 import { FuncionesDatosService } from '../../../../shared/services/funciones-datos.service';
 import { usuarioSesion } from '../../../../shared/services/usuario-sesion';
 import { mensajeDeError } from '../../../../shared/utils/mensaje-error.util';
-import { NOMBRE_DESTINO_EXCESO, PreviaDesgravamen } from '../../model/fallecimiento';
+import {
+  NOMBRE_DESTINO_EXCESO,
+  NOMBRE_TRATAMIENTO_FALTANTE,
+  PreviaDesgravamen,
+  TRATAMIENTO_CUENTA_POR_COBRAR,
+  TRATAMIENTO_GARANTE_SALDO_VIVO,
+} from '../../model/fallecimiento';
 import { PrestamoVivoPreviaFallecimiento } from '../../model/estado-participe-acciones';
 import { ComprobanteCobroService } from '../../service/comprobante-cobro.service';
 import { EstadoParticipeAccionesService } from '../../service/estado-participe-acciones.service';
@@ -100,8 +106,8 @@ function hoyLocal(): string {
               <div><span class="l">De lo recibido</span><span class="v">{{ p.aplicadoDesgravamen | number: '1.2-2' }}</span></div>
               <div><span class="l">De cesantía (saldo {{ p.saldoCesantia | number: '1.2-2' }})</span><span class="v">{{ p.desdeCesantia | number: '1.2-2' }}</span></div>
               <div><span class="l">De jubilación (saldo {{ p.saldoJubilacion | number: '1.2-2' }})</span><span class="v">{{ p.desdeJubilacion | number: '1.2-2' }}</span></div>
-              <div [class.alerta]="(p.condonar ?? 0) > 0.004">
-                <span class="l">Faltante que el registro no cubre</span><span class="v">{{ p.condonar | number: '1.2-2' }}</span>
+              <div [class.porcobrar]="(p.porCobrar ?? 0) > 0.004">
+                <span class="l">Pasa a cuenta por cobrar a los herederos</span><span class="v">{{ p.porCobrar | number: '1.2-2' }}</span>
               </div>
               <div [class.exceso]="(p.exceso ?? 0) > 0.004">
                 <span class="l">Exceso</span><span class="v">{{ p.exceso | number: '1.2-2' }}</span>
@@ -112,6 +118,28 @@ function hoyLocal(): string {
             </div>
             @for (a of p.advertencias ?? []; track a) {
               <p class="aviso"><mat-icon>warning</mat-icon><span>{{ a }}</span></p>
+            }
+
+            @if (hayFaltante() && tratamientos().length) {
+              <p class="sub">Qué pasa con el faltante *</p>
+              <mat-radio-group class="destinos" [ngModel]="tratamiento()" (ngModelChange)="elegirTratamiento($event)" name="tratamientoFaltante">
+                @for (t of tratamientos(); track t) {
+                  <mat-radio-button [value]="t">{{ nombreTratamiento(t) }}</mat-radio-button>
+                }
+              </mat-radio-group>
+              @if (tratamiento() === GARANTE) {
+                <p class="nota">El depósito paga solo lo exigible a la fecha del deceso ({{ p.exigibleADeceso | number: '1.2-2' }}); el resto del préstamo sigue vivo a cargo del garante, con intereses y mora desde la reanudación (sin retroactivo).</p>
+                @if (p.depositoCubreExigible === false) {
+                  <p class="aviso"><mat-icon>warning</mat-icon><span>El depósito no cubre lo exigible a la fecha del deceso. Revise las advertencias de arriba antes de registrar.</span></p>
+                }
+                <mat-form-field appearance="outline" class="campo">
+                  <mat-label>Modalidad del abono *</mat-label>
+                  <mat-select [ngModel]="modalidad()" (ngModelChange)="modalidad.set($event)" name="modalidadAbono">
+                    <mat-option [value]="1">Reduce el plazo</mat-option>
+                    <mat-option [value]="2">Reduce la cuota</mat-option>
+                  </mat-select>
+                </mat-form-field>
+              }
             }
 
             @if (hayExceso()) {
@@ -172,10 +200,11 @@ function hoyLocal(): string {
       .reparto { border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.4rem 0.7rem; }
       .reparto > div { display: flex; justify-content: space-between; gap: 1rem; padding: 2px 0; }
       .reparto .v { font-variant-numeric: tabular-nums; font-weight: 600; }
-      .reparto .alerta { color: #b71c1c; }
+      .reparto .porcobrar { color: #b45309; }
       .reparto .exceso { color: #166534; }
       .aviso { display: flex; gap: 0.5rem; background: #fff8e1; border: 1px solid #ffe082; color: #5d4037; padding: 0.4rem 0.7rem; border-radius: 6px; margin: 0.3rem 0; }
       .destinos { display: flex; flex-direction: column; margin-bottom: 0.4rem; }
+      .nota { color: #475569; font-size: 0.85rem; margin: 0.2rem 0 0.5rem; }
       .error { color: #b71c1c; margin: 0.25rem 0 0.5rem; font-size: 0.88rem; }
       mat-dialog-actions { gap: 0.5rem; flex-wrap: wrap; }
     `,
@@ -202,6 +231,11 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
   calculando = signal(false);
   errorPrevia = signal('');
 
+  readonly GARANTE = TRATAMIENTO_GARANTE_SALDO_VIVO;
+  /** Tratamiento del faltante elegido (solo cuenta si hay faltante). */
+  tratamiento = signal<string | null>(null);
+  /** 1 reduce plazo, 2 reduce cuota; obligatoria con GARANTE_SALDO_VIVO. */
+  modalidad = signal<number | null>(null);
   destino = signal<string | null>(null);
   idPrestamoDestino = signal<number | null>(null);
   fechaCredito = signal('');
@@ -219,6 +253,8 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
   puedeCalcular = computed(() => !!this.idPrestamo() && this.valorNumero() !== null && !this.calculando() && !this.enviando());
 
   hayExceso = computed(() => (this.previa()?.exceso ?? 0) > 0.004);
+  hayFaltante = computed(() => (this.previa()?.porCobrar ?? 0) > 0.004);
+  tratamientos = computed(() => this.previa()?.tratamientosPermitidos ?? []);
 
   otrosPrestamos = computed(() => this.vivos().filter((p) => p.idPrestamo !== this.idPrestamo()));
 
@@ -229,6 +265,10 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
     if (this.valorNumero() === null || this.valorNumero() !== this.valorCalculado()) return false;
     if (!this.fechaCredito() || this.fechaCredito() > this.hoy) return false;
     if (!this.respaldo()?.completo()) return false;
+    if (this.hayFaltante() && this.tratamientos().length) {
+      if (!this.tratamiento()) return false;
+      if (this.tratamiento() === TRATAMIENTO_GARANTE_SALDO_VIVO && !this.modalidad()) return false;
+    }
     if (this.hayExceso()) {
       if (!this.destino()) return false;
       if (this.destino() === 'OTRO_PRESTAMO' && !this.idPrestamoDestino()) return false;
@@ -277,6 +317,15 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
     this.valorTexto.set(v);
   }
 
+  nombreTratamiento(t: string): string {
+    return NOMBRE_TRATAMIENTO_FALTANTE[t] ?? t;
+  }
+
+  elegirTratamiento(t: string): void {
+    this.tratamiento.set(t);
+    if (t !== TRATAMIENTO_GARANTE_SALDO_VIVO) this.modalidad.set(null);
+  }
+
   elegirDestino(d: string): void {
     this.destino.set(d);
     this.idPrestamoDestino.set(null);
@@ -301,6 +350,9 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
         this.calculando.set(false);
         this.previa.set(p);
         this.valorCalculado.set(valor);
+        this.modalidad.set(null);
+        const permitidos = p.tratamientosPermitidos ?? [];
+        this.tratamiento.set(permitidos.includes(TRATAMIENTO_CUENTA_POR_COBRAR) ? TRATAMIENTO_CUENTA_POR_COBRAR : (permitidos[0] ?? null));
         this.destino.set(null);
         this.idPrestamoDestino.set(null);
       },
@@ -350,6 +402,8 @@ export class DesgravamenFallecimientoDialogComponent implements OnInit {
           ...(this.hayExceso() && this.destino() === 'OTRO_PRESTAMO' && this.idPrestamoDestino()
             ? { idPrestamoDestino: this.idPrestamoDestino()! }
             : {}),
+          ...(this.hayFaltante() && this.tratamiento() ? { tratamientoFaltante: this.tratamiento()! } : {}),
+          ...(this.hayFaltante() && this.tratamiento() === TRATAMIENTO_GARANTE_SALDO_VIVO && this.modalidad() ? { modalidadAbono: this.modalidad()! } : {}),
           ...(this.observacion().trim() ? { observacion: this.observacion().trim() } : {}),
           usuario: usuarioSesion(),
         })
