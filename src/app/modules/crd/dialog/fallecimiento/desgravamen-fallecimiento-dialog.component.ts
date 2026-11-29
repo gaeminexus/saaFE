@@ -1,0 +1,369 @@
+import { DecimalPipe } from '@angular/common';
+import { Component, Inject, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatRadioModule } from '@angular/material/radio';
+import { MatSelectModule } from '@angular/material/select';
+
+import { FuncionesDatosService } from '../../../../shared/services/funciones-datos.service';
+import { usuarioSesion } from '../../../../shared/services/usuario-sesion';
+import { mensajeDeError } from '../../../../shared/utils/mensaje-error.util';
+import { NOMBRE_DESTINO_EXCESO, PreviaDesgravamen } from '../../model/fallecimiento';
+import { PrestamoVivoPreviaFallecimiento } from '../../model/estado-participe-acciones';
+import { ComprobanteCobroService } from '../../service/comprobante-cobro.service';
+import { EstadoParticipeAccionesService } from '../../service/estado-participe-acciones.service';
+import { FallecimientoService } from '../../service/fallecimiento.service';
+import { RespaldoCobroComponent } from '../pagos/respaldo-cobro.component';
+
+export interface DesgravamenFallecimientoDialogData {
+  idEntidad: number;
+  nombre: string;
+  /** Si no viene, el diálogo ofrece los préstamos vivos del fallecido para elegir. */
+  idPrestamo?: number;
+}
+
+function hoyLocal(): string {
+  const d = new Date();
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+}
+
+/**
+ * «Desgravamen por fallecimiento»: el valor recibido de la aseguradora se reparte (de lo recibido, de cesantía, de jubilación),
+ * se muestra lo que el registro no cubre y el exceso, y si hay exceso se elige su destino (obligatorio). Se registra con el
+ * comprobante, la fecha del crédito y la cuenta bancaria; queda REGISTRADO y contabilidad lo aprueba.
+ *
+ * El faltante y las advertencias se muestran con el texto del BE tal cual y SIN lógica propia: la regla del faltante está en
+ * cambio (irá a una cuenta por cobrar a los herederos), así que este diálogo no lo bloquea: decide el BE.
+ */
+@Component({
+  selector: 'app-desgravamen-fallecimiento-dialog',
+  standalone: true,
+  imports: [
+    DecimalPipe,
+    FormsModule,
+    MatDialogModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+    MatRadioModule,
+    MatSelectModule,
+    RespaldoCobroComponent,
+  ],
+  template: `
+    <div class="dsg-dialog">
+      <div class="cabecera">
+        <mat-icon class="icono">health_and_safety</mat-icon>
+        <h2 mat-dialog-title>Desgravamen por fallecimiento</h2>
+      </div>
+      <mat-dialog-content>
+        <p class="participe"><strong>{{ data.nombre }}</strong></p>
+
+        @if (cargandoVivos()) {
+          <div class="centro"><mat-spinner diameter="26"></mat-spinner><span>Consultando préstamos…</span></div>
+        } @else if (errorVivos()) {
+          <p class="error" role="alert">{{ errorVivos() }}</p>
+        } @else {
+          <mat-form-field appearance="outline" class="campo">
+            <mat-label>Préstamo a desgravar *</mat-label>
+            <mat-select [ngModel]="idPrestamo()" (ngModelChange)="elegirPrestamo($event)" name="prestamoDesgravar" [disabled]="!!data.idPrestamo">
+              @for (p of vivos(); track p.idPrestamo) {
+                <mat-option [value]="p.idPrestamo">{{ etiquetaPrestamo(p) }}</mat-option>
+              }
+            </mat-select>
+            @if (!vivos().length) { <mat-hint>El fallecido no tiene préstamos vivos</mat-hint> }
+          </mat-form-field>
+
+          <div class="fila-valor">
+            <mat-form-field appearance="outline" class="campo-valor">
+              <mat-label>Valor recibido de la aseguradora *</mat-label>
+              <input matInput type="number" step="0.01" min="0.01" [ngModel]="valorTexto()" (ngModelChange)="cambiarValor($event)" name="valorRecibido" />
+            </mat-form-field>
+            <button mat-stroked-button type="button" [disabled]="!puedeCalcular()" (click)="calcular()">
+              @if (calculando()) { <mat-spinner diameter="18"></mat-spinner> } @else { Calcular reparto }
+            </button>
+          </div>
+
+          @if (errorPrevia()) { <p class="error" role="alert">{{ errorPrevia() }}</p> }
+
+          @if (previa(); as p) {
+            <p class="sub">Reparto</p>
+            <div class="reparto">
+              <div><span class="l">Valor a la fecha del deceso ({{ fecha(p.fechaDeceso) }})</span><span class="v">{{ p.valorADeceso | number: '1.2-2' }}</span></div>
+              <div><span class="l">De lo recibido</span><span class="v">{{ p.aplicadoDesgravamen | number: '1.2-2' }}</span></div>
+              <div><span class="l">De cesantía (saldo {{ p.saldoCesantia | number: '1.2-2' }})</span><span class="v">{{ p.desdeCesantia | number: '1.2-2' }}</span></div>
+              <div><span class="l">De jubilación (saldo {{ p.saldoJubilacion | number: '1.2-2' }})</span><span class="v">{{ p.desdeJubilacion | number: '1.2-2' }}</span></div>
+              <div [class.alerta]="(p.condonar ?? 0) > 0.004">
+                <span class="l">Faltante que el registro no cubre</span><span class="v">{{ p.condonar | number: '1.2-2' }}</span>
+              </div>
+              <div [class.exceso]="(p.exceso ?? 0) > 0.004">
+                <span class="l">Exceso</span><span class="v">{{ p.exceso | number: '1.2-2' }}</span>
+              </div>
+              @if ((p.excesoPorDescuentosPosterioresAlDeceso ?? 0) > 0.004) {
+                <div><span class="l">…de ese exceso, por descuentos posteriores al deceso</span><span class="v">{{ p.excesoPorDescuentosPosterioresAlDeceso | number: '1.2-2' }}</span></div>
+              }
+            </div>
+            @for (a of p.advertencias ?? []; track a) {
+              <p class="aviso"><mat-icon>warning</mat-icon><span>{{ a }}</span></p>
+            }
+
+            @if (hayExceso()) {
+              <p class="sub">Destino del exceso *</p>
+              <mat-radio-group class="destinos" [ngModel]="destino()" (ngModelChange)="elegirDestino($event)" name="destinoExceso">
+                @for (d of p.destinosExceso ?? []; track d) {
+                  <mat-radio-button [value]="d">{{ nombreDestino(d) }}</mat-radio-button>
+                }
+              </mat-radio-group>
+              @if (destino() === 'OTRO_PRESTAMO') {
+                <mat-form-field appearance="outline" class="campo">
+                  <mat-label>Otro préstamo del fallecido *</mat-label>
+                  <mat-select [ngModel]="idPrestamoDestino()" (ngModelChange)="idPrestamoDestino.set($event)" name="prestamoDestino">
+                    @for (o of otrosPrestamos(); track o.idPrestamo) {
+                      <mat-option [value]="o.idPrestamo">{{ etiquetaPrestamo(o) }}</mat-option>
+                    }
+                  </mat-select>
+                  @if (!otrosPrestamos().length) { <mat-hint>No tiene otros préstamos vivos</mat-hint> }
+                </mat-form-field>
+              }
+            }
+
+            <p class="sub">Registro</p>
+            <mat-form-field appearance="outline" class="campo">
+              <mat-label>Fecha del crédito en el banco *</mat-label>
+              <input matInput type="date" [max]="hoy" [ngModel]="fechaCredito()" (ngModelChange)="fechaCredito.set($event)" name="fechaCredito" />
+            </mat-form-field>
+            <app-respaldo-cobro [requerido]="true" [monto]="valorNumero()"></app-respaldo-cobro>
+            <mat-form-field appearance="outline" class="campo">
+              <mat-label>Observación</mat-label>
+              <textarea matInput rows="2" maxlength="500" [ngModel]="observacion()" (ngModelChange)="observacion.set($event)" name="obsDesgravamen"></textarea>
+            </mat-form-field>
+          }
+        }
+
+        @if (errorEnvio()) { <p class="error" role="alert">{{ errorEnvio() }}</p> }
+      </mat-dialog-content>
+      <mat-dialog-actions align="end">
+        <button mat-button type="button" [disabled]="enviando()" (click)="cancelar()">Cancelar</button>
+        <button mat-raised-button color="primary" type="button" [disabled]="!puedeRegistrar()" (click)="registrar()">
+          @if (enviando()) { <mat-spinner diameter="18"></mat-spinner> } @else { Registrar }
+        </button>
+      </mat-dialog-actions>
+    </div>
+  `,
+  styles: [
+    `
+      .dsg-dialog { width: min(780px, 94vw); max-width: 100%; box-sizing: border-box; padding: 0.5rem; }
+      .cabecera { display: flex; align-items: center; gap: 0.6rem; }
+      .icono { color: #1565c0; flex-shrink: 0; }
+      h2 { margin: 0; font-size: 1.2rem; font-weight: 600; }
+      .participe { margin: 0 0 0.5rem; }
+      .centro { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; }
+      .campo { width: 100%; }
+      .fila-valor { display: flex; align-items: flex-start; gap: 0.8rem; }
+      .campo-valor { flex: 1; }
+      .sub { margin: 0.6rem 0 0.25rem; font-weight: 600; }
+      .reparto { border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.4rem 0.7rem; }
+      .reparto > div { display: flex; justify-content: space-between; gap: 1rem; padding: 2px 0; }
+      .reparto .v { font-variant-numeric: tabular-nums; font-weight: 600; }
+      .reparto .alerta { color: #b71c1c; }
+      .reparto .exceso { color: #166534; }
+      .aviso { display: flex; gap: 0.5rem; background: #fff8e1; border: 1px solid #ffe082; color: #5d4037; padding: 0.4rem 0.7rem; border-radius: 6px; margin: 0.3rem 0; }
+      .destinos { display: flex; flex-direction: column; margin-bottom: 0.4rem; }
+      .error { color: #b71c1c; margin: 0.25rem 0 0.5rem; font-size: 0.88rem; }
+      mat-dialog-actions { gap: 0.5rem; flex-wrap: wrap; }
+    `,
+  ],
+})
+export class DesgravamenFallecimientoDialogComponent implements OnInit {
+  private funcionesDatos = inject(FuncionesDatosService);
+  private comprobantes = inject(ComprobanteCobroService);
+  private accionesParticipe = inject(EstadoParticipeAccionesService);
+  private servicio = inject(FallecimientoService);
+
+  readonly hoy = hoyLocal();
+  readonly respaldo = viewChild(RespaldoCobroComponent);
+
+  vivos = signal<PrestamoVivoPreviaFallecimiento[]>([]);
+  cargandoVivos = signal(true);
+  errorVivos = signal('');
+
+  idPrestamo = signal<number | null>(null);
+  valorTexto = signal<number | string | null>(null);
+  /** Valor con el que se calculó el reparto: si el usuario lo cambia hay que recalcular. */
+  private valorCalculado = signal<number | null>(null);
+  previa = signal<PreviaDesgravamen | null>(null);
+  calculando = signal(false);
+  errorPrevia = signal('');
+
+  destino = signal<string | null>(null);
+  idPrestamoDestino = signal<number | null>(null);
+  fechaCredito = signal('');
+  observacion = signal('');
+  enviando = signal(false);
+  errorEnvio = signal('');
+
+  valorNumero = computed(() => {
+    const v = this.valorTexto();
+    if (v === null || v === '' || v === undefined) return null;
+    const n = Math.round(Number(v) * 100) / 100;
+    return isNaN(n) || n <= 0 ? null : n;
+  });
+
+  puedeCalcular = computed(() => !!this.idPrestamo() && this.valorNumero() !== null && !this.calculando() && !this.enviando());
+
+  hayExceso = computed(() => (this.previa()?.exceso ?? 0) > 0.004);
+
+  otrosPrestamos = computed(() => this.vivos().filter((p) => p.idPrestamo !== this.idPrestamo()));
+
+  puedeRegistrar = computed(() => {
+    const p = this.previa();
+    if (!p || this.enviando() || this.calculando()) return false;
+    // El reparto mostrado tiene que ser el del valor que se va a registrar.
+    if (this.valorNumero() === null || this.valorNumero() !== this.valorCalculado()) return false;
+    if (!this.fechaCredito() || this.fechaCredito() > this.hoy) return false;
+    if (!this.respaldo()?.completo()) return false;
+    if (this.hayExceso()) {
+      if (!this.destino()) return false;
+      if (this.destino() === 'OTRO_PRESTAMO' && !this.idPrestamoDestino()) return false;
+    }
+    return true;
+  });
+
+  constructor(
+    private dialogRef: MatDialogRef<DesgravamenFallecimientoDialogComponent, boolean>,
+    @Inject(MAT_DIALOG_DATA) public data: DesgravamenFallecimientoDialogData,
+  ) {}
+
+  ngOnInit(): void {
+    if (this.data.idPrestamo) this.idPrestamo.set(this.data.idPrestamo);
+    // Los préstamos vivos salen de la previa del fallecimiento (no hay un endpoint dedicado).
+    this.accionesParticipe.previaFallecimiento(this.data.idEntidad).subscribe({
+      next: (p) => {
+        this.vivos.set(p.prestamosVivos ?? []);
+        this.cargandoVivos.set(false);
+      },
+      error: (mensaje: string) => {
+        this.errorVivos.set(mensaje);
+        this.cargandoVivos.set(false);
+      },
+    });
+  }
+
+  etiquetaPrestamo(p: PrestamoVivoPreviaFallecimiento): string {
+    return `Operación ${p.idAsoprep ?? p.idPrestamo}${p.producto ? ' · ' + p.producto : ''}`;
+  }
+
+  nombreDestino(d: string): string {
+    return NOMBRE_DESTINO_EXCESO[d] ?? d;
+  }
+
+  fecha(f: unknown): string {
+    return this.funcionesDatos.formatoFecha(f, 2) || '—';
+  }
+
+  elegirPrestamo(id: number): void {
+    this.idPrestamo.set(id);
+    this.reiniciarReparto();
+  }
+
+  cambiarValor(v: number | string | null): void {
+    this.valorTexto.set(v);
+  }
+
+  elegirDestino(d: string): void {
+    this.destino.set(d);
+    this.idPrestamoDestino.set(null);
+  }
+
+  private reiniciarReparto(): void {
+    this.previa.set(null);
+    this.valorCalculado.set(null);
+    this.destino.set(null);
+    this.idPrestamoDestino.set(null);
+    this.errorPrevia.set('');
+  }
+
+  calcular(): void {
+    const id = this.idPrestamo();
+    const valor = this.valorNumero();
+    if (!id || valor === null || !this.puedeCalcular()) return;
+    this.calculando.set(true);
+    this.errorPrevia.set('');
+    this.servicio.previaDesgravamen(id, valor).subscribe({
+      next: (p) => {
+        this.calculando.set(false);
+        this.previa.set(p);
+        this.valorCalculado.set(valor);
+        this.destino.set(null);
+        this.idPrestamoDestino.set(null);
+      },
+      error: (mensaje: string) => {
+        this.calculando.set(false);
+        this.previa.set(null);
+        this.valorCalculado.set(null);
+        this.errorPrevia.set(mensaje);
+      },
+    });
+  }
+
+  cancelar(): void {
+    this.dialogRef.close(false);
+  }
+
+  /**
+   * Primero se archiva el comprobante (su ruta viaja en la solicitud) y luego se registra. Si el registro falla, el archivo ya
+   * subido se descarta para no dejarlo huérfano.
+   */
+  registrar(): void {
+    const idPrestamo = this.idPrestamo();
+    const valor = this.valorNumero();
+    const datos = this.respaldo()?.datos();
+    if (!idPrestamo || valor === null || !datos?.cuenta || !datos.archivo || !this.puedeRegistrar()) return;
+
+    this.enviando.set(true);
+    this.errorEnvio.set('');
+    const hoy = new Date();
+    const carpeta = `fallecimientos/${hoy.getFullYear()}/${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+
+    this.comprobantes.archivar(datos.archivo, carpeta, `desgravamen-${idPrestamo}`).subscribe((archivado) => {
+      if (archivado.error || !archivado.ruta) {
+        this.enviando.set(false);
+        this.errorEnvio.set(this.comprobantes.mensajeDeFallo(archivado.error ?? ''));
+        return;
+      }
+      const ruta = archivado.ruta;
+      this.servicio
+        .registrarDesgravamen(idPrestamo, {
+          valorRecibido: valor,
+          fechaCredito: this.fechaCredito(),
+          idCuentaBancaria: datos.cuenta!.codigo,
+          referencia: datos.referencia,
+          rutaRespaldo: ruta,
+          ...(this.hayExceso() && this.destino() ? { destinoExceso: this.destino()! } : {}),
+          ...(this.hayExceso() && this.destino() === 'OTRO_PRESTAMO' && this.idPrestamoDestino()
+            ? { idPrestamoDestino: this.idPrestamoDestino()! }
+            : {}),
+          ...(this.observacion().trim() ? { observacion: this.observacion().trim() } : {}),
+          usuario: usuarioSesion(),
+        })
+        .subscribe({
+          next: () => {
+            this.enviando.set(false);
+            this.dialogRef.close(true);
+          },
+          error: (mensaje: string) => {
+            this.enviando.set(false);
+            this.comprobantes.descartar(ruta);
+            this.errorEnvio.set(mensajeDeError(mensaje, 'No se pudo registrar el desgravamen.'));
+          },
+        });
+    });
+  }
+}

@@ -28,6 +28,8 @@ import { ExportService } from '../../../../../shared/services/export.service';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../../shared/model/permisos';
 import { AccionEstadoParticipeDialogComponent } from '../../../dialog/estado-participe/accion-estado-participe-dialog.component';
+import { DesgravamenFallecimientoDialogComponent } from '../../../dialog/fallecimiento/desgravamen-fallecimiento-dialog.component';
+import { PostDecesoDialogComponent } from '../../../dialog/fallecimiento/post-deceso-dialog.component';
 import { RegistrarFallecimientoDialogComponent } from '../../../dialog/estado-participe/registrar-fallecimiento-dialog.component';
 import { CodigoEstadoParticipe } from '../../../model/estado-participe';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
@@ -972,6 +974,55 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
       e === CodigoEstadoParticipe.JUBILADO_PASIVO ||
       e === CodigoEstadoParticipe.ACTIVO_EN_MORA ||
       e === CodigoEstadoParticipe.NUEVO
+    );
+  }
+
+  /** Desgravamen y descuentos posteriores al deceso: solo para un partícipe ya registrado como fallecido (5). */
+  esFallecido(entidad: Entidad): boolean {
+    return entidad?.idEstado === CodigoEstadoParticipe.CESANTE_FALLECIDO;
+  }
+
+  desgravamenFallecimiento(entidad: Entidad): void {
+    if (!entidad?.codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(DesgravamenFallecimientoDialogComponent, {
+            width: '820px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+            disableClose: true,
+            data: { idEntidad: entidad.codigo, nombre: entidad.razonSocial ?? '' },
+          })
+          .afterClosed()
+          .subscribe((hecho?: boolean) => {
+            if (hecho) this.snackBar.open('Desgravamen registrado: queda pendiente de la aprobación de contabilidad', 'Cerrar', { duration: 6000 });
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  descuentosPostDeceso(entidad: Entidad): void {
+    if (!entidad?.codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(PostDecesoDialogComponent, {
+            width: '860px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+            disableClose: true,
+            data: { idEntidad: entidad.codigo, nombre: entidad.razonSocial ?? '' },
+          })
+          .afterClosed()
+          .subscribe((hecho?: boolean) => {
+            if (hecho) this.snackBar.open('Devolución registrada: queda pendiente de la aprobación de contabilidad', 'Cerrar', { duration: 6000 });
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
     );
   }
 
