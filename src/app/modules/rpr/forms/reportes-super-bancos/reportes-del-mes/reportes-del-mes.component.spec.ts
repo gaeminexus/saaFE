@@ -106,12 +106,32 @@ describe('ReportesDelMesComponent (C36)', () => {
     http.verify();
   });
 
-  it('las filas sin generador en el SAA quedan como no disponibles con su motivo', () => {
-    const c = crear(1, 2026);
+  it('la Q01 es descargable y arma solo la cabecera, en ASCII y sin fin de línea', async () => {
+    const c = crear(4, 2026);
     const f = c.filas().find((x) => x.clave === 'Q01')!;
-    expect(f.estado).toBe('no-disponible');
-    expect(f.motivo).toContain('C36-REPORTES-SUPER-EN-PANTALLA.md');
-    expect(f.descargas.length).toBe(0);
+    expect(f.descargas.length).toBe(1);
+
+    let archivos: any[] = [];
+    (c as any).archivoQ01().subscribe((a: any[]) => (archivos = a));
+    expect(archivos.length).toBe(1);
+    expect(archivos[0].nombre).toBe('Q01M396830042026.txt');
+    const bytes = new Uint8Array(await archivos[0].blob.arrayBuffer());
+    expect(new TextDecoder('ascii').decode(bytes)).toBe('Q01	3968	30/04/2026	1');
+    expect(bytes.length).toBe(21);
+  });
+
+  it('la Q01 lleva _PRELIMINAR si el mes no es definitivo', () => {
+    const c = crear(4, 2026);
+    (c as any).b17Preliminar = true;
+    let nombre = '';
+    (c as any).archivoQ01().subscribe((a: any[]) => (nombre = a[0].nombre));
+    expect(nombre).toBe('Q01M396830042026_PRELIMINAR.txt');
+  });
+
+  it('«Descargar paquete» está deshabilitado y dice por qué mientras no haya B17 y G definitivas', () => {
+    const c = crear(4, 2026);
+    expect(c.puedeDescargarPaquete()).toBeFalse();
+    expect(c.motivoPaquete()).toContain('Revisar');
   });
 
   // ─────────────────────────────────────────────────────────────── C38: /flef

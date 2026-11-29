@@ -11,6 +11,18 @@
       <mat-icon>fact_check</mat-icon>
       Revisar reportes del mes
     </button>
+    <span [matTooltip]="motivoPaquete() || 'Un .zip con las G, el B17, los reportes y la Q01, en carpetas numeradas en orden de carga, con 00-ORDEN-DE-CARGA.txt.'">
+      <button mat-flat-button color="accent"
+              (click)="descargarPaquete()"
+              [disabled]="!puedeDescargarPaquete()">
+        @if (descargando() === 'PAQUETE') {
+          <mat-spinner diameter="18" style="display:inline-block;margin-right:6px"></mat-spinner>
+        } @else {
+          <mat-icon>folder_zip</mat-icon>
+        }
+        Descargar paquete
+      </button>
+    </span>
     <button mat-flat-button color="primary"
             (click)="descargarTodos()"
             [disabled]="!puedeDescargarTodos()"

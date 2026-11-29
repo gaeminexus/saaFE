@@ -29,6 +29,7 @@ import {
   nombreDeRespuesta,
   ultimoDiaDelMes,
 } from '../archivo-reporte';
+import { crearZip, sha1Hex } from '../zip-store';
 
 /** Estado de un reporte en el SAA para el mes elegido. */
 export type EstadoReporte = 'sin-revisar' | 'revisando' | 'disponible' | 'preliminar' | 'no-disponible';
@@ -69,6 +70,8 @@ const ALTERNO_RESULTADOS = 3;
 
 /** Código de entidad de ASOPREP en la Superintendencia (nombre de los archivos). */
 const ENTIDAD = '3968';
+
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 /** Subcuentas de 6 dígitos que el formato de comparativo de ASOPREP muestra aparte. */
 const SUBCUENTAS_COMPARATIVO = ['150210', '150299', '190205', '190290', '190299', '199990'];
@@ -150,6 +153,24 @@ export class ReportesDelMesComponent {
       this.filas().some((f) => this.descargable(f) && f.descargas.some((d) => d.enTodo)),
   );
 
+  /** Por qué el paquete no se puede armar todavía; cadena vacía = se puede. Solo B17 y G definitivas. */
+  motivoPaquete = computed(() => {
+    if (this.periodoRevisado() === '') return 'Pulse «Revisar reportes del mes» primero.';
+    if (this.desactualizado()) return 'Cambió el mes o el año: revise de nuevo los reportes.';
+    if (this.descargando() !== '') return 'Hay una descarga en curso.';
+    const b17 = this.filas().find((f) => f.clave === 'B17');
+    if (b17?.estado !== 'disponible') {
+      return 'El B17 del mes no es definitivo (mes sin cerrar o no disponible): un archivo _PRELIMINAR no se sube a la Superintendencia.';
+    }
+    const g = this.filas().find((f) => f.clave === 'G');
+    if (g?.estado !== 'disponible') {
+      return 'Las G del mes no son definitivas (o no se han consultado): un archivo _PRELIMINAR no se sube a la Superintendencia.';
+    }
+    return '';
+  });
+
+  puedeDescargarPaquete = computed(() => this.motivoPaquete() === '');
+
   descargable(f: FilaReporte): boolean {
     return f.estado === 'disponible' || f.estado === 'preliminar';
   }
@@ -167,7 +188,7 @@ export class ReportesDelMesComponent {
     this.erroresTodos.set([]);
     this.progresoTodos.set('');
     this.filasBase.set(this.armarFilas());
-    for (const c of ['B17', 'FLE', 'FLC', 'ESF', 'ER', 'CMP']) {
+    for (const c of ['B17', 'Q01', 'FLE', 'FLC', 'ESF', 'ER', 'CMP']) {
       this.actualizar(c, { estado: 'revisando', motivo: '' });
     }
 
@@ -193,13 +214,18 @@ export class ReportesDelMesComponent {
           this.b17Preliminar = preliminar;
           const adv = r.advertencias?.length ? ` ${r.advertencias.length} advertencia(s) de cuentas sin renglón o excluidas.` : '';
           const suma = r.sumaControl != null ? ` Suma de control ${this.numero(r.sumaControl)}.` : '';
+          this.actualizar('Q01', preliminar
+            ? { estado: 'preliminar', motivo: `Mes sin cerrar: sale como ${this.nombreQ01(true)}, no presentable.` }
+            : { estado: 'disponible', motivo: `Mes cerrado: ${this.nombreQ01(false)} (solo la cabecera).` });
           this.actualizar('B17', preliminar
             ? { estado: 'preliminar', motivo: `Mes sin cerrar: sale como ${r.nombreArchivo ?? 'B17…_PRELIMINAR.txt'}, no presentable. ${aviso}${suma}${adv}`.trim() }
             : { estado: 'disponible', motivo: `Mes cerrado: ${r.nombreArchivo ?? this.nombreB17(false)}.${suma}${adv}` });
         },
         error: (err) => {
           if (turno !== this.turno) return;
-          this.actualizar('B17', { estado: 'no-disponible', motivo: mensajeDeError(err, 'No se pudo generar el B17.') });
+          const motivo = mensajeDeError(err, 'No se pudo generar el B17.');
+          this.actualizar('B17', { estado: 'no-disponible', motivo });
+          this.actualizar('Q01', { estado: 'no-disponible', motivo: `No se pudo saber si el mes está cerrado: ${motivo}` });
         },
       });
 
@@ -335,6 +361,96 @@ export class ReportesDelMesComponent {
     this.erroresTodos.set(errores);
   }
 
+  /**
+   * I30 — «Descargar paquete»: un .zip con la estructura de los scripts del cuadre. Carpetas numeradas en orden de
+   * carga (B17, G40–G51 con la G49 antes que la G47), la carpeta de reportes (con la Q01) y
+   * `00-ORDEN-DE-CARGA.txt` (UTF-8 con BOM, CRLF, SHA-1 de cada archivo). Solo con B17 y G definitivas. Si algo
+   * falla no se entrega un paquete incompleto.
+   */
+  async descargarPaquete(): Promise<void> {
+    if (!this.puedeDescargarPaquete()) return;
+    this.descargando.set('PAQUETE');
+    this.erroresTodos.set([]);
+    this.progresoTodos.set('Armando el paquete…');
+    try {
+      const bytes = async (a: ArchivoReporte) => new Uint8Array(await a.blob.arrayBuffer());
+      const cargables: { carpeta: string; nombre: string; datos: Uint8Array }[] = [];
+
+      const b17 = await this.aPromesa(this.archivoB17());
+      const g = (await this.aPromesa(this.archivosDeG())).sort((x, y) => this.ordenG(x.nombre) - this.ordenG(y.nombre));
+      const enOrden = [...b17, ...g];
+      for (let i = 0; i < enOrden.length; i++) {
+        const tipo = /^[A-Z]\d{2}/.exec(enOrden[i].nombre)?.[0] ?? `ARCHIVO${i + 1}`;
+        cargables.push({
+          carpeta: `${String(i + 1).padStart(2, '0')}-${tipo}`,
+          nombre: enOrden[i].nombre,
+          datos: await bytes(enOrden[i]),
+        });
+      }
+      const carpetaReportes = `${String(cargables.length + 1).padStart(2, '0')}-REPORTES`;
+
+      const reportes: { nombre: string; datos: Uint8Array }[] = [];
+      for (const a of await this.aPromesa(this.archivoQ01())) reportes.push({ nombre: a.nombre, datos: await bytes(a) });
+      for (const fila of this.filas()) {
+        if (fila.clave === 'B17' || fila.clave === 'G' || !this.descargable(fila)) continue;
+        for (const d of fila.descargas.filter((x) => x.enTodo)) {
+          this.progresoTodos.set(`Armando el paquete: ${fila.nombre} (${d.etiqueta})`);
+          for (const a of await this.aPromesa(d.obtener())) reportes.push({ nombre: a.nombre, datos: await bytes(a) });
+        }
+      }
+
+      const orden = await this.textoOrdenDeCarga(cargables, carpetaReportes, reportes);
+      const entradas = [
+        { ruta: '00-ORDEN-DE-CARGA.txt', datos: orden },
+        ...cargables.map((c) => ({ ruta: `${c.carpeta}/${c.nombre}`, datos: c.datos })),
+        ...reportes.map((r) => ({ ruta: `${carpetaReportes}/${r.nombre}`, datos: r.datos })),
+      ].sort((a, b) => (a.ruta < b.ruta ? -1 : a.ruta > b.ruta ? 1 : 0));
+      guardarArchivo(crearZip(entradas), this.nombrePaquete());
+      this.progresoTodos.set(`Paquete listo: ${this.nombrePaquete()} (${entradas.length} archivos).`);
+    } catch (err) {
+      this.progresoTodos.set('');
+      this.erroresTodos.set([`Paquete no generado: ${await this.mensaje(err)}`]);
+    } finally {
+      this.descargando.set('');
+    }
+  }
+
+  /** G40..G51 en el orden de carga que pide la Superintendencia: la G49 va antes que la G47. */
+  private ordenG(nombre: string): number {
+    const orden = ['G40', 'G41', 'G42', 'G43', 'G44', 'G45', 'G46', 'G49', 'G47', 'G48', 'G50', 'G51'];
+    const i = orden.indexOf(nombre.slice(0, 3));
+    return i < 0 ? orden.length : i;
+  }
+
+  private nombrePaquete(): string {
+    return `${MESES[this.mes() - 1].toLowerCase()}-${String(this.anio() % 100).padStart(2, '0')}.zip`;
+  }
+
+  /** `00-ORDEN-DE-CARGA.txt`: UTF-8 con BOM, CRLF y el SHA-1 de cada archivo (como los scripts del cuadre). */
+  private async textoOrdenDeCarga(
+    cargables: { carpeta: string; nombre: string; datos: Uint8Array }[],
+    carpetaReportes: string,
+    reportes: { nombre: string; datos: Uint8Array }[],
+  ): Promise<Uint8Array> {
+    const lineas: string[] = [
+      `ORDEN DE CARGA - ${MESES[this.mes() - 1].toUpperCase()} ${this.anio()} (ASOPREP, entidad ${ENTIDAD})`,
+      'Subir en este orden. Los archivos conservan el nombre exacto que exige la Superintendencia; el orden lo da el numero de la carpeta.',
+      '',
+    ];
+    for (let i = 0; i < cargables.length; i++) {
+      const c = cargables[i];
+      lineas.push(`${String(i + 1).padStart(2, ' ')}. ${c.nombre}     (carpeta ${c.carpeta})   SHA-1 ${await sha1Hex(c.datos)}`);
+    }
+    lineas.push('', 'Si una estructura es rechazada, NO cargar las siguientes: avisar y enviar el acuse.', '');
+    lineas.push(`Carpeta ${carpetaReportes} (los demas reportes del mes, los mismos de la pantalla de reportes del SAA):`);
+    for (const r of reportes) lineas.push(`- ${r.nombre}   SHA-1 ${await sha1Hex(r.datos)}`);
+    const cuerpo = new TextEncoder().encode(lineas.join('\r\n') + '\r\n');
+    const salida = new Uint8Array(3 + cuerpo.length);
+    salida.set([0xef, 0xbb, 0xbf], 0);
+    salida.set(cuerpo, 3);
+    return salida;
+  }
+
   private entregar(archivos: ArchivoReporte[]): void {
     archivos.forEach((a, i) => setTimeout(() => guardarArchivo(a.blob, a.nombre), i * 400));
   }
@@ -368,6 +484,23 @@ export class ReportesDelMesComponent {
         return [{ nombre: nombreDeRespuesta(resp, this.nombreB17(preliminar)), blob: resp.body }];
       }),
     );
+  }
+
+  /**
+   * Q01 (quejas): la cabecera exacta `Q01<TAB>3968<TAB>dd/mm/aaaa<TAB>1`, en ASCII y SIN fin de línea, igual que la
+   * presentada en mayo de 2025 (acuse con 0 errores). `_PRELIMINAR` si el mes no es definitivo.
+   * PENDIENTE: el detalle de la Q01 (cuando ASOPREP reciba quejas) queda a la espera del manual de la estructura de
+   * la Superintendencia, que no tenemos; no se inventa.
+   */
+  private archivoQ01(): Observable<ArchivoReporte[]> {
+    return of([{
+      nombre: this.nombreQ01(this.b17Preliminar),
+      blob: new Blob([`Q01\t${ENTIDAD}\t${this.fechaCorteTexto()}\t1`], { type: 'text/plain' }),
+    }]);
+  }
+
+  private nombreQ01(preliminar: boolean): string {
+    return `Q01M${ENTIDAD}${corteParaNombre(this.anio(), this.mes())}${preliminar ? '_PRELIMINAR' : ''}.txt`;
   }
 
   /** Flujo de caja FLC como CSV de trabajo (el SAA no genera el Excel del formato BIESS). */
@@ -608,11 +741,11 @@ export class ReportesDelMesComponent {
         ],
       },
       {
-        clave: 'Q01', nombre: 'Q01 Quejas', periodicidad: 'Mensual',
-        salida: '.txt de estructura (mayo 2025 se presentó solo con la cabecera)', origen: 'No existe en el SAA',
-        estado: 'no-disponible',
-        motivo: 'El SAA no registra quejas ni genera la Q01. Propuesta en C36-REPORTES-SUPER-EN-PANTALLA.md.',
-        descargas: [],
+        clave: 'Q01', nombre: 'Q01 Quejas (solo cabecera)', periodicidad: 'Mensual',
+        salida: '.txt de estructura: solo la cabecera, como la presentada en mayo 2025',
+        origen: 'Generada en el SAA (el SAA no registra quejas; detalle pendiente del manual de la Super)',
+        ...sinRevisar,
+        descargas: [{ etiqueta: 'TXT', icono: 'description', enTodo: false, obtener: () => this.archivoQ01() }],
       },
     ];
   }
