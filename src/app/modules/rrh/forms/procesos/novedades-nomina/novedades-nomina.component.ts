@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,6 +15,8 @@ import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
 import { TipoDatosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { PermisosService } from '../../../../../shared/services/permisos.service';
+import { Permisos } from '../../../../../shared/model/permisos';
 import { ConceptoNomina } from '../../../model/concepto-nomina';
 import { ContratoEmpleado } from '../../../model/contrato-empleado';
 import { Empleado } from '../../../model/empleado';
@@ -80,6 +83,21 @@ function aFecha(valor: any): Date | null {
     }
   }
   return null;
+}
+
+/** RRHH #20 §3: aviso antes de guardar la edición de una novedad aprobada. */
+const AVISO_EDITAR_APROBADA =
+  'Esta novedad está aprobada. Si cambia el empleado, el concepto, la cantidad o el valor, volverá a quedar pendiente de aprobación.';
+
+/**
+ * El BE responde los errores de /nvnm/aprobar como texto plano con Content-Type application/json, y HttpClient no lo
+ * puede parsear: `err.error` llega como `{ error: SyntaxError, text }`. Orden: `err.error.text`, `err.error` string, genérico.
+ */
+export function textoErrorAprobar(err: any, generico: string): string {
+  const e = err?.error;
+  if (e && typeof e === 'object' && typeof e.text === 'string' && e.text.trim()) return e.text;
+  if (typeof e === 'string' && e.trim()) return e;
+  return generico;
 }
 
 /** La fila en captura: nada todavía tiene código, y `aprobada` no se pregunta aquí — Corrección 3. */
@@ -155,6 +173,8 @@ export class NovedadesNominaComponent implements OnInit {
    */
   seleccionAprobar = signal<Set<number>>(new Set());
   aprobando = signal<boolean>(false);
+  /** RRHH #20: ve la selección y el botón «Aprobar» solo quien tiene `RRH_APROBAR_NOVEDAD` (se verifica al entrar). */
+  puedeAprobar = signal<boolean>(false);
 
   /** Totales vivos: se ven sin buscarlos. */
   fueraDelCalculo = computed(() => this.novedades().filter((n) => !entraEnElCalculo(n)).length);
@@ -182,6 +202,7 @@ export class NovedadesNominaComponent implements OnInit {
     private contratoService: ContratoEmpleadoService,
     private novedadNominaService: NovedadNominaService,
     private snackBar: MatSnackBar,
+    private permisosService: PermisosService,
   ) {}
 
   /**
@@ -190,6 +211,7 @@ export class NovedadesNominaComponent implements OnInit {
    * vacío, y un desplegable vacío aquí se lee como «el período no está creado».
    */
   ngOnInit(): void {
+    this.permisosService.verificar(Permisos.RRH_APROBAR_NOVEDAD).subscribe((r) => this.puedeAprobar.set(!!r?.permitido));
     this.cargarPeriodos();
 
     const sinFallo = (fuente: any) =>
@@ -559,6 +581,10 @@ export class NovedadesNominaComponent implements OnInit {
     const original = this.novedades().find((n) => n.codigo === codigo);
     if (!original) return;
 
+    // RRHH #20 (§3): editar una novedad aprobada puede devolverla a pendiente; se avisa antes de guardar.
+    if (original.aprobada === 'S' && !window.confirm(AVISO_EDITAR_APROBADA)) return;
+
+    // `aprobada`, `usuarioAprueba` y `fechaAprobacion` van como se cargaron (`...original`): la edición no los cambia.
     const cuerpo = {
       ...original,
       empleado: referencia(fila.empleado),
@@ -628,40 +654,20 @@ export class NovedadesNominaComponent implements OnInit {
     const codigos = Array.from(this.seleccionAprobar());
     if (codigos.length === 0 || this.aprobando()) return;
 
-    const filas = this.novedades().filter((n) => codigos.includes(n.codigo));
-    const usuario = usuarioSesion();
-    const ahora = new Date();
-
+    // Una sola llamada, todo o nada. El servidor escribe aprobada, usuarioAprueba y fechaAprobacion.
     this.aprobando.set(true);
-    forkJoin(
-      filas.map((fila) =>
-        this.novedadNominaService
-          .update({
-            ...fila,
-            empleado: referencia(fila.empleado),
-            conceptoNomina: referencia(fila.conceptoNomina),
-            periodoNomina: referencia(fila.periodoNomina),
-            aprobada: 'S',
-            estado: ESTADO_ACTIVO,
-            usuarioAprueba: usuario,
-            fechaAprobacion: ahora,
-          })
-          // El PUT tampoco re-hidrata empleado/conceptoNomina: se completan con los de `fila`,
-          // que sí los trae —vienen de selectByCriteria, que hace el fetch con join—.
-          .pipe(map((actualizada) => (actualizada ? this.hidratarRelaciones(actualizada, fila.empleado, fila.conceptoNomina) : null))),
-      ),
-    ).subscribe({
-      next: (actualizadas) => {
+    this.novedadNominaService.aprobar(codigos, usuarioSesion()).subscribe({
+      next: (cantidad) => {
         this.aprobando.set(false);
-        const porCodigo = new Map(actualizadas.filter(Boolean).map((n) => [n!.codigo, n!]));
-        this.novedades.set(this.novedades().map((n) => porCodigo.get(n.codigo) ?? n));
         this.limpiarSeleccion();
-        this.avisar(`${actualizadas.filter(Boolean).length} novedad(es) aprobada(s).`);
-      },
-      error: (err) => {
-        this.aprobando.set(false);
-        this.avisar(this.mensajeDeError(err, 'No se pudieron aprobar las novedades seleccionadas.'), true);
+        this.avisar(`${cantidad} novedad(es) aprobada(s).`);
         this.recargarNovedades();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.aprobando.set(false);
+        // 400/403/404/500: se muestra el texto del servidor. En 403 no se reintenta; en los demás se recarga.
+        this.avisar(textoErrorAprobar(err, 'No se pudieron aprobar las novedades seleccionadas.'), true);
+        if (err.status !== 403) this.recargarNovedades();
       },
     });
   }
