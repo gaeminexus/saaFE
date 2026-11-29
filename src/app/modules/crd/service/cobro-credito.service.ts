@@ -12,6 +12,7 @@ import {
   SolicitudEdicionCobro,
   SolicitudRegistroCobro,
 } from '../model/cobros/cobro-credito';
+import { ConfiguracionDestinoExcedente, TipoAporteExcedente } from '../model/cobros/destino-excedente';
 import { FilaSeguimientoCobro } from '../model/cobros/seguimiento-cobro';
 import { ServiciosCrd } from './ws-crd';
 
@@ -88,6 +89,28 @@ export class CobroCreditoService {
   seguimiento(desde: string, hasta: string): Observable<FilaSeguimientoCobro[] | null> {
     const url = `${ServiciosCrd.RS_CBCR}/seguimiento?desde=${desde}&hasta=${hasta}`;
     return this.http.get<FilaSeguimientoCobro[]>(url).pipe(catchError(() => of(null)));
+  }
+
+  /**
+   * GET /cnfg/destinoExcedente. `true` solo si el backend lo habilita; `null` si la consulta falló (quien llama lo
+   * trata como `false` y avisa sin bloquear).
+   */
+  destinoExcedenteHabilitado(): Observable<boolean | null> {
+    return this.http.get<ConfiguracionDestinoExcedente>(`${ServiciosCrd.RS_CNFG}/destinoExcedente`).pipe(
+      map((r) => r?.habilitado === true),
+      catchError(() => of(null))
+    );
+  }
+
+  /**
+   * GET /cbcr/tiposAporteExcedente/{idEntidad}: tipos de aporte (11 y 9) a donde puede ir un excedente. `null` si
+   * falló; `[]` si el partícipe no tiene ninguno o la propiedad está apagada.
+   */
+  tiposAporteExcedente(idEntidad: number): Observable<TipoAporteExcedente[] | null> {
+    return this.http.get<TipoAporteExcedente[]>(`${ServiciosCrd.RS_CBCR}/tiposAporteExcedente/${idEntidad}`).pipe(
+      map((r) => r ?? []),
+      catchError(() => of(null))
+    );
   }
 
   // ===================== Escritura =====================
@@ -215,7 +238,9 @@ export class CobroCreditoService {
     // Dos formas de error conviven: `{"mensaje": "..."}` (objeto) y, en registrar/reenviar (`respuestaErrorFechaAfectacion`
     // del REST), un String plano con prefijo («Error al registrar el cobro: POSIBLE_COBRO_DUPLICADO: …») declarado como JSON.
     // El string se usa como mensaje (sin comillas JSON si las trae).
-    const textoPlano = typeof cuerpo === 'string' ? cuerpo.trim().replace(/^"([\s\S]*)"$/, '$1').trim() : '';
+    // Un texto plano anunciado como JSON llega como `{ error: SyntaxError, text }`: el mensaje real está en `text`.
+    const textoCrudo = typeof cuerpo === 'string' ? cuerpo : typeof cuerpo?.text === 'string' ? cuerpo.text : '';
+    const textoPlano = textoCrudo.trim().replace(/^"([\s\S]*)"$/, '$1').trim();
     const mensajeCuerpo =
       cuerpo && typeof cuerpo === 'object' && typeof cuerpo.mensaje === 'string'
         ? cuerpo.mensaje

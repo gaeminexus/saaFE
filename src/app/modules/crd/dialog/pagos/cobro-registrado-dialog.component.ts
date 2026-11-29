@@ -7,7 +7,7 @@ import { TipoOperacionCobro, nombreTipoOperacionCobro } from '../../model/cobros
 
 /** Un renglón del detalle multilínea (`PAGO_MULTIPLE`/`COBRO_MIXTO`): o es un préstamo, o es un aporte. */
 export interface CobroRegistradoDetalleLinea {
-  tipo: 'prestamo' | 'aporte';
+  tipo: 'prestamo' | 'aporte' | 'devolucion';
   etiqueta: string;
   valor: number;
 }
@@ -62,6 +62,11 @@ export class CobroRegistradoDialogComponent {
 
   get lineasAporte(): CobroRegistradoDetalleLinea[] {
     return (this.data.detalles ?? []).filter((d) => d.tipo === 'aporte');
+  }
+
+  /** Línea de devolución del excedente al partícipe (orden de pago en Tesorería). */
+  get lineasDevolucion(): CobroRegistradoDetalleLinea[] {
+    return (this.data.detalles ?? []).filter((d) => d.tipo === 'devolucion');
   }
 
   get totalAportesDetalle(): number {

@@ -25,6 +25,14 @@ export interface DetalleCobroCredito {
   idTipoAporte?: number | null;
   /** Solo `REGISTRO_APORTE`/`COBRO_MIXTO`. `yyyy-MM-dd`, primer día del mes. */
   periodoDevengo?: string | null;
+  /**
+   * Destino del excedente (docs/crd/API-DESTINO-EXCEDENTE-COBROS.md §3). `'DEVOLUCION'`: línea de devolución al partícipe,
+   * SIN `idPrestamo`, `idTipoAporte`, `periodoDevengo`, `modalidad`, `aportes` ni `sinDevengo`. Como máximo una por cobro.
+   * Con la propiedad apagada nunca se manda.
+   */
+  destinoExcedente?: 'DEVOLUCION';
+  /** En una línea de aporte de tipo 11 o 9: `true` y SIN `periodoDevengo`. Nunca se manda con la propiedad apagada. */
+  sinDevengo?: boolean;
   observacion?: string | null;
   /**
    * Aportes que se CONSUMEN (saldo baja) para cubrir parte de la operación, junto con `valor` (que

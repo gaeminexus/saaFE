@@ -81,6 +81,18 @@
     </div>
   }
 
+  @if (lineasDevolucion.length) {
+    <div class="pg-seccion-label">Excedente — se devuelve al partícipe</div>
+    <table class="pg-tabla">
+      <thead><tr><th>Concepto</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+        @for (l of lineasDevolucion; track l.etiqueta) {
+          <tr><td>{{ l.etiqueta }}</td><td class="num">{{ formatMoneda(l.valor) }}</td></tr>
+        }
+      </tbody>
+    </table>
+  }
+
   @if (!data.contabilidadActiva) {
     <div class="pg-aviso info">
       <mat-icon>info</mat-icon>

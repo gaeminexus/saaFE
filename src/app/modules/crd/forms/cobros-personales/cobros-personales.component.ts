@@ -3,7 +3,7 @@ import { Component, OnDestroy, computed, effect, inject, signal } from '@angular
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { forkJoin } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
 
 import { MaterialFormModule } from '../../../../shared/modules/material-form.module';
 import { DatosBusqueda } from '../../../../shared/model/datos-busqueda/datos-busqueda';
@@ -23,6 +23,7 @@ import { CobroRegistradoDetalleLinea, CobroRegistradoDialogComponent } from '../
 import { ContextoPrestamo, SalidaDialogoPago, contextoDesdePrestamo } from '../../dialog/pagos/contexto-prestamo';
 import { HistorialOperacionesDialogComponent } from '../../dialog/pagos/historial-operaciones-dialog.component';
 import { PagoPrestamoDialogComponent } from '../../dialog/pagos/pago-prestamo-dialog.component';
+import { DestinoExcedenteCobroDialogComponent } from '../../dialog/pagos/destino-excedente-cobro-dialog.component';
 import { PrecancelacionDialogComponent } from '../../dialog/pagos/precancelacion-dialog.component';
 import { ReciboOperacionDialogComponent } from '../../dialog/pagos/recibo-operacion-dialog.component';
 import { MetodoCobro } from '../../dialog/pagos/respaldo-cobro.component';
@@ -58,6 +59,7 @@ import { TipoAporteService } from '../../service/tipo-aporte.service';
 import { VigenciaContratoService } from '../../service/vigencia-contrato.service';
 import { enviarConOmisionDeDuplicado } from '../../util/omision-cobro-duplicado';
 import { SolicitudRegistroCobro, ResultadoRegistroCobro } from '../../model/cobros/cobro-credito';
+import { DecisionExcedente, TipoAporteExcedente } from '../../model/cobros/destino-excedente';
 
 /**
  * Los tipos de aporte del socio que esta pantalla puede cobrar (docs/crd/
@@ -130,7 +132,19 @@ export class CobrosPersonalesComponent implements OnDestroy {
   private confirmEnVista = false;
   mostrarIndicadorFlotante = signal(false);
 
+  /**
+   * Destino elegible del excedente (docs/crd/API-DESTINO-EXCEDENTE-COBROS.md). Apagado por defecto: con `false`, o si la
+   * consulta falla, la pantalla y la solicitud quedan idénticas a las de siempre.
+   */
+  destinoExcedenteActivo = signal(false);
+
   constructor() {
+    this.cobroCreditoService.destinoExcedenteHabilitado().subscribe((h) => {
+      this.destinoExcedenteActivo.set(h === true);
+      if (h === null) {
+        this.snackBar.open('No se pudo consultar si el destino del excedente está habilitado: se usa el comportamiento de siempre.', 'Cerrar', { duration: 6000 });
+      }
+    });
     // El indicador flotante solo tiene sentido una vez que la sección del participante
     // (con el campo de monto total y la confirmación) está renderizada en el DOM.
     effect(() => {
@@ -1439,13 +1453,117 @@ export class CobrosPersonalesComponent implements OnDestroy {
         if (!aportes.length && !prestamos.length) return;
       }
 
-      this.registrando.set(true);
-      this.subirComprobante(prestamos, entidad.codigo, (ruta, exito) => {
-        if (!exito) {
-          this.registrando.set(false);
+      // Excedente sobre lo exigible a la fecha del pago: se decide ANTES de subir el comprobante; cancelar no toca nada.
+      this.decidirExcedentes(entidad, prestamos, aportes).subscribe((decisiones) => {
+        if (decisiones === null) return;
+        this.registrando.set(true);
+        this.subirComprobante(prestamos, entidad.codigo, (ruta, exito) => {
+          if (!exito) {
+            this.registrando.set(false);
+            return;
+          }
+          this.registrarCobro(entidad, prestamos, aportes, ruta, decisiones);
+        });
+      });
+    });
+  }
+
+  /**
+   * Exigible del préstamo a la FECHA DEL PAGO: el pendiente de las cuotas no liquidadas que vencen hasta el último día
+   * del mes de esa fecha (vencidas más la cuota de ese mes). Es la lógica de `cuotasHastaMesVigente`/`valorPonerseAlDia`
+   * con el corte movido. `null` si todavía no llegaron las cuotas o los pagos: sin ellos no se puede afirmar nada.
+   */
+  private exigibleAFechaDePago(prestamo: Prestamo): number | null {
+    const cuotas = this.cuotasPorPrestamo()[prestamo.codigo];
+    const fechaPago = this.fechaPago();
+    if (!cuotas?.length || !this.pagosCargadosDe(prestamo) || !fechaPago || isNaN(fechaPago.getTime())) return null;
+    const corte = finDeMes(fechaPago).getTime();
+    return +cuotas
+      .filter((c) => !this.esCuotaLiquidada(c))
+      .filter((c) => {
+        const vence = this.fechaVencimientoDe(c);
+        return vence != null && vence.getTime() <= corte;
+      })
+      .reduce((s, c) => s + this.saldoPendienteDe(c), 0)
+      .toFixed(2);
+  }
+
+  private tiposExcedenteCache: { idEntidad: number; tipos: TipoAporteExcedente[] } | null = null;
+
+  /**
+   * Un diálogo por préstamo cuyo monto supera lo exigible + 0,005 (§4 del contrato). Devuelve `[]` si no hay nada que
+   * decidir (propiedad apagada, débito de aportes o ningún excedente) y `null` si el operador canceló: el formulario
+   * queda como estaba y no se envía nada.
+   */
+  private decidirExcedentes(
+    entidad: Entidad,
+    prestamos: { prestamo: Prestamo; monto: number }[],
+    aportes: { clave: ClaveAporteSocio; idTipoAporte: number; valor: number }[]
+  ): Observable<DecisionExcedente[] | null> {
+    if (!this.destinoExcedenteActivo() || this.metodoPago() === 'debito' || !this.requiereComprobante()) return of([]);
+
+    const excedidos = prestamos
+      .map((p) => ({ ...p, exigible: this.exigibleAFechaDePago(p.prestamo) }))
+      .filter((p) => p.exigible !== null && p.monto > p.exigible + 0.005);
+    if (!excedidos.length) return of([]);
+
+    return new Observable<DecisionExcedente[] | null>((observador) => {
+      const abrir = (tipos: TipoAporteExcedente[]) => {
+        const decisiones: DecisionExcedente[] = [];
+        const siguiente = (i: number) => {
+          if (i >= excedidos.length) {
+            observador.next(decisiones);
+            observador.complete();
+            return;
+          }
+          const e = excedidos[i];
+          const exigible = e.exigible as number;
+          // La devolución no cuenta como línea «propia»: tiene que quedar al menos una línea que no sea de devolución.
+          const quedaOtraLinea = exigible > 0.004 || prestamos.length > 1 || aportes.length > 0;
+          this.dialog
+            .open(DestinoExcedenteCobroDialogComponent, {
+              data: {
+                idPrestamo: e.prestamo.codigo,
+                etiquetaPrestamo: `#${e.prestamo.idAsoprep ?? e.prestamo.codigo}`,
+                monto: +e.monto.toFixed(2),
+                exigible,
+                tipos,
+                tiposOcupados: aportes.map((a) => a.idTipoAporte),
+                motivoSinDevolucion: quedaOtraLinea
+                  ? null
+                  : 'El cobro necesita al menos una línea que no sea de devolución.',
+              },
+              width: '560px',
+              maxWidth: '96vw',
+              autoFocus: false,
+              disableClose: true,
+            })
+            .afterClosed()
+            .subscribe((d: DecisionExcedente | undefined) => {
+              if (!d) {
+                observador.next(null);
+                observador.complete();
+                return;
+              }
+              decisiones.push(d);
+              siguiente(i + 1);
+            });
+        };
+        siguiente(0);
+      };
+
+      if (this.tiposExcedenteCache?.idEntidad === entidad.codigo) {
+        abrir(this.tiposExcedenteCache.tipos);
+        return;
+      }
+      this.cobroCreditoService.tiposAporteExcedente(entidad.codigo).subscribe((tipos) => {
+        if (tipos === null) {
+          this.snackBar.open('No se pudieron consultar los aportes del partícipe: la opción «A aporte» no está disponible.', 'Cerrar', { duration: 6000 });
+          abrir([]);
           return;
         }
-        this.registrarCobro(entidad, prestamos, aportes, ruta);
+        this.tiposExcedenteCache = { idEntidad: entidad.codigo, tipos };
+        abrir(tipos);
       });
     });
   }
@@ -1467,7 +1585,8 @@ export class CobrosPersonalesComponent implements OnDestroy {
     entidad: Entidad,
     prestamos: { prestamo: Prestamo; monto: number }[],
     aportes: { clave: ClaveAporteSocio; idTipoAporte: number; valor: number }[],
-    rutaDocumentoRespaldo: string | null
+    rutaDocumentoRespaldo: string | null,
+    decisiones: DecisionExcedente[] = []
   ): void {
     const usuario = usuarioSesion();
     const fecha = this.operaciones.formatearFecha(this.fechaPago());
@@ -1525,7 +1644,7 @@ export class CobrosPersonalesComponent implements OnDestroy {
     }
 
     const fechaAfectacion = this.operaciones.formatearFecha(this.fechaAfectacion());
-    this.registrarCobroCreditoUnificado(entidad, prestamos, aportes, usuario, observacion, fecha, fechaAfectacion, rutaDocumentoRespaldo);
+    this.registrarCobroCreditoUnificado(entidad, prestamos, aportes, usuario, observacion, fecha, fechaAfectacion, rutaDocumentoRespaldo, decisiones);
   }
 
   /**
@@ -1545,8 +1664,26 @@ export class CobrosPersonalesComponent implements OnDestroy {
     observacion: string | null,
     fecha: string | null,
     fechaAfectacion: string | null,
-    rutaDocumentoRespaldo: string | null
+    rutaDocumentoRespaldo: string | null,
+    decisiones: DecisionExcedente[] = []
   ): void {
+    // Con la decisión de excedente, el préstamo baja a lo exigible y el resto va a un aporte `sinDevengo` o a la devolución.
+    // Sin decisiones (propiedad apagada o sin excedente) las líneas son exactamente las de siempre.
+    const valorDe = (idPrestamo: number, monto: number) =>
+      decisiones.find((d) => d.idPrestamo === idPrestamo)?.valorPrestamo ?? monto;
+    prestamos = prestamos
+      .map((p) => ({ prestamo: p.prestamo, monto: valorDe(p.prestamo.codigo, p.monto) }))
+      .filter((p) => p.monto > 0.004);
+    const aportesSinDevengo = new Map<number, number>();
+    let devolucion = 0;
+    for (const d of decisiones) {
+      if (d.destino === 'APORTE' && d.idTipoAporte != null) {
+        aportesSinDevengo.set(d.idTipoAporte, +((aportesSinDevengo.get(d.idTipoAporte) ?? 0) + d.excedente).toFixed(2));
+      } else if (d.destino === 'DEVOLUCION') {
+        devolucion = +(devolucion + d.excedente).toFixed(2);
+      }
+    }
+
     const cuenta = this.cuentaAsopropDestino();
     // Defensivo: `motivosNoConfirmar()` ya exige cuenta, referencia, comprobante y fecha antes de
     // habilitar el botón — no debería poder llegar acá sin ellos.
@@ -1563,7 +1700,7 @@ export class CobrosPersonalesComponent implements OnDestroy {
     // del usuario — el aporte entraba y no generaba contabilidad ni aparecía en ninguna bandeja).
     const tipoOperacion: TipoOperacionCobro = !prestamos.length
       ? 'REGISTRO_APORTE'
-      : aportes.length
+      : aportes.length || aportesSinDevengo.size
         ? 'COBRO_MIXTO'
         : prestamos.length > 1
           ? 'PAGO_MULTIPLE'
@@ -1578,6 +1715,10 @@ export class CobrosPersonalesComponent implements OnDestroy {
     const detalles: DetalleCobroCredito[] = [
       ...prestamos.map(({ prestamo, monto }) => ({ idPrestamo: prestamo.codigo, valor: +monto.toFixed(2) })),
       ...aportes.map((a) => ({ idTipoAporte: a.idTipoAporte, periodoDevengo, valor: +a.valor.toFixed(2) })),
+      // Excedente a aporte: sin período de devengo (no se manda `periodoDevengo`).
+      ...[...aportesSinDevengo].map(([idTipoAporte, valor]) => ({ idTipoAporte, sinDevengo: true, valor })),
+      // Excedente a devolución: una sola línea, sin préstamo ni tipo de aporte.
+      ...(devolucion > 0.004 ? [{ destinoExcedente: 'DEVOLUCION' as const, valor: devolucion }] : []),
     ];
     const valorTotal = +detalles.reduce((s, d) => s + d.valor, 0).toFixed(2);
 
@@ -1613,8 +1754,16 @@ export class CobrosPersonalesComponent implements OnDestroy {
             etiqueta: this.nombreAporte(a.idTipoAporte, a.clave),
             valor: +a.valor.toFixed(2),
           })),
+          ...[...aportesSinDevengo].map(([idTipoAporte, valor]) => ({
+            tipo: 'aporte' as const,
+            etiqueta: `Aporte ${this.nombreTipoExcedente(idTipoAporte)}, sin período de devengo`,
+            valor,
+          })),
+          ...(devolucion > 0.004
+            ? [{ tipo: 'devolucion' as const, etiqueta: 'Devolución al partícipe (orden de pago en Tesorería)', valor: devolucion }]
+            : []),
         ];
-        const esMultilinea = prestamos.length > 1 || aportes.length > 0;
+        const esMultilinea = prestamos.length > 1 || aportes.length > 0 || aportesSinDevengo.size > 0 || devolucion > 0.004;
 
         // No se verifica: muestra el resultado del cobro que el `.subscribe()` de arriba ya
         // registró (recibe los datos por parámetro, sin llamada propia al backend) — no abre una
@@ -1642,6 +1791,15 @@ export class CobrosPersonalesComponent implements OnDestroy {
         this.observacion = '';
         this.archivoComprobante.set(null);
       });
+  }
+
+  /** Nombre del tipo de aporte de un excedente, sin números de cuenta. */
+  private nombreTipoExcedente(idTipoAporte: number): string {
+    return (
+      this.tiposExcedenteCache?.tipos.find((t) => t.idTipoAporte === idTipoAporte)?.nombre ??
+      this.saldosAporte().find((a) => a.idTipoAporte === idTipoAporte)?.nombre ??
+      `tipo ${idTipoAporte}`
+    );
   }
 
   /** Nombre del tipo de aporte, para el detalle del diálogo de resultado. */
