@@ -15,6 +15,7 @@ import {
   SolicitudDevolucionBeneficiarios,
 } from '../model/devolucion/devolucion-aporte';
 import { RespuestaDevolucion } from '../model/devolucion/respuesta-devolucion';
+import { mensajeDeError } from '../../../shared/utils/mensaje-error.util';
 import { ServiciosCrd } from './ws-crd';
 
 /**
@@ -216,6 +217,11 @@ export class DevolucionAporteService {
     const cuerpo = e.error;
     if (cuerpo && typeof cuerpo === 'object' && 'exito' in cuerpo) {
       return { ...(cuerpo as RespuestaDevolucion<never>), exito: false, httpStatus: e.status };
+    }
+    // Un 4xx con texto plano o `{error}` sin sobre (p. ej. FECHA_CONTABLE_FUTURA): se muestra el texto del servidor.
+    const textoServidor = e.status >= 400 ? mensajeDeError(e, '') : '';
+    if (textoServidor) {
+      return { exito: false, etapa: 'VALIDACION', error: 'ERROR_INTERNO', mensaje: textoServidor, httpStatus: e.status };
     }
     return {
       exito: false,

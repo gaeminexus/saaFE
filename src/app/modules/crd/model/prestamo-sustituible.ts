@@ -2,6 +2,16 @@
 export type TipoOperacionPrestamo = 'NUEVO' | 'REESTRUCTURACION' | 'NOVACION';
 
 /** Un elemento de `GET /prst/sustituibles/{idEntidad}?tipo=` (§2). */
+/** GET /prst/garantiaSustitucion/{idOriginal} (K01). */
+export interface GarantiaSustitucion {
+  /** El original es prendario/hipotecario y hay garantía que trasladar. */
+  aplica: boolean;
+  familia: string | null;
+  /** Valor de la garantía del préstamo original. */
+  valorAnterior: number | null;
+  propiedadEncendida: boolean;
+}
+
 export interface PrestamoSustituible {
   idPrestamo: number;
   idAsoprep: number | null;

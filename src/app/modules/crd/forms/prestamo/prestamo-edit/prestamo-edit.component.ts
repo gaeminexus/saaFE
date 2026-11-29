@@ -448,6 +448,8 @@ export class PrestamoEditComponent implements OnInit {
   requiereValorAsegurado = signal<boolean>(false);
   /** K02: el producto elegido es HIPOTECARIO (no prendario): ahí el avalúo del bien es obligatorio. */
   requiereAvaluo = signal<boolean>(false);
+  /** K01: valor de la garantía del préstamo original de la sustitución (si aplica); precarga el avalúo del nuevo hipotecario. */
+  garantiaOriginal = signal<number | null>(null);
 
   constructor(
     private router: Router,
@@ -557,6 +559,10 @@ export class PrestamoEditComponent implements OnInit {
     } else {
       controlAvaluo.clearValidators();
       controlAvaluo.setValue(null, { emitEvent: false });
+    }
+    // K01: si es una sustitución, el avalúo arranca con el valor de la garantía del original (el usuario lo confirma o cambia).
+    if (esHipotecario && controlAvaluo.value == null && this.garantiaOriginal() != null) {
+      controlAvaluo.setValue(this.garantiaOriginal(), { emitEvent: false });
     }
     controlAvaluo.updateValueAndValidity({ emitEvent: false });
     if (requiere) {
@@ -715,6 +721,7 @@ export class PrestamoEditComponent implements OnInit {
     const original = idPrestamo == null ? null : (this.sustituibles().find((s) => s.idPrestamo === idPrestamo) ?? null);
     const elegido = original && original.puede ? original : null;
     this.originalSeleccionado.set(elegido);
+    this.garantiaOriginal.set(null);
 
     if (monto.disabled) {
       monto.enable();
@@ -728,6 +735,19 @@ export class PrestamoEditComponent implements OnInit {
     if (sugerido != null && this.productosOptions().some((p) => p.codigo === sugerido)) {
       this.form.controls.producto.setValue(sugerido);
     }
+
+    // K01: garantía del original. Si no responde no se bloquea nada: el avalúo se captura a mano.
+    const idElegido = elegido.idPrestamo;
+    this.prestamoService.garantiaSustitucion(idElegido).subscribe({
+      next: (g) => {
+        if (this.originalSeleccionado()?.idPrestamo !== idElegido) return; // el usuario ya cambió de original
+        if (g?.aplica && g.valorAnterior != null) {
+          this.garantiaOriginal.set(g.valorAnterior);
+          this.sincronizarGarantia();
+        }
+      },
+      error: () => {},
+    });
     if (this.tipoOperacion() === 'REESTRUCTURACION') {
       monto.setValue(elegido.valorSustitucion);
       monto.disable();
@@ -998,6 +1018,7 @@ export class PrestamoEditComponent implements OnInit {
     this.tipoOperacion.set('NUEVO');
     this.sustituibles.set([]);
     this.originalSeleccionado.set(null);
+    this.garantiaOriginal.set(null);
     this.sustituyeA.set(null);
     this.errorSustituibles.set(null);
     this.form.controls.monto.enable();

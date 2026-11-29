@@ -6,10 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 
-import {
-  MotivoDialogComponent,
-  MotivoDialogData,
-} from '../../../../shared/components/motivo-dialog/motivo-dialog.component';
+import { AnularDevolucionDialogComponent, AnularDevolucionDialogData, AnularDevolucionDialogResult } from './anular-devolucion-dialog.component';
 import { DatosBusqueda } from '../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
 import { TipoDatosBusqueda } from '../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
@@ -940,22 +937,22 @@ export class DevolucionAportesComponent {
       return;
     }
 
-    const datos: MotivoDialogData = {
+    const datos: AnularDevolucionDialogData = {
       titulo: `Anular devolución #${devolucion.idDevolucion}`,
       advertencia:
         `Se revierten los aportes negativos por ${this.formatMoneda(devolucion.valorTotal)} y se anula la orden ` +
         'de pago en Cuentas por Pagar. Solo es posible mientras el pago no esté confirmado.',
-      textoConfirmar: 'Anular devolución',
     };
 
     this.dialog
-      .open(MotivoDialogComponent, { data: datos, width: '520px', maxWidth: '96vw', autoFocus: false })
+      .open(AnularDevolucionDialogComponent, { data: datos, width: '520px', maxWidth: '96vw', autoFocus: false })
       .afterClosed()
-      .subscribe((motivo?: string | null) => {
-        if (!motivo) return;
+      .subscribe((res?: AnularDevolucionDialogResult) => {
+        if (!res?.motivo) return;
+        const { motivo, fechaContable } = res;
         this.anulandoId.set(devolucion.idDevolucion);
         this.devolucionService
-          .anular(devolucion.idDevolucion, { motivo, usuario: usuarioSesion(), idUsuario })
+          .anular(devolucion.idDevolucion, { motivo, usuario: usuarioSesion(), idUsuario, fechaContable })
           .subscribe((resp) => {
             this.anulandoId.set(null);
             this.snackBar.open(

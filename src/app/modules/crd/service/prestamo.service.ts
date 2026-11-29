@@ -5,7 +5,7 @@ import { Prestamo } from '../model/prestamo';
 import { ResumenSolicitudes } from '../forms/prestamo/prestamo-dash/solicitudes-resumen/solicitudes-resumen.component';
 import { EvaluacionOtorgamiento, SolicitudEvaluacionOtorgamiento, TablaGeneradaConEvaluacion } from '../model/evaluacion-otorgamiento';
 import { EstadoAprobacionPrestamo, ResultadoAprobacionPrestamo } from '../model/nivel-aprobacion';
-import { PrestamoSustituible, TipoOperacionPrestamo } from '../model/prestamo-sustituible';
+import { GarantiaSustitucion, PrestamoSustituible, TipoOperacionPrestamo } from '../model/prestamo-sustituible';
 import { SaldoPrestamoResumen } from '../model/saldo-prestamo-resumen';
 import { ServiciosCrd } from './ws-crd';
 import { usuarioSesion } from '../../../shared/services/usuario-sesion';
@@ -191,6 +191,13 @@ export class PrestamoService {
     const url = `${ServiciosCrd.RS_PRST}/anular/${id}`;
     return this.http
       .post<Prestamo>(url, { usuario, motivo, idEmpresa, idUsuario }, this.httpOptions)
+      .pipe(catchError(this.handleError));
+  }
+
+  /** K01 — garantía del préstamo original de una sustitución (reestructuración/novación) para precargar el avalúo del nuevo. */
+  garantiaSustitucion(idOriginal: number): Observable<GarantiaSustitucion | null> {
+    return this.http
+      .get<GarantiaSustitucion>(`${ServiciosCrd.RS_PRST}/garantiaSustitucion/${idOriginal}`)
       .pipe(catchError(this.handleError));
   }
 

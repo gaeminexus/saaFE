@@ -139,6 +139,8 @@ export interface DeudaVigenteParticipe {
 
 export interface AnulacionDevolucionRequest {
   motivo: string;
+  /** A16b — `yyyy-MM-dd` (nunca un Date crudo ni algo con Z). Vacía/ausente = el backend toma la fecha de la devolución original. No futura. */
+  fechaContable?: string | null;
   usuario: string;
   idUsuario: number;
 }
