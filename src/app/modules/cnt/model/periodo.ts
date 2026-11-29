@@ -131,3 +131,36 @@ export interface ResumenPeriodo {
   fechaMayorizacion?: Date;
   fechaDesmayorizacion?: Date;
 }
+
+/**
+ * C51 — una falla del candado de cierre (`GET /prdo/candado/{idEmpresa}/{anio}/{mes}`).
+ * Contrato: docs/cnt/API-CIERRE-PERIODO.md (espejo de saaBE C51-CANDADO-CIERRE-CONTABLE.md §4).
+ */
+export interface FallaCandado {
+  /** CONTROL (semáforo de controles) | G (estructuras G40–G51). */
+  origen: 'CONTROL' | 'G';
+  codigo: string;
+  descripcion: string;
+  valor?: number | string | null;
+  detalle?: string | null;
+  /** false = no se puede excusar (G_NO_GENERADAS, G_NO_COMPLETA, G_VALIDACION_ERRORES, G_NO_VIGENTE). */
+  excepcionable: boolean;
+  cubierta?: boolean;
+  motivoExcepcion?: string | null;
+}
+
+/** C51 — respuesta de `GET /prdo/candado/{idEmpresa}/{anio}/{mes}` (solo lectura). */
+export interface ResultadoCandado {
+  idEmpresa: number;
+  anio: number;
+  mes: number;
+  candadoActivo: boolean;
+  bloquearia: boolean;
+  fallas: FallaCandado[];
+}
+
+/** C51 — elemento del cuerpo opcional de `POST /prdo/cerrar`: cubre un control en ERROR con su motivo. */
+export interface ExcepcionCandado {
+  codigoControl: string;
+  motivo: string;
+}

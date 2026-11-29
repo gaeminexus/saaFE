@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { mensajeDeError } from '../../../shared/utils/mensaje-error.util';
-import { ControlCierre, EstadoCierrePeriodo, EstadoPeriodo, HistorialCierrePeriodo, Periodo } from '../model/periodo';
+import { ControlCierre, EstadoCierrePeriodo, ExcepcionCandado, EstadoPeriodo, HistorialCierrePeriodo, Periodo, ResultadoCandado } from '../model/periodo';
 import { ServiciosCnt } from './ws-cnt';
 import { usuarioSesion } from '../../../shared/services/usuario-sesion';
 
@@ -33,10 +33,22 @@ export class CierrePeriodoService {
       .pipe(catchError(this.aTexto));
   }
 
-  /** POST /prdo/cerrar?idEmpresa&anio&mes&usuario&ip&motivo */
-  cerrar(idEmpresa: number, anio: number, mes: number, datos: DatosCierre): Observable<EstadoCierrePeriodo> {
+  /**
+   * POST /prdo/cerrar?idEmpresa&anio&mes&usuario&ip&motivo
+   * C51: cuerpo JSON OPCIONAL `[{codigoControl, motivo}]` con las excepciones que cubren controles en ERROR.
+   * Sin excepciones se manda sin cuerpo, como siempre.
+   */
+  cerrar(
+    idEmpresa: number,
+    anio: number,
+    mes: number,
+    datos: DatosCierre,
+    excepciones?: ExcepcionCandado[] | null,
+  ): Observable<EstadoCierrePeriodo> {
     return this.http
-      .post<EstadoCierrePeriodo>(`${this.base}/cerrar`, null, { params: this.params(idEmpresa, anio, mes, datos) })
+      .post<EstadoCierrePeriodo>(`${this.base}/cerrar`, excepciones?.length ? excepciones : null, {
+        params: this.params(idEmpresa, anio, mes, datos),
+      })
       .pipe(catchError(this.aTexto));
   }
 
@@ -63,6 +75,13 @@ export class CierrePeriodoService {
   controlCierre(idEmpresa: number, anio: number, mes: number): Observable<ControlCierre[]> {
     return this.http
       .get<ControlCierre[]>(`${this.base}/controlCierre/${idEmpresa}/${anio}/${mes}`)
+      .pipe(catchError(this.aTexto));
+  }
+
+  /** C51 — GET /prdo/candado/{idEmpresa}/{anio}/{mes}: fallas que bloquearían el cierre (solo lectura). */
+  candado(idEmpresa: number, anio: number, mes: number): Observable<ResultadoCandado> {
+    return this.http
+      .get<ResultadoCandado>(`${this.base}/candado/${idEmpresa}/${anio}/${mes}`)
       .pipe(catchError(this.aTexto));
   }
 

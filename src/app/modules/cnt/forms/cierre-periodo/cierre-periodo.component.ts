@@ -19,7 +19,8 @@ import {
   MotivoCierreDialogData,
   MotivoCierreDialogResult,
 } from '../../dialog/motivo-cierre-dialog/motivo-cierre-dialog.component';
-import { ControlCierre, EstadoPeriodo, HistorialCierrePeriodo, Periodo } from '../../model/periodo';
+import { ControlCierre, EstadoPeriodo, ExcepcionCandado, HistorialCierrePeriodo, Periodo } from '../../model/periodo';
+import { ExcepcionesCierreDialogComponent } from '../../dialog/excepciones-cierre-dialog/excepciones-cierre-dialog.component';
 import {
   ConfirmDialogComponent,
   ConfirmDialogData,
@@ -74,6 +75,8 @@ export class CierrePeriodoComponent implements OnInit {
 
   cargando = signal(false);
   procesando = signal(false);
+  /** C51: consultando `GET /prdo/candado` al pulsar Cerrar. */
+  consultandoCandado = signal(false);
   error = signal<string | null>(null);
   avisoCartera = signal<string | null>(null);
 
@@ -233,7 +236,7 @@ export class CierrePeriodoComponent implements OnInit {
   // ===================== Acciones =====================
 
   cerrar(f: FilaCierre): void {
-    if (!this.puedeCerrar(f) || this.procesando()) return;
+    if (!this.puedeCerrar(f) || this.procesando() || this.consultandoCandado()) return;
     this.permisosService.ejecutarSiPermitido(
       Permisos.CNT_CERRAR_PERIODO,
       () => this.controlarAntesDeCerrar(f),
@@ -265,42 +268,52 @@ export class CierrePeriodoComponent implements OnInit {
   }
 
   /**
-   * Antes de cerrar se consultan los controles. Con algún ERROR (o si no se pudieron consultar) se pide una
-   * confirmación explícita; hoy NO se bloquea (opción documentada en saaBE CONTROL-CIERRE-MES.md §5).
+   * C51 — antes de cerrar se consulta el candado (`GET /prdo/candado`). Sin fallas: confirmación normal. Con fallas:
+   * diálogo con la lista; cada control en ERROR pide su motivo y las que no se pueden excusar bloquean el cierre.
+   * Si la consulta falla NO se cierra: se muestra el error y se ofrece reintentar.
    */
   private controlarAntesDeCerrar(f: FilaCierre): void {
-    this.consultarControles(f, (lista, error) => {
-      const errores = (lista ?? []).filter((c) => c.estado === 'ERROR');
-      const advertencias = (lista ?? []).filter((c) => c.estado === 'ADVERTENCIA');
-      if (!error && errores.length === 0) {
-        this.confirmarYEjecutar(f, 'cerrar', advertencias.length);
-        return;
-      }
-      const data: ConfirmDialogData = error
-        ? {
-            title: `No se pudieron consultar los controles de ${this.etiqueta(f)}`,
-            message: `${error}. ¿Desea continuar con el cierre sin ver los controles?`,
-            confirmText: 'Continuar sin controles',
-            type: 'warning',
-          }
-        : {
-            title: `${errores.length} control(es) de cierre en ERROR`,
-            message:
-              `Los controles de ${this.etiqueta(f)} muestran diferencias (detalle en el panel "Controles de cierre"). ` +
-              'Cerrar con diferencias deja el mes DEFINITIVO tal como está. ¿Confirma que desea cerrar de todos modos?',
-            confirmText: 'Cerrar con diferencias',
-            type: 'danger',
-            details: errores.slice(0, 8).map((c) => ({
-              label: c.descripcion,
-              value: c.diferencia != null ? `Diferencia ${this.formatoMonto(c.diferencia)}` : c.estado,
-            })),
-          };
-      this.dialog
-        .open(ConfirmDialogComponent, { data, width: '640px' })
-        .afterClosed()
-        .subscribe((ok?: boolean) => {
-          if (ok) this.confirmarYEjecutar(f, 'cerrar', advertencias.length, errores.length);
-        });
+    if (!this.idEmpresa) return;
+    this.consultandoCandado.set(true);
+    this.error.set(null);
+    // El panel "Controles de cierre" se refresca en paralelo; su fallo no decide nada (decide el candado).
+    this.consultarControles(f);
+    this.cierreService.candado(this.idEmpresa, f.periodo.anio, f.periodo.mes).subscribe({
+      next: (resultado) => {
+        this.consultandoCandado.set(false);
+        const advertencias = this.controles().filter((c) => c.estado === 'ADVERTENCIA').length;
+        if (!resultado?.fallas?.length) {
+          this.confirmarYEjecutar(f, 'cerrar', advertencias);
+          return;
+        }
+        this.dialog
+          .open(ExcepcionesCierreDialogComponent, {
+            data: { periodo: this.etiqueta(f), resultado },
+            width: '720px',
+            maxWidth: '95vw',
+          })
+          .afterClosed()
+          .subscribe((excepciones?: ExcepcionCandado[]) => {
+            if (excepciones?.length) this.confirmarYEjecutar(f, 'cerrar', advertencias, excepciones);
+          });
+      },
+      error: (mensaje: string) => {
+        this.consultandoCandado.set(false);
+        this.error.set(mensaje);
+        const data: ConfirmDialogData = {
+          title: `No se pudo verificar el candado de cierre de ${this.etiqueta(f)}`,
+          message: `${mensaje} El período NO se cierra mientras no se pueda verificar.`,
+          confirmText: 'Reintentar',
+          cancelText: 'Cancelar',
+          type: 'danger',
+        };
+        this.dialog
+          .open(ConfirmDialogComponent, { data, width: '560px', maxWidth: '95vw' })
+          .afterClosed()
+          .subscribe((ok?: boolean) => {
+            if (ok) this.controlarAntesDeCerrar(f);
+          });
+      },
     });
   }
 
@@ -349,12 +362,17 @@ export class CierrePeriodoComponent implements OnInit {
     );
   }
 
-  private confirmarYEjecutar(f: FilaCierre, accion: 'cerrar' | 'reabrir', nAdvertencias = 0, nErrores = 0): void {
+  private confirmarYEjecutar(
+    f: FilaCierre,
+    accion: 'cerrar' | 'reabrir',
+    nAdvertencias = 0,
+    excepciones: ExcepcionCandado[] = [],
+  ): void {
     const periodo = this.etiqueta(f);
     const avisosControles: string[] = [];
-    if (accion === 'cerrar' && nErrores > 0) {
+    if (accion === 'cerrar' && excepciones.length > 0) {
       avisosControles.push(
-        `Se cierra con ${nErrores} control(es) en ERROR confirmados: indique en el motivo por qué (queda en la bitácora).`,
+        `Se cierra con ${excepciones.length} excepción(es) por código de control (${excepciones.map((e) => e.codigoControl).join(', ')}): quedan en la bitácora con su motivo.`,
       );
     }
     if (accion === 'cerrar' && nAdvertencias > 0) {
@@ -405,18 +423,18 @@ export class CierrePeriodoComponent implements OnInit {
       .afterClosed()
       .subscribe((r?: MotivoCierreDialogResult) => {
         if (!r?.motivo) return;
-        this.ejecutar(f, accion, r.motivo);
+        this.ejecutar(f, accion, r.motivo, excepciones);
       });
   }
 
-  private ejecutar(f: FilaCierre, accion: 'cerrar' | 'reabrir', motivo: string): void {
+  private ejecutar(f: FilaCierre, accion: 'cerrar' | 'reabrir', motivo: string, excepciones: ExcepcionCandado[] = []): void {
     if (!this.idEmpresa) return;
     this.procesando.set(true);
     this.error.set(null);
     const datos = { usuario: usuarioSesion(), ip: null, motivo };
     const llamada =
       accion === 'cerrar'
-        ? this.cierreService.cerrar(this.idEmpresa, f.periodo.anio, f.periodo.mes, datos)
+        ? this.cierreService.cerrar(this.idEmpresa, f.periodo.anio, f.periodo.mes, datos, excepciones)
         : this.cierreService.reabrir(this.idEmpresa, f.periodo.anio, f.periodo.mes, datos);
     llamada.subscribe({
       next: (estado) => {
