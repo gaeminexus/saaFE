@@ -193,6 +193,12 @@ export class MenucreditosComponent {
           route: '/menucreditos/solicitud-bandeja',
         },
         {
+          displayName: 'Comité',
+          iconName: 'co_present',
+          idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,
+          route: '/menucreditos/solicitud-comite',
+        },
+        {
           displayName: 'Consulta',
           iconName: 'manage_search',
           idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,

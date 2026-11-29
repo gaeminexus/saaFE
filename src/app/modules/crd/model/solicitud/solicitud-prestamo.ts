@@ -331,3 +331,190 @@ export interface ResumenSolicitudes {
   /** Hasta 10; NO respeta el período ni los filtros: son las más antiguas de las que están hoy EN_APROBACION. */
   pendientesMasViejas: PendienteSolicitud[] | null;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Agregado del comité: GET /slpr/comite/{id}?idUsuario= (solo lectura, una llamada).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface AlertaComite {
+  /** COMPLETITUD, CAPACIDAD, EXCEPCION, INFORME_LEGAL, GARANTE. */
+  codigo: string;
+  nivel: 'VERDE' | 'AMBAR' | 'ROJO';
+  mensaje: string;
+}
+
+export interface AporteResumenComite {
+  idTipoAporte: number;
+  nombre: string;
+  saldo: number | null;
+}
+
+export interface PrestamoResumenComite {
+  idPrestamo: number;
+  idAsoprep: number | null;
+  producto: string | null;
+  estado: number | null;
+  monto: number | null;
+  saldoCapital: number | null;
+  saldoTotal: number | null;
+  cuotasEnMora: number | null;
+  valorCuota: number | null;
+  diasVencido: number | null;
+}
+
+export interface AnteriorResumenComite {
+  idSolicitud: number;
+  estado: number;
+  estadoNombre: string;
+  monto: number | null;
+  fecha: unknown;
+}
+
+export interface ComportamientoPagoComite {
+  ventanaMeses: number;
+  diasGracia: number;
+  cuotasEnVentana: number;
+  aTiempo: number;
+  atrasadasPagadas: number;
+  vencidasImpagas: number;
+  /** No entran al porcentaje. */
+  sinFechaDePago: number;
+  porcentajeATiempo: number | null;
+  diasPromedioDeAtraso: number;
+  maximoDiasDeAtraso: number;
+}
+
+export interface ParticipeComite {
+  idEntidad: number;
+  nombre: string | null;
+  /** Cédula completa: el FE la enmascara en el modo presentación. */
+  identificacion: string | null;
+  telefono: string | null;
+  correo: string | null;
+  idEstado: number | null;
+  idFilial: number | null;
+  remuneracion: number | null;
+  aportes: AporteResumenComite[] | null;
+  totalAportes: number | null;
+  prestamosVigentes: PrestamoResumenComite[] | null;
+  prestamosCancelados: PrestamoResumenComite[] | null;
+  solicitudesAnteriores: AnteriorResumenComite[] | null;
+  comportamientoPago12: ComportamientoPagoComite | null;
+  comportamientoPago24: ComportamientoPagoComite | null;
+}
+
+export interface OperacionQueSeCancelaComite {
+  idPrestamo: number;
+  idAsoprep: number | null;
+  capital: number | null;
+  interes: number | null;
+  mora: number | null;
+  seguros: number | null;
+  valorSustitucion: number | null;
+  puede: boolean;
+  motivo: string | null;
+}
+
+export interface GaranteComite {
+  garante: GaranteSolicitud;
+  evaluacion: EvaluacionOtorgamientoSolicitud | null;
+  prestamosVigentes: PrestamoResumenComite[] | null;
+  garantiasVigentes: number;
+}
+
+export interface GarantiaRealComite {
+  aplica: boolean;
+  /** PRENDARIO, HIPOTECARIO u otro nombre del tipo de préstamo en mayúsculas. */
+  tipo: string;
+  valorAsegurado: number | null;
+  avaluo: number | null;
+  /** Avalúo / monto; null si no aplica o no hay avalúo. */
+  cobertura: number | null;
+  hayInformeLegal: boolean;
+  vigente: number | null;
+  cubreMonto: number | null;
+  usuarioLegal: string | null;
+  fechaMarcas: unknown;
+}
+
+export interface RequisitoComite {
+  requisito: string | null;
+  cumplido: boolean;
+  observacion: string | null;
+}
+
+export interface PerfilEconomicoComite {
+  codigo?: number;
+  salarioFijo?: number | null;
+  salarioVariable?: number | null;
+  otrosIngresos?: number | null;
+  totalIngresos?: number | null;
+  gastosMensuales?: number | null;
+  totalBienes?: number | null;
+  totalVehiculos?: number | null;
+  totalOtrosActivos?: number | null;
+  totalActivos?: number | null;
+  totalDeudas?: number | null;
+  patrimonioNeto?: number | null;
+  salarioNeto?: number | null;
+  estado?: number | null;
+}
+
+export interface ComentarioComite {
+  codigo?: number;
+  fecha?: unknown;
+  funcionario?: string | null;
+  observacion?: string | null;
+  estado?: number | null;
+}
+
+export interface DecisionNivelComite {
+  codigo: number;
+  idNivel: number;
+  orden: number;
+  nombreNivel: string | null;
+  usuario: string | null;
+  /** 1 aprobado, 2 negado. */
+  decision: number;
+  fecha: unknown;
+  observacion: string | null;
+  /** Las invalidadas (estado 0) también vienen: el FE filtra. */
+  estado: number | null;
+  numeroActa: string | null;
+  fechaActa: unknown;
+}
+
+export interface LineaTiempoComite {
+  fecha: unknown;
+  evento: string;
+  usuario: string | null;
+  detalle: string | null;
+  estadoNuevo: number | null;
+  nivel: string | null;
+  acta: string | null;
+}
+
+export interface ComiteSolicitud {
+  solicitud: SolicitudPrestamo;
+  /** NUEVO, NOVACION o REESTRUCTURACION. */
+  operacionNombre: string;
+  producto: string | null;
+  nivelActual: string | null;
+  diasEnTramite: number;
+  alertas: AlertaComite[] | null;
+  participe: ParticipeComite | null;
+  capacidadDeudor: EvaluacionOtorgamientoSolicitud | null;
+  fechaFoto: unknown;
+  operacionQueSeCancela: OperacionQueSeCancelaComite | null;
+  garantes: GaranteComite[] | null;
+  garantiaReal: GarantiaRealComite | null;
+  tablaSimulada: SimulacionSolicitud | null;
+  requisitos: RequisitoComite[] | null;
+  adjuntos: AdjuntoSolicitud[] | null;
+  perfilEconomico: PerfilEconomicoComite[] | null;
+  comentarios: ComentarioComite[] | null;
+  decisiones: DecisionNivelComite[] | null;
+  seguimiento: SolicitudEvento[] | null;
+  lineaDeTiempo: LineaTiempoComite[] | null;
+  estadoAprobacion: EstadoAprobacionSolicitud | null;
+}

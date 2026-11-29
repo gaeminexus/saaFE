@@ -1,0 +1,305 @@
+@if (moduloApagado()) {
+  <div class="apagado">
+    <mat-icon>info</mat-icon>
+    <div>
+      <b>El módulo de solicitudes todavía no está habilitado.</b>
+      <p>La revisión del comité estará disponible cuando se encienda.</p>
+    </div>
+  </div>
+} @else {
+  <div class="app">
+    <aside class="agenda">
+      <h2>Agenda del comité</h2>
+      @if (cargandoAgenda()) {
+        <div class="centro"><mat-spinner diameter="26"></mat-spinner></div>
+      } @else if (!agenda().length) {
+        <p class="vacio">No hay solicitudes en aprobación.</p>
+      }
+      @for (a of agenda(); track a.codigo) {
+        <button type="button" class="agenda-item" [class.activa]="a.codigo === idActual()" (click)="ir(a.codigo!)">
+          <span class="punto" [class.v]="a.codigo === idActual() && semaforo() === 'VERDE'" [class.a]="a.codigo === idActual() && semaforo() === 'AMBAR'" [class.r]="a.codigo === idActual() && semaforo() === 'ROJO'"></span>
+          <span><b>Solicitud {{ a.codigo }}</b><small>{{ nombreParticipe(a.idEntidad) }}</small></span>
+          <span class="monto">{{ a.montoSolicitado | number: '1.2-2' }}</span>
+        </button>
+      }
+      <p class="atajos">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior / siguiente · <kbd>P</kbd> presentación · <kbd>T</kbd> tema · <kbd>C</kbd> cédula</p>
+    </aside>
+
+    <main>
+      @if (error()) { <p class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></p> }
+
+      @if (!datos() && cargando()) {
+        <div class="centro grande"><mat-spinner diameter="40"></mat-spinner></div>
+      } @else if (!datos() && !error()) {
+        <p class="vacio centro grande">Elija una solicitud de la agenda.</p>
+      }
+
+      @if (datos(); as d) {
+        @let sol = d.solicitud;
+        @let p = d.participe;
+        <header class="fijo">
+          <div class="fila-1">
+            <span class="num">Solicitud {{ sol.codigo }}</span>
+            <span class="chip op" [ngClass]="claseOperacion()">{{ textoOperacion() }}</span>
+            <span class="chip">{{ d.producto || '—' }}</span>
+            <span class="chip" [ngClass]="claseEstado[sol.estado ?? 1]">{{ estados[sol.estado ?? 1] }}</span>
+            @if (d.nivelActual) { <span class="chip">Nivel: {{ d.nivelActual }}</span> }
+            <span class="chip">{{ d.diasEnTramite }} días en trámite</span>
+            <div class="empuja">
+              <button type="button" class="btn" (click)="mover(-1)" title="Anterior (←)">‹</button>
+              <span class="pos">{{ posicion() >= 0 ? posicion() + 1 : '—' }} de {{ agenda().length }}</span>
+              <button type="button" class="btn" (click)="mover(1)" title="Siguiente (→)">›</button>
+              <button type="button" class="btn" (click)="alternarTema()" title="Tema claro / oscuro (T)">◐ Tema</button>
+              <button type="button" class="btn primario" (click)="alternarPresentacion()" title="Pantalla completa (P)">⛶ {{ presentacion() ? 'Salir' : 'Presentación' }}</button>
+            </div>
+          </div>
+          <div class="cifras">
+            <div class="cifra"><small>Monto</small><b>{{ sol.montoSolicitado | number: '1.2-2' }}</b></div>
+            <div class="cifra"><small>Plazo</small><b>{{ sol.plazo }} meses</b></div>
+            <div class="cifra"><small>Tasa</small><b>{{ sol.tasa != null ? (sol.tasa | number: '1.2-2') + ' %' : '—' }}</b></div>
+            <div class="cifra"><small>Cuota</small><b>{{ sol.valorCuota != null ? (sol.valorCuota | number: '1.2-2') : '—' }}</b></div>
+            <div class="cifra"><small>Capacidad usada</small><b [style.color]="colorUso(capacidadUsada())">{{ capacidadUsada() != null ? (capacidadUsada()! * 100 | number: '1.0-0') + ' %' : '—' }}</b></div>
+            <div class="cifra"><small>Partícipe</small><b class="chico">{{ p?.nombre || nombreParticipe(sol.idEntidad) }}</b></div>
+          </div>
+          <div class="semaforo">
+            <span class="luz" [class.rojo]="semaforo() === 'ROJO'" [class.verde]="semaforo() === 'VERDE'" title="Semáforo de alertas"></span>
+            @for (a of d.alertas ?? []; track a.codigo + a.mensaje) { <span class="chip" [ngClass]="claseAlerta(a)">{{ a.mensaje }}</span> }
+          </div>
+          @if (d.estadoAprobacion?.niveles?.length) {
+            <div class="niveles">
+              @for (n of d.estadoAprobacion!.niveles; track n.idNivel) {
+                <span class="nivel" [class.hecho]="n.decision === 1" [class.negado]="n.decision === 2" [class.actual]="n.orden === d.estadoAprobacion!.nivelPendiente">
+                  {{ n.orden }}. {{ n.nombre }}@if (n.esComite) { · Comité }
+                  @if (n.decision === 1) { ✓ } @else if (n.decision === 2) { ✕ }
+                </span>
+              }
+            </div>
+          }
+        </header>
+
+        <div class="contenido" [class.cargando]="cargando()">
+          <!-- Partícipe -->
+          <section class="card c5">
+            <h3><span class="ico">👤</span> Partícipe</h3>
+            @if (p) {
+              <div class="kv">
+                <div><small>Nombre</small><b>{{ p.nombre }}</b></div>
+                <div><small>Cédula</small><b>{{ cedula(p.identificacion) }}</b></div>
+                <div><small>Remuneración</small><b>{{ p.remuneracion != null ? (p.remuneracion | number: '1.2-2') : '—' }}</b></div>
+                <div><small>Contacto</small><b>{{ p.telefono || '—' }} · {{ p.correo || '—' }}</b></div>
+              </div>
+              <h3 class="sub">Aportes <span class="total">{{ p.totalAportes | number: '1.2-2' }}</span></h3>
+              @for (a of p.aportes ?? []; track a.idTipoAporte) {
+                <div class="fila-barra">
+                  <div class="et"><span>{{ a.nombre }}</span><b>{{ a.saldo | number: '1.2-2' }}</b></div>
+                  <div class="barra"><i [style.width.%]="ancho(a.saldo, maxAporte())" style="background: var(--brand)"></i></div>
+                </div>
+              } @empty { <p class="vacio">Sin aportes.</p> }
+            } @else { <p class="vacio">No se encontró la ficha del partícipe.</p> }
+          </section>
+
+          <!-- Capacidad y cupo -->
+          <section class="card c7">
+            <h3><span class="ico">📈</span> Capacidad de pago y cupo</h3>
+            @if (d.capacidadDeudor; as c) {
+              <div class="dos-col">
+                <div class="medidor" [style.--p]="capacidadUsada() != null ? ancho(capacidadUsada()! * 100, 100) : 0" [style.--c]="colorUso(capacidadUsada())">
+                  <div><span><b>{{ capacidadUsada() != null ? (capacidadUsada()! * 100 | number: '1.0-0') + '%' : '—' }}</b><small>de la capacidad</small></span></div>
+                </div>
+                <div>
+                  <div class="fila-barra">
+                    <div class="et"><span>Cuotas vigentes + cuota nueva</span><b>{{ (c.cuotasVigentes ?? 0) + (c.cuotaNueva ?? 0) | number: '1.2-2' }} de {{ c.capacidadPago | number: '1.2-2' }}</b></div>
+                    <div class="barra"><i [style.width.%]="ancho((capacidadUsada() ?? 0) * 100, 100)" [style.background]="colorUso(capacidadUsada())"></i></div>
+                  </div>
+                  <div class="fila-barra">
+                    <div class="et"><span>Cupo: capital vigente frente a la cuenta individual</span><b>{{ c.saldoCapitalCupo | number: '1.2-2' }} de {{ c.saldoCuentaIndividual | number: '1.2-2' }}</b></div>
+                    <div class="barra"><i [style.width.%]="ancho((cupoUsado() ?? 0) * 100, 100)" [style.background]="colorUso(cupoUsado())"></i></div>
+                  </div>
+                  <p class="nota">La capacidad de pago es el 50 % de la remuneración ({{ c.remuneracion | number: '1.2-2' }}). Cuota nueva {{ c.cuotaNueva | number: '1.2-2' }}.</p>
+                </div>
+              </div>
+              @for (m of c.mensajes ?? []; track m) { <p class="msg">• {{ m }}</p> }
+              <p class="nota">Foto de la evaluación del {{ fecha(d.fechaFoto) }}.</p>
+            } @else { <p class="vacio">Todavía no se evaluó la capacidad de pago de esta solicitud.</p> }
+            @if (d.operacionQueSeCancela; as o) {
+              <div class="antes-despues">
+                <div><small>Operación que se cancela</small><b>{{ o.idAsoprep ?? o.idPrestamo }}</b> · valor de sustitución {{ o.valorSustitucion | number: '1.2-2' }}</div>
+                <div><small>Operación nueva</small><b>{{ sol.montoSolicitado | number: '1.2-2' }}</b> · desembolso neto {{ nuevoNeto() != null ? (nuevoNeto() | number: '1.2-2') : '—' }}</div>
+              </div>
+            }
+          </section>
+
+          <!-- Préstamos y solicitudes anteriores -->
+          <section class="card c5">
+            <h3><span class="ico">💼</span> Préstamos del partícipe</h3>
+            @if ((p?.prestamosVigentes?.length ?? 0) + (p?.prestamosCancelados?.length ?? 0) > 0) {
+              <table>
+                <tr><th>Operación</th><th>Producto</th><th class="n">Saldo</th><th class="n">Cuota</th><th class="n">Mora</th></tr>
+                @for (x of p?.prestamosVigentes ?? []; track x.idPrestamo) {
+                  <tr><td>{{ x.idAsoprep ?? x.idPrestamo }}</td><td>{{ x.producto }}</td><td class="n">{{ x.saldoCapital | number: '1.2-2' }}</td><td class="n">{{ x.valorCuota | number: '1.2-2' }}</td>
+                    <td class="n"><span class="chip" [ngClass]="(x.diasVencido ?? 0) > 0 ? 'bad' : 'ok'">{{ x.diasVencido ?? 0 }} d</span></td></tr>
+                }
+                @for (x of p?.prestamosCancelados ?? []; track x.idPrestamo) {
+                  <tr class="inactivo"><td>{{ x.idAsoprep ?? x.idPrestamo }}</td><td>{{ x.producto }} (cancelado)</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+                }
+              </table>
+            } @else { <p class="vacio">Sin otros préstamos.</p> }
+            <h3 class="sub">Solicitudes anteriores</h3>
+            @if (p?.solicitudesAnteriores?.length) {
+              <table>
+                <tr><th>N.º</th><th>Fecha</th><th class="n">Monto</th><th>Resultado</th></tr>
+                @for (x of p!.solicitudesAnteriores; track x.idSolicitud) {
+                  <tr><td>{{ x.idSolicitud }}</td><td>{{ fecha(x.fecha) }}</td><td class="n">{{ x.monto | number: '1.2-2' }}</td>
+                    <td><span class="chip" [ngClass]="x.estado === 4 ? 'ok' : x.estado === 5 ? 'bad' : ''">{{ x.estadoNombre }}</span></td></tr>
+                }
+              </table>
+            } @else { <p class="vacio">Sin solicitudes anteriores.</p> }
+          </section>
+
+          <!-- Comportamiento de pago -->
+          <section class="card c7">
+            <h3><span class="ico">⏱</span> Comportamiento de pago</h3>
+            <div class="pagos">
+              @for (c of [p?.comportamientoPago12, p?.comportamientoPago24]; track $index) {
+                @if (c) {
+                  <div>
+                    <b>Últimos {{ c.ventanaMeses }} meses</b> <small class="nota">({{ c.cuotasEnVentana }} cuotas)</small>
+                    <div class="apilada">
+                      <i [style.width.%]="pct(c.aTiempo, c)" style="background: var(--ok)"></i>
+                      <i [style.width.%]="pct(c.atrasadasPagadas, c)" style="background: var(--warn)"></i>
+                      <i [style.width.%]="pct(c.vencidasImpagas, c)" style="background: var(--bad)"></i>
+                      <i [style.width.%]="pct(c.sinFechaDePago, c)" style="background: #94a3b8"></i>
+                    </div>
+                    <div class="leyenda">
+                      <span style="--c: var(--ok)">A tiempo {{ c.aTiempo }}</span><span style="--c: var(--warn)">Atrasadas pagadas {{ c.atrasadasPagadas }}</span>
+                      <span style="--c: var(--bad)">Vencidas impagas {{ c.vencidasImpagas }}</span><span style="--c: #94a3b8">Sin fecha de pago {{ c.sinFechaDePago }}</span>
+                    </div>
+                    <p class="nota">A tiempo: <b>{{ c.porcentajeATiempo != null ? (c.porcentajeATiempo | number: '1.0-1') + ' %' : '—' }}</b> · atraso promedio {{ c.diasPromedioDeAtraso | number: '1.1-1' }} d · máximo {{ c.maximoDiasDeAtraso }} d</p>
+                  </div>
+                }
+              }
+            </div>
+            <p class="nota">Gracia de {{ p?.comportamientoPago12?.diasGracia ?? 5 }} días (Petro descuenta a fin de mes). «Sin fecha de pago» no entra al porcentaje.</p>
+          </section>
+
+          <!-- Garantes -->
+          <section class="card c6">
+            <h3><span class="ico">🤝</span> Garantes</h3>
+            @for (g of d.garantes ?? []; track g.garante.codigo) {
+              <div class="garante">
+                <b>{{ g.garante.nombre }}</b> · cédula {{ cedula(g.garante.cedula) }}<br />
+                <small>{{ g.garante.telefono || 'Sin teléfono' }} · {{ g.garante.correo || 'Sin correo' }}</small>
+                @if (g.evaluacion; as ge) {
+                  <div class="fila-barra">
+                    <div class="et"><span>Capacidad del garante</span><b>{{ ge.capacidadPago ? ((((ge.cuotasVigentes ?? 0) + (ge.cuotaNueva ?? 0)) / ge.capacidadPago) * 100 | number: '1.0-0') + ' %' : '—' }}</b></div>
+                    <div class="barra"><i [style.width.%]="ge.capacidadPago ? ancho((((ge.cuotasVigentes ?? 0) + (ge.cuotaNueva ?? 0)) / ge.capacidadPago) * 100, 100) : 0" style="background: var(--ok)"></i></div>
+                  </div>
+                  @for (m of ge.mensajes ?? []; track m) { <p class="msg">• {{ m }}</p> }
+                } @else { <p class="nota">Sin evaluación del garante.</p> }
+                <span class="chip" [ngClass]="g.garantiasVigentes > 0 ? 'warn' : ''">Garante de {{ g.garantiasVigentes }} operación(es) vigente(s)</span>
+                <span class="chip">{{ g.prestamosVigentes?.length ?? 0 }} préstamo(s) propio(s) vigente(s)</span>
+              </div>
+            } @empty { <p class="vacio">Sin garante: es opcional.</p> }
+          </section>
+
+          <!-- Garantía real -->
+          <section class="card c6">
+            <h3><span class="ico">🏠</span> Garantía real</h3>
+            @if (d.garantiaReal?.aplica) {
+              @let gr = d.garantiaReal!;
+              <div class="kv">
+                <div><small>Tipo</small><b>{{ gr.tipo }}</b></div>
+                <div><small>Avalúo</small><b>{{ gr.avaluo != null ? (gr.avaluo | number: '1.2-2') : '—' }}</b></div>
+                <div><small>Valor asegurado</small><b>{{ gr.valorAsegurado != null ? (gr.valorAsegurado | number: '1.2-2') : '—' }}</b></div>
+                <div><small>Cobertura sobre el monto</small><b>{{ gr.cobertura != null ? (gr.cobertura * 100 | number: '1.0-0') + ' %' : '—' }}</b></div>
+              </div>
+              <p>
+                <span class="chip" [ngClass]="gr.hayInformeLegal ? 'ok' : 'warn'">Informe legal: {{ gr.hayInformeLegal ? 'adjunto' : 'pendiente' }}</span>
+                <span class="chip" [ngClass]="gr.vigente === 1 ? 'ok' : 'warn'">Vigente: {{ gr.vigente === 1 ? 'sí' : 'sin confirmar' }}</span>
+                <span class="chip" [ngClass]="gr.cubreMonto === 1 ? 'ok' : 'warn'">Cubre el monto: {{ gr.cubreMonto === 1 ? 'sí' : 'sin confirmar' }}</span>
+              </p>
+            } @else { <p class="vacio">Operación sin garantía real ({{ d.garantiaReal?.tipo || 'quirografaria' }}).</p> }
+          </section>
+
+          <!-- Documentos -->
+          <section class="card c6">
+            <h3><span class="ico">📄</span> Documentos y requisitos</h3>
+            @for (r of requisitos(); track $index) {
+              <div class="req"><span class="ic" [ngClass]="r.cumplido ? 'ok' : 'no'">{{ r.cumplido ? '✓' : '✕' }}</span> {{ r.requisito }}@if (!r.cumplido) { <span class="chip bad">Falta</span> }</div>
+            } @empty { <p class="vacio">Sin requisitos registrados.</p> }
+            <h3 class="sub">Adjuntos</h3>
+            @for (a of adjuntos(); track a.codigo) {
+              <div class="req">
+                <span class="ic ok">📎</span> <span><b>{{ nombreAdjunto(a) }}</b> · {{ a.nombreArchivo }}</span>
+                <button type="button" class="btn" (click)="alternarVisor(a.urlArchivo)">{{ visor() === a.urlArchivo ? 'Ocultar' : 'Ver' }}</button>
+              </div>
+              @if (visor() === a.urlArchivo) { <div class="visor"><app-comprobante-viewer [ruta]="a.urlArchivo"></app-comprobante-viewer></div> }
+            } @empty { <p class="vacio">Sin adjuntos.</p> }
+          </section>
+
+          <!-- Tabla simulada -->
+          <section class="card c6">
+            <h3><span class="ico">📊</span> Tabla de amortización simulada</h3>
+            @if (d.tablaSimulada; as t) {
+              <div class="kv">
+                <div><small>Total de intereses</small><b>{{ t.totalInteres | number: '1.2-2' }}</b></div>
+                <div><small>Total de seguros</small><b>{{ totalSeguros() | number: '1.2-2' }}</b></div>
+                <div><small>Última cuota</small><b>{{ fecha(t.fechaUltimaCuota) }}</b></div>
+                <div><small>Total del préstamo</small><b>{{ t.totalPrestamo | number: '1.2-2' }}</b></div>
+              </div>
+              @if (cuotas().length) {
+                <button type="button" class="btn" (click)="tablaAbierta.set(!tablaAbierta())">{{ tablaAbierta() ? 'Ocultar' : 'Ver' }} las {{ cuotas().length }} cuotas</button>
+                @if (tablaAbierta()) {
+                  <div class="tabla-scroll">
+                    <table>
+                      <tr><th>N.º</th><th>Vence</th><th class="n">Capital</th><th class="n">Interés</th><th class="n">Seguros</th><th class="n">Total</th><th class="n">Saldo</th></tr>
+                      @for (c of cuotas(); track c.codigo) {
+                        <tr><td>{{ c.numeroCuota | number: '1.0-0' }}</td><td>{{ fecha(c.fechaVencimiento) }}</td><td class="n">{{ c.capital | number: '1.2-2' }}</td><td class="n">{{ c.interes | number: '1.2-2' }}</td>
+                          <td class="n">{{ (c.desgravamen ?? 0) + (c.otros ?? 0) | number: '1.2-2' }}</td><td class="n">{{ c.total | number: '1.2-2' }}</td><td class="n">{{ c.saldoCapital | number: '1.2-2' }}</td></tr>
+                      }
+                    </table>
+                  </div>
+                }
+              } @else { <p class="vacio">La solicitud no tiene tabla simulada.</p> }
+            }
+          </section>
+
+          <!-- Seguimiento -->
+          <section class="card c7">
+            <h3><span class="ico">🧭</span> Seguimiento</h3>
+            <ul class="tiempo">
+              @for (e of d.lineaDeTiempo ?? []; track $index) {
+                <li [class.dev]="e.evento === 'DEVOLUCION' || e.evento === 'RECHAZO'" [class.ok]="e.evento === 'DECISION_NIVEL' || e.evento === 'APROBACION'">
+                  <b>{{ e.evento }}@if (e.nivel) { · {{ e.nivel }} }</b> · {{ e.usuario }}
+                  <small>{{ fecha(e.fecha) }}@if (e.acta) { · acta {{ e.acta }} }@if (e.detalle) { · {{ e.detalle }} }</small>
+                </li>
+              } @empty { <li class="vacio">Sin eventos.</li> }
+              @if (d.nivelActual) { <li><b>Pendiente: {{ d.nivelActual }}</b><small>{{ d.diasEnTramite }} días en trámite</small></li> }
+            </ul>
+          </section>
+
+          <!-- Perfil económico y comentarios -->
+          <section class="card c5">
+            <h3><span class="ico">🧾</span> Perfil económico</h3>
+            @if (perfil(); as pf) {
+              <table>
+                <tr><td>Salario fijo</td><td class="n">{{ pf.salarioFijo | number: '1.2-2' }}</td></tr>
+                <tr><td>Salario variable</td><td class="n">{{ pf.salarioVariable | number: '1.2-2' }}</td></tr>
+                <tr><td>Otros ingresos</td><td class="n">{{ pf.otrosIngresos | number: '1.2-2' }}</td></tr>
+                <tr><td>Total ingresos</td><td class="n"><b>{{ pf.totalIngresos | number: '1.2-2' }}</b></td></tr>
+                <tr><td>Gastos mensuales</td><td class="n">{{ pf.gastosMensuales | number: '1.2-2' }}</td></tr>
+                <tr><td>Total activos</td><td class="n">{{ pf.totalActivos | number: '1.2-2' }}</td></tr>
+                <tr><td>Total deudas</td><td class="n">{{ pf.totalDeudas | number: '1.2-2' }}</td></tr>
+                <tr><td>Patrimonio neto</td><td class="n"><b>{{ pf.patrimonioNeto | number: '1.2-2' }}</b></td></tr>
+              </table>
+            } @else { <p class="vacio">Sin perfil económico registrado.</p> }
+            @if ((d.comentarios ?? []).length) {
+              <h3 class="sub">Comentarios</h3>
+              @for (c of d.comentarios; track $index) { <p class="coment"><b>{{ c.funcionario }}</b> · {{ fecha(c.fecha) }}<br />{{ c.observacion }}</p> }
+            }
+          </section>
+        </div>
+      }
+    </main>
+  </div>
+}

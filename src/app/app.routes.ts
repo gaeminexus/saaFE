@@ -1397,6 +1397,16 @@ export const routes: Routes = [
         canActivate: [authGuard],
       },
       {
+        path: 'solicitud-comite',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-comite/solicitud-comite.component').then((m) => m.SolicitudComiteComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'solicitud-comite/:id',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-comite/solicitud-comite.component').then((m) => m.SolicitudComiteComponent),
+        canActivate: [authGuard],
+      },
+      {
         path: 'solicitud-bandeja',
         loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-bandeja/solicitud-bandeja.component').then((m) => m.SolicitudBandejaComponent),
         canActivate: [authGuard],

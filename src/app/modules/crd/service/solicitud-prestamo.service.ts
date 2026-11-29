@@ -6,6 +6,7 @@ import { FileService } from '../../../shared/services/file.service';
 import { mensajeDeError } from '../../../shared/utils/mensaje-error.util';
 import {
   AccionSolicitud,
+  ComiteSolicitud,
   AdjuntoSolicitud,
   CriterioSolicitud,
   EstadoAprobacionSolicitud,
@@ -157,6 +158,12 @@ export class SolicitudPrestamoService {
   /** Cuerpo `{usuario, vigente, cubreMonto}`. */
   informeLegal(id: number, cuerpo: AccionSolicitud): Observable<SolicitudPrestamo> {
     return this.http.post<SolicitudPrestamo>(`${this.base}/informeLegal/${id}`, cuerpo).pipe(this.falla('No se pudo guardar el informe legal.'));
+  }
+
+  /** Agregado del comité: todo lo que se necesita para decidir, en una llamada (solo lectura). `idUsuario` solo afecta estadoAprobacion.puedeAprobar. */
+  comite(id: number, idUsuario?: number | null): Observable<ComiteSolicitud> {
+    const params = idUsuario != null ? new HttpParams().set('idUsuario', String(idUsuario)) : undefined;
+    return this.http.get<ComiteSolicitud>(this.base + '/comite/' + id, { params }).pipe(this.falla('No se pudo cargar la solicitud para el comité.'));
   }
 
   tabla(id: number): Observable<SolicitudDetalle[]> {
