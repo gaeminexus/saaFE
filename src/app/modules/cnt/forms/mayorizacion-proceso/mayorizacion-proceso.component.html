@@ -11,6 +11,12 @@
     </mat-card-header>
 
     <mat-card-content>
+      @if (avisoRedondeos) {
+        <div class="aviso-redondeos" role="status">
+          <mat-icon>warning</mat-icon>
+          <span><strong>Aviso de redondeos:</strong> {{ avisoRedondeos }}</span>
+        </div>
+      }
           <div class="tab-content">
             <form [formGroup]="formProceso" class="proceso-form">
               <!-- Selector de tipo de proceso -->

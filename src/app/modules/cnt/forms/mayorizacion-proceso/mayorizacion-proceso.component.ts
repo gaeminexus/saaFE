@@ -6,7 +6,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { DetalleRubroService } from '../../../../shared/services/detalle-rubro.service';
 import { FuncionesDatosService } from '../../../../shared/services/funciones-datos.service';
 import { Periodo } from '../../model/periodo';
-import { MayorizacionService } from '../../service/mayorizacion.service';
+import { Observable } from 'rxjs';
+import { MayorizacionService, ResultadoMayorizacion } from '../../service/mayorizacion.service';
 import { PeriodoService } from '../../service/periodo.service';
 
 const RUBRO_PROCESOS_MAYORIZACION = 49;
@@ -26,6 +27,8 @@ export class MayorizacionProcesoComponent implements OnInit {
   periodos: Periodo[] = [];
   cargando = false;
   procesando = false;
+  /** L-12: aviso de redondeos (cabecera X-Aviso-Redondeos) de la última mayorización; no es un error. */
+  avisoRedondeos = '';
 
   // Procesos cargados desde detalleRubro (rubro 49)
   tiposProceso: any[] = [];
@@ -87,6 +90,7 @@ export class MayorizacionProcesoComponent implements OnInit {
   ejecutarProceso(): void {
     if (this.formProceso.valid) {
       this.procesando = true;
+      this.avisoRedondeos = '';
       const periodoDesde = this.formProceso.value.periodoDesde;
       const periodoHasta = this.formProceso.value.periodoHasta;
       const proceso = this.formProceso.value.proceso; // 1=Mayorizar, 2=Mayorizar Cierre, 3=Desmayorizar
@@ -104,21 +108,27 @@ export class MayorizacionProcesoComponent implements OnInit {
       }
 
       // Seleccionar el servicio según el tipo de proceso
-      const serviceCall = proceso === 3
+      const serviceCall: Observable<ResultadoMayorizacion | void | null> = proceso === 3
         ? this.mayorizacionService.desmayorizacion(empresaCodigo, periodoDesde, periodoHasta, proceso)
         : this.mayorizacionService.mayorizacion(empresaCodigo, periodoDesde, periodoHasta, proceso);
 
       serviceCall.subscribe({
-        next: () => {
+        next: (resultado) => {
           const mensajeProceso = proceso === 3 ? 'desmayorización' : proceso === 2 ? 'mayorización de cierre' : 'mayorización';
-          this.mostrarMensaje(`Proceso de ${mensajeProceso} ejecutado exitosamente`, 'success');
+          const aviso = (resultado as { aviso?: string | null } | null)?.aviso;
+          if (aviso) {
+            this.avisoRedondeos = aviso;
+            this.mostrarMensaje(`Proceso de ${mensajeProceso} ejecutado. Aviso de redondeos: ${aviso}`, 'warn', 15000);
+          } else {
+            this.mostrarMensaje(`Proceso de ${mensajeProceso} ejecutado exitosamente`, 'success');
+          }
           this.formProceso.patchValue({ proceso: 1 }); // Resetear a Mayorizar
           this.procesando = false;
         },
         error: (error) => {
           const mensajeProceso = proceso === 3 ? 'desmayorización' : proceso === 2 ? 'mayorización de cierre' : 'mayorización';
           this.mostrarMensaje(
-            error || `Error al ejecutar el proceso de ${mensajeProceso}. Verifique la conexión con el servidor.`,
+            this.textoError(error) || `Error al ejecutar el proceso de ${mensajeProceso}. Verifique la conexión con el servidor.`,
             'error'
           );
           this.procesando = false;
@@ -137,9 +147,14 @@ export class MayorizacionProcesoComponent implements OnInit {
     return fecha instanceof Date && !Number.isNaN(fecha.getTime()) ? fecha : null;
   }
 
-  private mostrarMensaje(mensaje: string, tipo: 'success' | 'error' | 'warn' = 'success'): void {
+  /** El servicio emite texto; si llega un Error (p. ej. sesión perdida) se usa su mensaje. */
+  private textoError(error: unknown): string {
+    return typeof error === 'string' ? error : ((error as { message?: string } | null)?.message ?? '');
+  }
+
+  private mostrarMensaje(mensaje: string, tipo: 'success' | 'error' | 'warn' = 'success', duracion = 5000): void {
     this.snackBar.open(mensaje, 'Cerrar', {
-      duration: 5000,
+      duration: duracion,
       panelClass: [`snackbar-${tipo}`],
       horizontalPosition: 'end',
       verticalPosition: 'top',
