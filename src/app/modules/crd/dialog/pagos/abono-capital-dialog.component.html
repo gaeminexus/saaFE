@@ -114,6 +114,9 @@
       </mat-form-field>
     </div>
 
+    <!-- D11/D16 fase 1: operaciones posteriores a la fecha del abono (solo informativa) -->
+    <app-vista-previa-reverso modo="abono" [idPrestamo]="data.idPrestamo" [fecha]="fechaVistaPrevia()" />
+
     @if (esPagoTardio()) {
       <div class="pg-aviso alerta">
         <mat-icon>schedule</mat-icon>

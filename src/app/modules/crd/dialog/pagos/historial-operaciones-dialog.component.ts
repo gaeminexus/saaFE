@@ -3,7 +3,6 @@ import { Component, Inject, computed, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
-import { MotivoDialogComponent } from '../../../../shared/components/motivo-dialog/motivo-dialog.component';
 import { MaterialFormModule } from '../../../../shared/modules/material-form.module';
 import { empresaSesionCodigo } from '../../../../shared/services/empresa-sesion';
 import { FuncionesDatosService } from '../../../../shared/services/funciones-datos.service';
@@ -18,6 +17,7 @@ import { mensajeDeRespuesta } from '../../model/pagos/respuesta-pago';
 import { EventoPrestamoService } from '../../service/evento-prestamo.service';
 import { HistDetallePrestamoService } from '../../service/hist-detalle-prestamo.service';
 import { OperacionesPagoPrestamoService } from '../../service/operaciones-pago-prestamo.service';
+import { AnularOperacionDialogComponent } from './anular-operacion-dialog.component';
 import { ContextoPrestamo, SalidaDialogoPago } from './contexto-prestamo';
 
 /**
@@ -97,15 +97,14 @@ export class HistorialOperacionesDialogComponent {
     const nombre = NOMBRE_TIPO_OPERACION[evento.tipoOperacion] ?? evento.tipoOperacion;
 
     this.dialog
-      .open(MotivoDialogComponent, {
+      // D11/D16 fase 1: el diálogo muestra, antes de confirmar, los eventos posteriores (informativo).
+      .open(AnularOperacionDialogComponent, {
         data: {
           titulo: `Anular ${nombre.toLowerCase()} #${evento.codigo}`,
           advertencia: this.advertenciaPorTipo(evento.tipoOperacion, evento.valor),
-          textoConfirmar: 'Anular operación',
-          requiereDobleConfirmacion: true,
-          textoDobleConfirmacion: 'Entiendo que esta acción revierte los pagos y movimientos ya registrados.',
+          idEvento: evento.codigo,
         },
-        width: '520px',
+        width: '760px',
         maxWidth: '95vw',
       })
       .afterClosed()

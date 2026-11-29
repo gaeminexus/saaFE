@@ -19,6 +19,7 @@ import { CobroRegistradoDialogComponent } from './cobro-registrado-dialog.compon
 import { ContextoPrestamo, SalidaDialogoPago } from './contexto-prestamo';
 import { ReciboOperacionDialogComponent } from './recibo-operacion-dialog.component';
 import { RespaldoCobroComponent } from './respaldo-cobro.component';
+import { VistaPreviaReversoComponent } from './vista-previa-reverso.component';
 import { enviarConOmisionDeDuplicado } from '../../util/omision-cobro-duplicado';
 import { SolicitudRegistroCobro, ResultadoRegistroCobro } from '../../model/cobros/cobro-credito';
 
@@ -54,7 +55,7 @@ interface RenglonFondo {
 @Component({
   selector: 'app-abono-capital-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatDialogModule, MaterialFormModule, RespaldoCobroComponent],
+  imports: [CommonModule, FormsModule, MatDialogModule, MaterialFormModule, RespaldoCobroComponent, VistaPreviaReversoComponent],
   templateUrl: './abono-capital-dialog.component.html',
   styleUrl: './abono-capital-dialog.component.scss',
 })
@@ -80,6 +81,8 @@ export class AbonoCapitalDialogComponent {
   fecha = signal<Date>(new Date());
   /** Fecha de afectación contable (docs/crd/API-FECHA-AFECTACION-COBRO.md, 2026-10-05), por defecto hoy. */
   fechaAfectacion = signal<Date>(new Date());
+  /** D11/D16 fase 1: la fecha del abono en `yyyy-MM-dd` para la vista previa de posteriores; `null` si no es válida todavía. */
+  fechaVistaPrevia = computed(() => (this.fechaValida() ? this.servicio.formatearFecha(this.fecha()) : null));
   observacion = '';
 
   simulacion = signal<SimulacionAbonoCapital | null>(null);
