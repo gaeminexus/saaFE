@@ -15,7 +15,12 @@ import { TipoVivienda } from '../../../model/tipo-vivienda';
 import { EntidadService } from '../../../service/entidad.service';
 import { FilialService } from '../../../service/filial.service';
 import { TipoIdentificacionService } from '../../../service/tipo-identificacion.service';
+import { EstadoCivil } from '../../../model/estado-civil';
+import { EstadoCivilService } from '../../../service/estado-civil.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
+import { entidadCargadaParaGuardar } from '../entidad-ficha.util';
+import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
+import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
 
 /**
  * Componente reutilizable para gestión de entidades.
@@ -78,6 +83,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
   private router = inject(Router);
   private location = inject(Location);
   private tipoIdentificacionService = inject(TipoIdentificacionService);
+  private estadoCivilService = inject(EstadoCivilService);
   private snackBar = inject(MatSnackBar);
   private funcionesDatosService = inject(FuncionesDatosService);
 
@@ -107,6 +113,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
   filialesOptions: Filial[] = [];
 
   tiposIdentificacionOptions: TipoIdentificacion[] = [];
+  estadosCivilOptions: EstadoCivil[] = [];
   loadingFiliales = signal<boolean>(false);
 
   loadingTiposId = signal<boolean>(false);
@@ -190,6 +197,16 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
         console.error('❌ Error cargando tipos identificación:', error);
       }
     });
+
+    // Cargar estados civiles (L-4: obligatorio salvo persona jurídica)
+    this.estadoCivilService.getAll().subscribe({
+      next: (estados) => {
+        if (estados && estados.length > 0) {
+          this.estadosCivilOptions = estados;
+        }
+      },
+      error: () => {}
+    });
   }
 
   inicializarFormulario(): void {
@@ -204,10 +221,12 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       tipoVivienda: [null as TipoVivienda | null],
 
       // Identificación
-      numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20)]],
+      numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20), identificacionValidator()]],
       razonSocial: ['', [Validators.required, Validators.maxLength(200)]],
       nombreComercial: ['', [Validators.maxLength(200)]],
-      fechaNacimiento: [null],
+      fechaNacimiento: [null, [Validators.required]],
+      sexo: [null as 'M' | 'F' | null, [Validators.required]],
+      estadoCivil: [null as EstadoCivil | null, [Validators.required]],
 
       // Contacto
       correoPersonal: ['', [Validators.email, Validators.maxLength(100)]],
@@ -239,6 +258,20 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       fechaModificacion: [{ value: null, disabled: true }],
       ipIngreso: [{ value: '', disabled: true }],
       ipModificacion: [{ value: '', disabled: true }]
+    });
+
+    // L-4: la fecha de nacimiento no se exige cuando la identificación es un RUC de persona jurídica.
+    this.entidadForm.get('numeroIdentificacion')!.valueChanges.subscribe(valor => {
+      for (const nombre of ['fechaNacimiento', 'sexo', 'estadoCivil']) {
+        const control = this.entidadForm.get(nombre)!;
+        if (esPersonaJuridica(valor)) {
+          control.clearValidators();
+        } else {
+          control.setValidators([Validators.required]);
+        }
+        control.updateValueAndValidity({ emitEvent: false });
+      }
+      this.formValid.set(this.entidadForm.valid);
     });
 
     // Suscribirse a cambios del formulario para actualizar la señal
@@ -338,6 +371,8 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       razonSocial: entidad.razonSocial,
       nombreComercial: entidad.nombreComercial,
       fechaNacimiento: entidad.fechaNacimiento ? new Date(entidad.fechaNacimiento) : null,
+      sexo: entidad.sexo ?? null,
+      estadoCivil: entidad.estadoCivil || null,
       correoPersonal: entidad.correoPersonal,
       correoInstitucional: entidad.correoInstitucional,
       telefono: entidad.telefono,
@@ -396,7 +431,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
         },
         error: (error) => {
           this.saving.set(false);
-          this.mostrarError(`Error al guardar: ${error.message || 'Error desconocido'}`);
+          this.mostrarError(mensajeErrorGuardadoFicha(error, 'Error al guardar'));
         }
       });
     } else {
@@ -466,6 +501,8 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
 
   prepararDatos(formValue: any): Partial<Entidad> {
     const datos: Partial<Entidad> = {
+      // L-4: la ficha cargada va debajo; el formulario pisa solo lo que edita (el resto viaja intacto).
+      ...entidadCargadaParaGuardar(this.entidadActual()),
       ...formValue,
       // Los objetos ya vienen completos del formulario, no necesitamos reconstruirlos
       filial: formValue.filial || undefined,
@@ -474,6 +511,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       TipoVivienda: formValue.TipoVivienda || undefined,
       // Convertir fechas al formato yyyy-MM-dd HH:mm:ss usando el servicio centralizado
       fechaNacimiento: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaNacimiento) as any,
+      sexo: formValue.sexo || null,
       // Convertir checkboxes a números
       tieneCorreoPersonal: formValue.tieneCorreoPersonal ? 1 : 0,
       tieneCorreoTrabajo: formValue.tieneCorreoTrabajo ? 1 : 0,
@@ -506,6 +544,8 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
     const control = this.entidadForm.get(nombreCampo);
     if (control && control.errors && control.touched) {
       if (control.errors['required']) return 'Este campo es requerido';
+      const errIdent = mensajeErrorIdentificacion(control.errors);
+      if (errIdent) return errIdent;
       if (control.errors['email']) return 'Formato de email inválido';
       if (control.errors['maxlength']) return `Máximo ${control.errors['maxlength'].requiredLength} caracteres`;
       if (control.errors['min']) return `Valor mínimo: ${control.errors['min'].min}`;
