@@ -94,6 +94,14 @@ export interface SolicitudRegistroAcuerdo {
 
   /** Los 5 conceptos, siempre, en el orden de `ORDEN_CONCEPTOS`. */
   detalles: DetalleAcuerdoCondonacion[];
+
+  /**
+   * D15(b) — pago con aportes del GARANTE. `idGarante` es el id de CRD.GRPR del garante activo del préstamo;
+   * con garante, `valorPagarAportes` > 0 y `rutaDocumentoGarante` (la aceptación del garante, subida antes con
+   * POST /file/upload/custom) es obligatoria. Sin garante NO se mandan ninguno de los dos.
+   */
+  idGarante?: number;
+  rutaDocumentoGarante?: string;
 }
 
 // ══════════════ Lectura ══════════════

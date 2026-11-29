@@ -8,6 +8,7 @@ import {
   RespuestaAcuerdoDetalle,
   SolicitudRegistroAcuerdo,
 } from '../model/acuerdos/acuerdo-condonacion';
+import { mensajeDeError } from '../../../shared/utils/mensaje-error.util';
 import { ResultadoOperacionCobro } from './cobro-credito.service';
 import { ServiciosCrd } from './ws-crd';
 
@@ -86,8 +87,8 @@ export class AcuerdoCondonacionService {
 
   private normalizarError<T>(e: HttpErrorResponse): ResultadoOperacionCobro<T> {
     const cuerpo = e.error;
-    const mensajeCuerpo =
-      cuerpo && typeof cuerpo === 'object' && typeof cuerpo.mensaje === 'string' ? cuerpo.mensaje : null;
+    // `mensajeDeError` cubre `{mensaje}`, `{error}` y el texto plano (p. ej. GARANTE_NO_HABILITADO).
+    const mensajeCuerpo = (cuerpo ? mensajeDeError(e, '') : '') || null;
 
     if (e.status === 400) {
       return {

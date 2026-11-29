@@ -235,6 +235,16 @@
             @if (cargandoSaldosAporte()) {
               <div class="loading-spinner-container"><mat-spinner diameter="28"></mat-spinner></div>
             } @else {
+              @if (garanteElegido(); as g) {
+                <div class="aviso-pendiente">
+                  <mat-icon>savings</mat-icon>
+                  <span>
+                    <b>Saldos de aportes del garante</b> — {{ g.nombre }}. Con garante, los aportes se validan y se consumen de él;
+                    el aporte negativo y el pago salen a su nombre.
+                    @if (garanteSinAportes()) { <b> Este garante no es partícipe: no tiene aportes.</b> }
+                  </span>
+                </div>
+              }
               <div class="pg-fondos">
                 @for (f of fondos; track f.clave) {
                   <div class="pg-fondo" [class.activo]="montoDe(f) > 0.004">
@@ -274,6 +284,35 @@
                   <span>Falta {{ formatMoneda(diferenciaReparto()) }}</span>
                 } @else {
                   <span>Sobran {{ formatMoneda(-diferenciaReparto()) }}</span>
+                }
+              </div>
+
+              <!-- D15(b): pago con aportes del garante (opcional) -->
+              <div class="field garante-bloque">
+                <label class="dropzone-label">Pagar con aportes del garante (opcional)</label>
+                @if (cargandoGarante()) {
+                  <mat-spinner diameter="18"></mat-spinner>
+                } @else if (!garanteDelPrestamo()) {
+                  <div class="aviso-pendiente"><mat-icon>info</mat-icon><span>Este préstamo no tiene garante activo.</span></div>
+                } @else {
+                  <mat-form-field appearance="outline" class="full">
+                    <mat-label>Garante del préstamo</mat-label>
+                    <mat-select [ngModel]="garanteElegido()" (ngModelChange)="onGaranteElegido($event)">
+                      <mat-option [value]="null">Sin garante</mat-option>
+                      <mat-option [value]="garanteDelPrestamo()">{{ garanteDelPrestamo()!.nombre }} &middot; {{ garanteDelPrestamo()!.cedula }}</mat-option>
+                    </mat-select>
+                    <mat-hint>Si elige garante, el pago con aportes sale de sus aportes y debe adjuntar su aceptación</mat-hint>
+                  </mat-form-field>
+                  @if (garanteElegido()) {
+                    <div class="dropzone" (click)="archivoGaranteInput.click()">
+                      <mat-icon>upload_file</mat-icon>
+                      {{ archivoGarante() ? archivoGarante()!.name : 'Adjuntar la aceptación del garante (PDF o imagen) *' }}
+                    </div>
+                    <input #archivoGaranteInput type="file" [accept]="extensionesComprobante" style="display:none" (change)="onArchivoGarante($event)" />
+                    <div class="pg-cuadre" [class.ok]="montoAportes() > 0.004 && montoAportes() <= totalPagar() + 0.01" [class.excede]="montoAportes() <= 0.004 || montoAportes() > totalPagar() + 0.01">
+                      <span>Aportes del garante {{ formatMoneda(montoAportes()) }} de {{ formatMoneda(totalPagar()) }} a pagar</span>
+                    </div>
+                  }
                 }
               </div>
 

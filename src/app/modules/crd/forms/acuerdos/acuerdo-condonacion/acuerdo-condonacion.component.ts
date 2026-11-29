@@ -38,6 +38,8 @@ import { ComprobanteCobroService } from '../../../service/comprobante-cobro.serv
 import { EntidadService } from '../../../service/entidad.service';
 import { OperacionesPagoPrestamoService } from '../../../service/operaciones-pago-prestamo.service';
 import { PrestamoService } from '../../../service/prestamo.service';
+import { GarantePrestamo } from '../../../model/garante-prestamo';
+import { GarantePrestamoService } from '../../../service/garante-prestamo.service';
 
 /** Fila del desglose en pantalla: un concepto con sus tres montos y si el operador lo puede tocar. */
 interface FilaConcepto {
@@ -88,6 +90,7 @@ export class AcuerdoCondonacionComponent {
   private acuerdos = inject(AcuerdoCondonacionService);
   private cobroCreditoService = inject(CobroCreditoService);
   private comprobantes = inject(ComprobanteCobroService);
+  private garantes = inject(GarantePrestamoService);
   private operaciones = inject(OperacionesPagoPrestamoService);
   private funcionesDatos = inject(FuncionesDatosService);
   private snackBar = inject(MatSnackBar);
@@ -142,6 +145,19 @@ export class AcuerdoCondonacionComponent {
   referencia = signal('');
   observacion = '';
   archivoComprobante = signal<File | null>(null);
+
+  // ---- D15(b): pago con aportes del garante (opcional) ----
+  /** Garante activo del préstamo elegido (GRPR), o `null` si no tiene. Hay uno solo por préstamo. */
+  garanteDelPrestamo = signal<GarantePrestamo | null>(null);
+  cargandoGarante = signal(false);
+  /** El garante con cuyos aportes se paga; `null` = el acuerdo se paga sin garante. */
+  garanteElegido = signal<GarantePrestamo | null>(null);
+  /** Documento de aceptación del garante: obligatorio si hay garante. */
+  archivoGarante = signal<File | null>(null);
+  /** Entidad cuyos saldos de aportes se muestran ahora: el socio, o el garante si se eligió uno. */
+  private entidadDeSaldos: number | null = null;
+  /** El garante elegido no es partícipe (sin `idEntidad`): no tiene aportes con los que pagar. */
+  garanteSinAportes = computed(() => !!this.garanteElegido() && this.garanteElegido()!.idEntidad == null);
 
   registrando = signal(false);
   errorRegistro = signal<string | null>(null);
@@ -230,6 +246,12 @@ export class AcuerdoCondonacionComponent {
     }
     if (this.hayExcesoEnAlgunAporte()) {
       motivos.push('algún tipo de aporte supera su saldo disponible');
+    }
+    if (this.garanteElegido()) {
+      if (this.garanteSinAportes()) motivos.push('el garante elegido no es partícipe: no tiene aportes con los que pagar');
+      if (this.montoAportes() <= 0.004) motivos.push('con garante, el valor a pagar con aportes debe ser mayor que 0');
+      if (this.montoAportes() > this.totalPagar() + TOLERANCIA_ACUERDO) motivos.push('los aportes del garante no pueden pasar de lo que se paga');
+      if (!this.archivoGarante()) motivos.push('adjunte el documento de aceptación del garante');
     }
     if (this.requiereRespaldoDeposito()) {
       if (!this.cuentaBancaria()) motivos.push('seleccione la cuenta de ASOPREP a la que ingresó el depósito');
@@ -374,7 +396,9 @@ export class AcuerdoCondonacionComponent {
    */
   private cargarSaldosAporte(idEntidad: number): void {
     this.cargandoSaldosAporte.set(true);
+    this.entidadDeSaldos = idEntidad;
     this.operaciones.saldosPorEntidad(idEntidad).subscribe((resp) => {
+      if (this.entidadDeSaldos !== idEntidad) return; // llegó tarde: ya se pidieron los de otra entidad
       this.cargandoSaldosAporte.set(false);
       // Una lista vacía es 200 con []: el partícipe simplemente no tiene aportes.
       const disponibles = (resp.exito ? resp.resultado ?? [] : []).filter((a) => (a.saldo ?? 0) > 0.004);
@@ -465,7 +489,86 @@ export class AcuerdoCondonacionComponent {
     this.errorDesglose.set(null);
     // Préstamo distinto: el reparto anterior no aplica, que arranque de nuevo (todo en depósito).
     this.fondos = [];
+    this.cargarGarante(prestamo.codigo);
     this.previsualizar();
+  }
+
+  // ================= garante (D15b) =================
+
+  private cargarGarante(idPrestamo: number): void {
+    const habiaGarante = !!this.garanteElegido();
+    this.garanteDelPrestamo.set(null);
+    this.garanteElegido.set(null);
+    this.archivoGarante.set(null);
+    if (habiaGarante) this.recargarSaldosDelSocio();
+    this.cargandoGarante.set(true);
+    this.garantes.porPrestamo(idPrestamo).subscribe({
+      next: (g) => {
+        if (this.prestamoSeleccionado()?.codigo !== idPrestamo) return; // cambió de préstamo mientras cargaba
+        this.cargandoGarante.set(false);
+        this.garanteDelPrestamo.set(g && g.estado !== 0 ? g : null);
+      },
+      error: () => { this.cargandoGarante.set(false); this.garanteDelPrestamo.set(null); },
+    });
+  }
+
+  /**
+   * Con garante, el desglose de aportes se valida y se consume del GARANTE (el aporte negativo y el pago salen a su nombre):
+   * se muestran y validan sus saldos. Sin garante, vuelven los del socio. Cambiar de fuente reinicia el reparto.
+   */
+  onGaranteElegido(g: GarantePrestamo | null): void {
+    this.garanteElegido.set(g);
+    if (!g) {
+      this.archivoGarante.set(null);
+      this.recargarSaldosDelSocio();
+      return;
+    }
+    if (g.idEntidad != null) {
+      this.cargarSaldosAporte(g.idEntidad);
+    } else {
+      // Garante que no es partícipe: no tiene cuenta de aportes. No hay con qué pagar, la pantalla lo avisa.
+      this.entidadDeSaldos = null;
+      this.saldosAporte.set([]);
+      this.construirFondos(true);
+    }
+  }
+
+  private recargarSaldosDelSocio(): void {
+    const entidad = this.entidadSeleccionada();
+    if (entidad) this.cargarSaldosAporte(entidad.codigo);
+  }
+
+  onArchivoGarante(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    if (file) {
+      const problema = this.comprobantes.problemaDelArchivo(file);
+      if (problema) {
+        input.value = '';
+        this.snackBar.open(problema, 'Cerrar', { duration: 5000 });
+        return;
+      }
+    }
+    this.archivoGarante.set(file);
+  }
+
+  /** Sube la aceptación del garante (si hay garante) y entrega su ruta. Si falla, informa y no registra nada. */
+  private conDocumentoGarante(prestamo: Prestamo, continuar: (rutaGarante: string | null) => void, alFallar: () => void): void {
+    const garante = this.garanteElegido();
+    const archivo = this.archivoGarante();
+    if (!garante) { continuar(null); return; }
+    if (!archivo) { this.registrando.set(false); alFallar(); return; }
+    this.comprobantes
+      .archivar(archivo, this.comprobantes.carpetaDeAcuerdo(prestamo.codigo), `${prestamo.codigo}-garante`)
+      .subscribe((r) => {
+        if (r.error || !r.ruta) {
+          this.registrando.set(false);
+          this.errorRegistro.set(this.comprobantes.mensajeDeFallo(r.error ?? ''));
+          alFallar();
+          return;
+        }
+        continuar(r.ruta);
+      });
   }
 
   /** Cambiar la fecha invalida la previsualización vigente: la mora depende de a qué fecha se calcula. */
@@ -590,12 +693,21 @@ export class AcuerdoCondonacionComponent {
             this.errorRegistro.set(this.comprobantes.mensajeDeFallo(resultadoArchivo.error ?? ''));
             return;
           }
-          this.enviarRegistro(prestamo, filas, fechaTexto, idEmpresa, cuenta, resultadoArchivo.ruta);
+          const rutaComprobante = resultadoArchivo.ruta;
+          this.conDocumentoGarante(
+            prestamo,
+            (rg) => this.enviarRegistro(prestamo, filas, fechaTexto, idEmpresa, cuenta, rutaComprobante, rg),
+            () => this.comprobantes.descartar(rutaComprobante),
+          );
         });
       return;
     }
 
-    this.enviarRegistro(prestamo, filas, fechaTexto, idEmpresa, null, null);
+    this.conDocumentoGarante(
+      prestamo,
+      (rg) => this.enviarRegistro(prestamo, filas, fechaTexto, idEmpresa, null, null, rg),
+      () => undefined,
+    );
   }
 
   private enviarRegistro(
@@ -604,7 +716,8 @@ export class AcuerdoCondonacionComponent {
     fechaTexto: string,
     idEmpresa: number,
     cuenta: CuentaBancaria | null,
-    rutaRespaldo: string | null
+    rutaRespaldo: string | null,
+    rutaGarante: string | null = null
   ): void {
     const detalles: DetalleAcuerdoCondonacion[] = filas.map((f) => ({
       concepto: f.concepto,
@@ -633,13 +746,23 @@ export class AcuerdoCondonacionComponent {
         ? { idCuentaBancaria: cuenta.codigo, referencia: this.referencia().trim(), rutaRespaldo }
         : {}),
       detalles,
+      // D15(b): solo con garante. Sin garante no se manda ninguno de los dos.
+      ...(this.garanteElegido()?.codigo != null && rutaGarante
+        ? { idGarante: this.garanteElegido()!.codigo as number, rutaDocumentoGarante: rutaGarante }
+        : {}),
     };
 
     this.acuerdos.registrar(solicitud).subscribe((resp) => {
       this.registrando.set(false);
       if (!resp.exito || !resp.resultado) {
-        this.errorRegistro.set(resp.mensaje ?? 'No se pudo registrar el acuerdo.');
+        const texto = resp.mensaje ?? 'No se pudo registrar el acuerdo.';
+        this.errorRegistro.set(
+          texto.includes('GARANTE_NO_HABILITADO')
+            ? `El pago con aportes del garante no está habilitado en el servidor. ${texto}`
+            : texto,
+        );
         this.comprobantes.descartar(rutaRespaldo);
+        this.comprobantes.descartar(rutaGarante);
         return;
       }
       this.resultado.set(resp.resultado);
@@ -677,6 +800,9 @@ export class AcuerdoCondonacionComponent {
     this.referencia.set('');
     this.observacion = '';
     this.archivoComprobante.set(null);
+    this.garanteDelPrestamo.set(null);
+    this.garanteElegido.set(null);
+    this.archivoGarante.set(null);
     this.registrando.set(false);
     this.errorRegistro.set(null);
     this.resultado.set(null);
