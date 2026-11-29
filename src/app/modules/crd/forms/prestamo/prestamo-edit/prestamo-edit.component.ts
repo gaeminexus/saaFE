@@ -50,6 +50,7 @@ import { PrestamoService } from '../../../service/prestamo.service';
 import { ProductoService } from '../../../service/producto.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { guardarArchivo, mensajeReporteFallido } from '../../../../../shared/services/descarga-reporte';
+import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
 import { empresaSesionCodigo } from '../../../../../shared/services/empresa-sesion';
 import { idUsuarioSesion, usuarioSesion } from '../../../../../shared/services/usuario-sesion';
@@ -439,10 +440,14 @@ export class PrestamoEditComponent implements OnInit {
     plazo: [null as number | null, Validators.required],
     // Solo PRENDARIO/HIPOTECARIO (§8): el validador se pone y se quita en `sincronizarGarantia()`.
     valorAsegurado: [null as number | null],
+    // K02: avalúo del bien. Solo HIPOTECARIO: el validador se pone y se quita en `sincronizarGarantia()`.
+    valorGarantia: [null as number | null],
   });
 
   /** El producto elegido es de familia PRENDARIO o HIPOTECARIO (por el nombre de su tipo de préstamo). */
   requiereValorAsegurado = signal<boolean>(false);
+  /** K02: el producto elegido es HIPOTECARIO (no prendario): ahí el avalúo del bien es obligatorio. */
+  requiereAvaluo = signal<boolean>(false);
 
   constructor(
     private router: Router,
@@ -544,6 +549,16 @@ export class PrestamoEditComponent implements OnInit {
     const requiere = nombreTipo.includes('PRENDARIO') || nombreTipo.includes('HIPOTECARIO');
 
     this.requiereValorAsegurado.set(requiere);
+    const controlAvaluo = this.form.controls.valorGarantia;
+    const esHipotecario = nombreTipo.includes('HIPOTECARIO');
+    this.requiereAvaluo.set(esHipotecario);
+    if (esHipotecario) {
+      controlAvaluo.setValidators([Validators.required, Validators.min(0.01)]);
+    } else {
+      controlAvaluo.clearValidators();
+      controlAvaluo.setValue(null, { emitEvent: false });
+    }
+    controlAvaluo.updateValueAndValidity({ emitEvent: false });
     if (requiere) {
       control.setValidators([Validators.required, Validators.min(0.01)]);
     } else {
@@ -586,6 +601,7 @@ export class PrestamoEditComponent implements OnInit {
       monto: prestamo.montoSolicitado ?? 0,
       plazo: prestamo.plazo ?? null,
       valorAsegurado: prestamo.valorAsegurado ?? null,
+      valorGarantia: prestamo.valorGarantia ?? null,
     });
     this.sincronizarGarantia();
 
@@ -832,6 +848,8 @@ export class PrestamoEditComponent implements OnInit {
       firmadoTitular: 0,
       // §8: solo prendario/hipotecario; en un quirografario no se envía.
       ...(this.requiereValorAsegurado() ? { valorAsegurado: v.valorAsegurado } : {}),
+      // K02: avalúo solo en hipotecario, con 2 decimales.
+      ...(this.requiereAvaluo() ? { valorGarantia: Math.round(Number(v.valorGarantia) * 100) / 100 } : {}),
       // Solo en el alta con R o N. VS, reestructurado/esNovacion/montoNovacion los escribe el servidor.
       ...(this.esReestructuracionONovacion() && this.originalSeleccionado()
         ? { idPrestamoOriginal: this.originalSeleccionado()!.idPrestamo }
@@ -924,6 +942,7 @@ export class PrestamoEditComponent implements OnInit {
           usuarioModificacion: username,
           // §8: se limpia si el producto ya no es prendario/hipotecario.
           valorAsegurado: this.requiereValorAsegurado() ? v.valorAsegurado : null,
+          valorGarantia: this.requiereAvaluo() ? Math.round(Number(v.valorGarantia) * 100) / 100 : null,
         };
 
         if ('estado' in payload) {
@@ -1606,6 +1625,9 @@ export class PrestamoEditComponent implements OnInit {
   private extraerMensajeError(err: any, fallback: string): string {
     if (!err) return fallback;
     // Backend lanza el body directamente via throwError(() => error.error)
+    // Un 422 con texto plano llega como `{error: SyntaxError, text}`: `mensajeDeError` lo resuelve (p. ej. AVALUO_REQUERIDO).
+    const texto = mensajeDeError(err, '');
+    if (texto) return texto;
     return (
       err?.mensaje ||
       err?.message ||

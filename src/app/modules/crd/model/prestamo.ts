@@ -67,6 +67,8 @@ export interface Prestamo {
     mesesACobrar: number;      // PRSTMSCB - Meses a cobrar
     firmadoTitular: number;    // PRSTFRTT - Indica si fue Firmado Titular
     valorAsegurado: number;     // PRSTVLAS - Valor asegurado del préstamo
+    /** K02 — avalúo del bien (USD), solo préstamos HIPOTECARIOS. Con la propiedad del BE encendida, aprobar un hipotecario sin avalúo da AVALUO_REQUERIDO (422). */
+    valorGarantia?: number | null;
     tasaSeguroIncendio: number; // PRSTTSIN - Tasa de seguro de incendio
     primaSeguroIncendio: number; // PRSTPRIN - Prima de seguro de incendio
     idPrestamoOriginal?: number | null; // PRSTPROR - Préstamo que este sustituye (reestructuración/novación). Lo escribe el FE solo en el alta.
