@@ -31,6 +31,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { ConfirmDialogComponent } from '../../../../shared/basics/confirm-dialog/confirm-dialog.component';
 import { guardarArchivo } from '../../../../shared/services/descarga-reporte';
 import { ArchivoReporte } from './archivo-reporte';
+import { ProblemaFormatoG, chequearFormatoG, formatearValorTxt } from './formato-txt-g';
 import { EstadoG, ReportesDelMesComponent } from './reportes-del-mes/reportes-del-mes.component';
 
 @Component({
@@ -138,6 +139,24 @@ export class ReportesSuperBancosComponent implements OnInit {
     if (this.faltantesEstado() !== 'ok' || !f || !(f.totalCampos > 0)) return '';
     return `Faltan ${f.totalCampos} datos de ${f.totalParticipes} partícipes`;
   });
+
+  /**
+   * N-11 (e): problemas de formato hallados al armar los .txt, por estructura. Se llena en `construirTxtG`
+   * (al descargar), no al consultar. Solo AVISA: no cambia el nombre ni el contenido del archivo.
+   */
+  problemasFormato = signal<Record<string, ProblemaFormatoG[]>>({});
+  /** Tope de filas que se muestran por estructura (el total se informa aparte). */
+  readonly topeProblemasPorEstructura = 50;
+  problemasFormatoVista = computed(() =>
+    Object.entries(this.problemasFormato())
+      .filter(([, lista]) => lista.length > 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([estructura, lista]) => ({
+        estructura,
+        total: lista.length,
+        mostrados: lista.slice(0, this.topeProblemasPorEstructura),
+      })),
+  );
 
   private erroresValidacion = computed(() => this.observaciones().filter((o) => o.nivel === 'ERROR'));
   descargandoTodos    = signal<boolean>(false);
@@ -478,6 +497,7 @@ export class ReportesSuperBancosComponent implements OnInit {
     this.faltantesDe = null;
     this.faltantes.set(null);
     this.faltantesEstado.set('pendiente');
+    this.problemasFormato.set({});
   }
 
   /** L-6: pide los datos faltantes de la ejecución. Un fallo queda en `fallo`, nunca como «sin faltantes». */
@@ -669,37 +689,9 @@ export class ReportesSuperBancosComponent implements OnInit {
     return String(v);
   }
 
-  /** Variante para el TXT: campos numéricos con null/0 emiten "0.00" */
+  /** Variante para el TXT: la lógica vive en `formato-txt-g.ts` (pura, probable con node). */
   private formatValTxt(v: any, isNumeric: boolean, col?: string): string {
-    if (Array.isArray(v) && v.length >= 3 && typeof v[0] === 'number') {
-      const [y, m, d] = v;
-      return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
-    }
-    if (isNumeric) {
-      // Campos que representan contadores/enteros (sin decimales)
-      if (col === 'diasMorosidad' ||
-          col === 'cargasFamiliares' ||
-          col === 'numeroImposicionesPersonales' ||
-          col === 'numeroImposicionesPatronales' ||
-          col === 'imposicionesAcumuladas') {
-        const n = Number(v);
-        return (v === null || v === undefined || v === '') ? '0' : (Number.isInteger(n) ? String(n) : n.toFixed(2));
-      }
-      if (v === null || v === undefined || v === '' || Number(v) === 0) return '0.00';
-      return Number(v).toFixed(2);
-    }
-    if (v === null || v === undefined) return '';
-    if (typeof v === 'object') return '';
-    if (typeof v === 'number') return v.toFixed(2);
-    // Fechas que llegan como string ISO: "YYYY-MM-DD" o "YYYY-M-D"
-    if (typeof v === 'string' && /^\d{4}-\d{1,2}-\d{1,2}/.test(v)) {
-      const parts = v.substring(0, 10).split('-');
-      const y = parts[0];
-      const m = String(parts[1]).padStart(2, '0');
-      const d = String(parts[2]).padStart(2, '0');
-      return `${d}/${m}/${y}`;
-    }
-    return String(v);
+    return formatearValorTxt(v, isNumeric, col);
   }
 
   /**
@@ -724,6 +716,16 @@ export class ReportesSuperBancosComponent implements OnInit {
     const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
     const periodicidad = tipoReporte === 'G40' ? 'S' : 'M';
     const fechaNombre  = `${String(lastDay).padStart(2, '0')}${String(mes).padStart(2, '0')}${anio}`;
+    // N-11 (e): el chequeo de formato corre sobre lo que se acaba de armar y AVISA: los problemas quedan
+    // visibles por estructura, pero NO cambian el nombre del archivo (eso lo decide solo estadoG, regla de L-3;
+    // en el BE la regla ASCII, si va en ERROR, ya deja la ejecución en 4 y estadoG la vuelve preliminar).
+    const problemas = chequearFormatoG(tipoReporte, rows, cols, numericCols);
+    this.problemasFormato.update((actual) => {
+      const siguiente = { ...actual };
+      if (problemas.length) siguiente[tipoReporte] = problemas;
+      else delete siguiente[tipoReporte];
+      return siguiente;
+    });
     // L-3 (contrato §3): todo lo que no sea definitivo lleva `_PRELIMINAR` antes de `.txt`; el contenido no cambia.
     const sufijo = this.estadoG().estado === 'disponible' ? '' : '_PRELIMINAR';
     return { nombre: `${tipoReporte}${periodicidad}3968${fechaNombre}${sufijo}.txt`, blob };
