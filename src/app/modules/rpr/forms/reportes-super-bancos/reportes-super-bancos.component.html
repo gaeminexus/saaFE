@@ -99,6 +99,63 @@
       </div>
     }
 
+    <!-- L-3: observaciones de la validación previa (ERROR primero) -->
+    @if (ejecucion()) {
+      <div class="validacion-panel">
+        <h4 class="validacion-titulo">
+          <mat-icon>rule</mat-icon>
+          Validación de las G40–G51
+          @if (estadoG().estado === 'preliminar') {
+            <span class="validacion-aviso">La descarga sale PRELIMINAR</span>
+          }
+        </h4>
+        @switch (validacion()) {
+          @case ('cargando') {
+            <div class="loading-detalle">
+              <mat-spinner diameter="24"></mat-spinner>
+              <span>Validando...</span>
+            </div>
+          }
+          @case ('fallo') {
+            <div class="msg-error">
+              <mat-icon>error_outline</mat-icon>
+              <span>No se pudo obtener la validación de esta ejecución. Se trata como desconocida: la descarga sale PRELIMINAR.</span>
+            </div>
+          }
+          @case ('ok') {
+            @if (observacionesOrdenadas().length === 0) {
+              <p class="rp-vacio"><mat-icon>check_circle</mat-icon> Sin observaciones de validación.</p>
+            } @else {
+              <div class="rp-tabla-scroll">
+                <table class="rp-tabla">
+                  <thead>
+                    <tr>
+                      <th>Estructura</th>
+                      <th>Nivel</th>
+                      <th>Regla</th>
+                      <th class="num">Cantidad</th>
+                      <th>Ejemplos</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (o of observacionesOrdenadas(); track $index) {
+                      <tr>
+                        <td>{{ o.estructura }}</td>
+                        <td><span class="nivel-badge" [class.nivel-error]="o.nivel === 'ERROR'">{{ o.nivel }}</span></td>
+                        <td>{{ o.regla }}</td>
+                        <td class="num">{{ o.cantidad }}</td>
+                        <td>{{ o.ejemplos }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          }
+        }
+      </div>
+    }
+
     <!-- Spinner cargando detalle -->
     @if (cargandoDetalle()) {
       <div class="loading-detalle">

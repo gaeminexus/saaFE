@@ -52,6 +52,8 @@ import { guardarArchivo } from '../../../../../shared/services/descarga-reporte'
 import { FileService } from '../../../../../shared/services/file.service';
 import { FuncionesDatosService, TipoFormatoFechaBackend } from '../../../../../shared/services/funciones-datos.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
+import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoDatosBusqueda as TipoDatos } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
@@ -260,6 +262,28 @@ export class EntidadParticipeInfoComponent implements OnInit {
     return this.datosFaltantes().length === 0;
   }
 
+  /** L-4 (contrato §2.2): estos campos son obligatorios salvo persona jurídica (RUC con 3.er dígito 6 o 9). */
+  private aplicarReglaPersonaJuridica(identificacion: unknown): void {
+    const juridica = esPersonaJuridica(identificacion);
+    const campos: Array<[FormGroup, string]> = [
+      [this.entidadForm, 'fechaNacimiento'],
+      [this.entidadForm, 'sexo'],
+      [this.entidadForm, 'estadoCivil'],
+      [this.participeForm, 'tipoParticipante'],
+      [this.participeForm, 'fechaIngresoFondo'],
+    ];
+    for (const [form, nombre] of campos) {
+      const control = form?.get(nombre);
+      if (!control) continue;
+      if (juridica) {
+        control.clearValidators();
+      } else {
+        control.setValidators([Validators.required]);
+      }
+      control.updateValueAndValidity({ emitEvent: false });
+    }
+  }
+
   /** Hay datos de dirección y la ciudad no se eligió del combo. */
   ciudadFaltante(): boolean {
     const d = this.direccionForm?.getRawValue();
@@ -287,6 +311,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
     idCiudad: 'ID Ciudad',
     estadoCivil: 'Estado Civil',
     sexo: 'Sexo',
+    idEstado: 'Estado',
     porcentajeSimilitud: 'Porcentaje de similitud',
   };
   private readonly etiquetasParticipe: Record<string, string> = {
@@ -335,6 +360,8 @@ export class EntidadParticipeInfoComponent implements OnInit {
         if (errores['min']) motivos.push(`mínimo ${errores['min'].min}`);
         if (errores['max']) motivos.push(`máximo ${errores['max'].max}`);
         if (errores['email'] || errores['pattern']) motivos.push('formato inválido');
+        const errIdent = mensajeErrorIdentificacion(errores);
+        if (errIdent) motivos.push(errIdent.toLowerCase());
         if (!etiqueta) {
           faltantes.push(`${pestana}: campo «${nombre}» inválido`);
         } else {
@@ -376,7 +403,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       codigo: [{ value: null, disabled: true }],
       filial: [null as Filial | null, Validators.required],
       tipoIdentificacion: [null as TipoIdentificacion | null, Validators.required],
-      numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20)]],
+      numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20), identificacionValidator()]],
       razonSocial: ['', [Validators.required, Validators.maxLength(200)]],
       nombreComercial: ['', Validators.maxLength(200)],
       rolPetroComercial: [0],
@@ -390,15 +417,15 @@ export class EntidadParticipeInfoComponent implements OnInit {
       idCiudad: [''],
       tipoHidrocarburifica: [null as TipoHidrocarburifica | null],
       tipoVivienda: [null as TipoVivienda | null],
-      estadoCivil: [null as EstadoCivil | null],
-      sexo: [null as string | null],
+      estadoCivil: [null as EstadoCivil | null, Validators.required],
+      sexo: [null as string | null, Validators.required],
       cargasFamiliares: [0, Validators.min(0)],
       sectorPublico: [0],
       porcentajeSimilitud: [0, [Validators.min(0), Validators.max(100)]],
       busqueda: [''],
-      fechaNacimiento: [null as Date | null],
+      fechaNacimiento: [null as Date | null, Validators.required],
       urlFotoLogo: [''],
-      idEstado: [CodigoEstadoParticipe.NUEVO as number],
+      idEstado: [CodigoEstadoParticipe.NUEVO as number, Validators.required],
       migrado: [0],
       usuarioIngreso: [{ value: '', disabled: true }],
       fechaIngreso: [{ value: null, disabled: true }],
@@ -412,7 +439,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       codigo: [{ value: null, disabled: true }],
       entidad: [null as Entidad | null],
       codigoAlterno: [0],
-      tipoParticipante: [null as TipoParticipe | null],
+      tipoParticipante: [null as TipoParticipe | null, Validators.required],
       tipoAporte: [null as TipoAporte | null],
       remuneracionUnificada: [0, Validators.min(0)],
       fechaIngresoTrabajo: [null as Date | null],
@@ -425,7 +452,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       ingresoAdicionalMensual: [0, Validators.min(0)],
       ingresoAdicionalActividad: ['', Validators.maxLength(200)],
       tipoCalificacion: [null],
-      fechaIngresoFondo: [null as Date | null],
+      fechaIngresoFondo: [null as Date | null, Validators.required],
       estadoActual: [1],
       fechaFallecimiento: [null as Date | null],
       causaFallecimiento: ['', Validators.maxLength(200)],
@@ -435,6 +462,9 @@ export class EntidadParticipeInfoComponent implements OnInit {
       fechaIngreso: [{ value: null, disabled: true }],
       idEstado: [1]
     });
+
+    // L-4: los datos obligatorios de la ficha no se exigen cuando la identificación es un RUC de persona jurídica.
+    this.entidadForm.get('numeroIdentificacion')!.valueChanges.subscribe(valor => this.aplicarReglaPersonaJuridica(valor));
 
     // Formulario de Dirección
     this.direccionForm = this.fb.group({
@@ -786,17 +816,17 @@ export class EntidadParticipeInfoComponent implements OnInit {
               // Guardar dirección si el formulario tiene datos
               this.guardarDireccion(entidadGuardada);
             },
-            error: () => {
+            error: (err) => {
               this.hasError.set(true);
-              this.errorMsg.set('Error al guardar los datos del partícipe');
+              this.errorMsg.set(mensajeErrorGuardadoFicha(err, 'Error al guardar los datos del partícipe'));
               this.saving.set(false);
             }
           });
         }
       },
-      error: () => {
+      error: (err) => {
         this.hasError.set(true);
-        this.errorMsg.set('Error al guardar los datos de la entidad');
+        this.errorMsg.set(mensajeErrorGuardadoFicha(err, 'Error al guardar los datos de la entidad'));
         this.saving.set(false);
       }
     });
@@ -1535,6 +1565,8 @@ export class EntidadParticipeInfoComponent implements OnInit {
     if (campo?.hasError('maxlength')) return `Máximo ${campo.errors?.['maxlength'].requiredLength} caracteres`;
     if (campo?.hasError('min')) return `Valor mínimo: ${campo.errors?.['min'].min}`;
     if (campo?.hasError('max')) return `Valor máximo: ${campo.errors?.['max'].max}`;
+    const errIdent = mensajeErrorIdentificacion(campo?.errors);
+    if (errIdent) return errIdent;
 
     return 'Campo inválido';
   }

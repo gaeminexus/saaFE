@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { Observable, catchError, of, throwError } from 'rxjs';
 import { DatosBusqueda } from '../../../shared/model/datos-busqueda/datos-busqueda';
 import { EjecucionReporte } from '../model/ejecucion-reporte';
+import { ObservacionValidacionG } from '../model/observacion-validacion-g';
 import { ServiciosRpr } from './ws-rpr';
 
 /** Payload para ejecutar la generación de reportes G40-G51 */
@@ -19,7 +20,7 @@ export interface EjecutarReporteRequest {
 
 /**
  * Respuesta cuando los reportes ya estaban generados (HTTP 200 con mensaje).
- * estado EJRC: 1=En proceso | 2=Con novedades | 3=Completo
+ * estado EJRC: 1=En proceso | 2=Con novedades | 3=Completo | 4=Con errores de validación
  * tipoEjecucion: 1=Inicial | 2=Corrección
  */
 export type EjecutarReporteResponse = EjecucionReporte | { mensaje: string };
@@ -76,10 +77,23 @@ export class EjecucionReporteService {
   }
 
   /**
+   * Validación previa de las G40–G51 de una ejecución (`GET /ejrc/validar/{codigo}`). Una lista vacía es
+   * «sin observaciones».
+   *
+   * A propósito NO pasa por `handleError`: ese helper convierte un HTTP 200 con cuerpo ilegible en `null`, y
+   * aquí `null`/error nunca puede leerse como «sin observaciones». Cualquier fallo se propaga; la pantalla
+   * trata la validación como desconocida y la descarga sale preliminar.
+   */
+  validar(codigo: number): Observable<ObservacionValidacionG[]> {
+    const url = `${ServiciosRpr.RS_EJRC}/validar/${codigo}`;
+    return this.http.get<ObservacionValidacionG[]>(url);
+  }
+
+  /**
    * Ejecuta la generación de reportes G40-G51 para el mes/año indicado.
    *
    * Respuestas posibles (todas HTTP 200):
-   *  - EjecucionReporte: estado 1=En proceso | 2=Con novedades | 3=Completo
+   *  - EjecucionReporte: estado 1=En proceso | 2=Con novedades | 3=Completo | 4=Con errores de validación
    *  - { mensaje: string }: ya estaban todos generados correctamente
    *
    * Si estado=2 volver a llamar con el mismo mes/anio para re-ejecutar

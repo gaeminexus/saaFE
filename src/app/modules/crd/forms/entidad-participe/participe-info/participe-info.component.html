@@ -171,7 +171,7 @@
 
               <div class="form-row">
                 <mat-form-field appearance="fill" class="full-width">
-                  <mat-label>Fecha de Nacimiento</mat-label>
+                  <mat-label>Fecha de Nacimiento *</mat-label>
                   <input
                     #fechaNacimientoInput
                     matInput
@@ -183,6 +183,38 @@
                     (blur)="syncFechaNacimientoFromRaw($event)">
                   <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
                   <mat-datepicker #picker></mat-datepicker>
+                  @if (esCampoInvalido('fechaNacimiento')) {
+                    <mat-error>{{ obtenerErrorCampo('fechaNacimiento') }}</mat-error>
+                  }
+                </mat-form-field>
+              </div>
+
+              <div class="form-row">
+                <mat-form-field appearance="fill" class="half-width">
+                  <mat-label>Sexo *</mat-label>
+                  <mat-select formControlName="sexo">
+                    <mat-option [value]="null">-- Seleccionar --</mat-option>
+                    <mat-option value="M">Masculino</mat-option>
+                    <mat-option value="F">Femenino</mat-option>
+                  </mat-select>
+                  <mat-icon matSuffix>wc</mat-icon>
+                  @if (esCampoInvalido('sexo')) {
+                    <mat-error>{{ obtenerErrorCampo('sexo') }}</mat-error>
+                  }
+                </mat-form-field>
+
+                <mat-form-field appearance="fill" class="half-width">
+                  <mat-label>Estado Civil *</mat-label>
+                  <mat-select formControlName="estadoCivil" [compareWith]="compararPorCodigo">
+                    <mat-option [value]="null">-- Seleccionar --</mat-option>
+                    @for (ec of estadosCivilOptions; track ec.codigo) {
+                      <mat-option [value]="ec">{{ ec.nombre }}</mat-option>
+                    }
+                  </mat-select>
+                  <mat-icon matSuffix>favorite</mat-icon>
+                  @if (esCampoInvalido('estadoCivil')) {
+                    <mat-error>{{ obtenerErrorCampo('estadoCivil') }}</mat-error>
+                  }
                 </mat-form-field>
               </div>
             </mat-card-content>
