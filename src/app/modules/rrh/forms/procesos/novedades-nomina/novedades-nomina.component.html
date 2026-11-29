@@ -87,6 +87,7 @@
     </div>
 
     <!-- Aprobación en lote — Corrección 3: separada de la captura, con firma propia. -->
+    @if (puedeAprobar()) {
     <div class="panel panel-aprobacion">
       <div class="panel-titulo">
         Por aprobar
@@ -133,6 +134,7 @@
         </ul>
       }
     </div>
+    }
 
     @if (deshacer(); as pendiente) {
       <div class="aviso aviso-deshacer">

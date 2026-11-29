@@ -51,6 +51,18 @@ export class NovedadNominaService {
     );
   }
 
+  /**
+   * RRHH #20: aprueba en una sola llamada (todo o nada) `POST /rest/nvnm/aprobar?usuario=`. Devuelve la cantidad
+   * aprobada. A diferencia del resto, NO pasa por `handleError`: el `HttpErrorResponse` llega entero al componente
+   * (con `status` y el texto del servidor: 400, 403, 404, 500).
+   */
+  aprobar(codigos: number[], usuario: string): Observable<number> {
+    return this.http.post<number>(`${ServiciosRhh.RS_NVNM}/aprobar`, codigos, {
+      ...this.httpOptions,
+      params: { usuario },
+    });
+  }
+
   delete(id: any): Observable<NovedadNomina | null> {
     const url = `${ServiciosRhh.RS_NVNM}/${id}`;
     return this.http.delete<NovedadNomina>(url, this.httpOptions).pipe(catchError(this.handleError));

@@ -310,6 +310,7 @@ export class Permisos {
   public static readonly RRH_APROBAR_ANTICIPO                                   = 1554;   // SAA > RECURSOS HUMANOS > PROCESOS > ANTICIPOS A TRABAJADORES > APROBAR ANTICIPO
   public static readonly RRH_DEVOLUCION_DE_ANTICIPO                             = 1555;   // SAA > RECURSOS HUMANOS > PROCESOS > ANTICIPOS A TRABAJADORES > DEVOLUCION DE ANTICIPO
   public static readonly RRH_ANTICIPOS_A_TRABAJADORES_MOTIVO                    = 1556;   // SAA > RECURSOS HUMANOS > PROCESOS > ANTICIPOS A TRABAJADORES > MOTIVO
+  public static readonly RRH_APROBAR_NOVEDAD                                    = 1572;   // SAA > RECURSOS HUMANOS > PROCESOS > NOVEDADES DEL PERIODO > APROBAR NOVEDAD
   public static readonly RRH_ACREDITAR_VACACIONES                               = 1557;   // SAA > RECURSOS HUMANOS > PROCESOS > ACREDITAR VACACIONES
 
   // C17 — cierres bloqueantes. Nodos fuera de lap1-15: los inserta saaBE

@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -11,7 +11,8 @@ import { EmpleadoService } from '../../../service/empleado.service';
 import { NovedadNominaService } from '../../../service/novedad-nomina.service';
 import { PeriodoNominaService } from '../../../service/periodo-nomina.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
-import { NovedadesNominaComponent } from './novedades-nomina.component';
+import { PermisosService } from '../../../../../shared/services/permisos.service';
+import { NovedadesNominaComponent, textoErrorAprobar } from './novedades-nomina.component';
 
 /**
  * Novedades del período · rediseño 2026-08-25, captura en línea.
@@ -32,6 +33,7 @@ describe('NovedadesNominaComponent', () => {
     selectByCriteria: jasmine.Spy;
     add: jasmine.Spy;
     update: jasmine.Spy;
+    aprobar: jasmine.Spy;
     delete: jasmine.Spy;
   };
 
@@ -73,6 +75,7 @@ describe('NovedadesNominaComponent', () => {
       selectByCriteria: jasmine.createSpy('selectByCriteria').and.returnValue(of([])),
       add: jasmine.createSpy('add'),
       update: jasmine.createSpy('update'),
+      aprobar: jasmine.createSpy('aprobar').and.returnValue(of(1)),
       delete: jasmine.createSpy('delete').and.returnValue(of(null)),
     };
 
@@ -87,6 +90,7 @@ describe('NovedadesNominaComponent', () => {
         { provide: ContratoEmpleadoService, useValue: { selectByCriteria: () => comoObservable(contratos$) } },
         { provide: NovedadNominaService, useValue: novedadNominaService },
         { provide: MatSnackBar, useValue: { open: () => undefined } },
+        { provide: PermisosService, useValue: { verificar: () => of({ permitido: true }) } },
       ],
     }).compileComponents();
 
@@ -429,43 +433,34 @@ describe('NovedadesNominaComponent', () => {
       expect(componente.pendientesAprobar().map((n) => n.codigo)).toEqual([1, 2]);
     });
 
-    it('aprobar seleccionadas escribe aprobada, usuario y fecha de aprobación de verdad', async () => {
-      novedadNominaService.update.and.callFake((datos: any) => of({ ...datos, codigo: datos.codigo }));
+    it('aprobar seleccionadas hace UNA llamada a aprobar con los códigos y el usuario, y recarga', async () => {
       await conPeriodo(2, [SIN_APROBAR_1, SIN_APROBAR_2, YA_APROBADA]);
+      novedadNominaService.selectByCriteria.calls.reset();
 
       componente.alternarSeleccion(1);
+      componente.alternarSeleccion(2);
       componente.aprobarSeleccionadas();
 
-      expect(novedadNominaService.update).toHaveBeenCalledTimes(1);
-      const cuerpo = novedadNominaService.update.calls.mostRecent().args[0];
-      expect(cuerpo.codigo).toBe(1);
-      expect(cuerpo.aprobada).toBe('S');
-      expect(cuerpo.usuarioAprueba).toBe(usuarioSesion());
-      expect(cuerpo.fechaAprobacion instanceof Date).toBeTrue();
+      expect(novedadNominaService.update).not.toHaveBeenCalled();
+      expect(novedadNominaService.aprobar).toHaveBeenCalledOnceWith([1, 2], usuarioSesion());
+      expect(novedadNominaService.selectByCriteria).toHaveBeenCalled();
     });
 
-    it('no toca las filas no seleccionadas', async () => {
-      novedadNominaService.update.and.callFake((datos: any) => of({ ...datos, codigo: datos.codigo }));
-      await conPeriodo(2, [SIN_APROBAR_1, SIN_APROBAR_2, YA_APROBADA]);
+    it('si aprobar falla deja de aprobar y no revienta', async () => {
+      novedadNominaService.aprobar.and.returnValue(throwError(() => new HttpErrorResponse({ status: 403, error: 'No tiene permiso' })));
+      await conPeriodo(2, [SIN_APROBAR_1]);
 
       componente.alternarSeleccion(1);
       componente.aprobarSeleccionadas();
 
-      expect(componente.novedades().find((n) => n.codigo === 2)?.aprobada).toBe('N');
+      expect(componente.aprobando()).toBeFalse();
     });
 
-    it('tras aprobar, la fila se sigue viendo con colaborador y concepto — el PUT tampoco los re-hidrata', async () => {
-      // El fake echoa la petición, que ya manda empleado/conceptoNomina como {codigo} —igual que
-      // el backend real—: es la misma condición que reportó Mike en "Por aprobar".
-      novedadNominaService.update.and.callFake((datos: any) => of({ ...datos, codigo: datos.codigo }));
-      await conPeriodo(2, [SIN_APROBAR_1, SIN_APROBAR_2, YA_APROBADA]);
-
-      componente.alternarSeleccion(1);
-      componente.aprobarSeleccionadas();
-
-      const fila = componente.novedades().find((n) => n.codigo === 1)!;
-      expect(componente.etiquetaEmpleado(fila.empleado)).toContain('BRAVO CAIZA');
-      expect(componente.nombreConcepto(fila)).toBe('Préstamo quirografario IESS');
+    it('textoErrorAprobar toma el texto del 403 aunque llegue como { error: SyntaxError, text }', () => {
+      const err = new HttpErrorResponse({ status: 403, error: { error: new SyntaxError('x'), text: 'No tiene permiso para aprobar novedades de nómina' } });
+      expect(textoErrorAprobar(err, 'generico')).toBe('No tiene permiso para aprobar novedades de nómina');
+      expect(textoErrorAprobar({ error: 'texto plano' }, 'generico')).toBe('texto plano');
+      expect(textoErrorAprobar({ error: null }, 'generico')).toBe('generico');
     });
 
     it('seleccionar todas las pendientes no incluye la ya aprobada', async () => {
