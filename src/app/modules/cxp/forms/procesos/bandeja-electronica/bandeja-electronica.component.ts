@@ -19,6 +19,9 @@ import { CargaArchivoTxtService } from '../../../service/carga-archivo-txt.servi
 import { CentroCostoDialogComponent, CentroCostoDialogResult } from '../../../../../shared/components/centro-costo-dialog/centro-costo-dialog.component';
 import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { CargaDocumentosService, GrupoProducto, ProductoNuevo } from '../../../service/carga-documentos.service';
+import { DocumentoCxpService } from '../../../service/documento-cxp.service';
+import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
+import { NoAceptarDocumentosDialogComponent } from '../dialogs/no-aceptar-documentos-dialog/no-aceptar-documentos-dialog.component';
 import { DetalleCargaTxtService } from '../../../service/detalle-carga-txt.service';
 
 @Component({
@@ -36,6 +39,7 @@ export class BandejaElectronicaComponent implements OnInit {
   private cargaService = inject(CargaArchivoTxtService);
   private detalleService = inject(DetalleCargaTxtService);
   private processService = inject(CargaDocumentosService);
+  private documentoService = inject(DocumentoCxpService);
   private periodoService = inject(PeriodoService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -51,13 +55,22 @@ export class BandejaElectronicaComponent implements OnInit {
   // Historial de cargas
   cargas: CargaArchivoTxt[] = [];
   dsCargas = new MatTableDataSource<CargaArchivoTxt>([]);
-  columnasHistorial = ['id', 'nombreArchivo', 'fechaCarga', 'totalRegistros', 'registrosNuevos', 'registrosDuplicados', 'registrosNovedad', 'estado'];
+  columnasHistorial = ['id', 'nombreArchivo', 'fechaCarga', 'totalRegistros', 'registrosNuevos', 'registrosDuplicados', 'registrosNovedad', 'noAceptados', 'estado'];
 
   // Detalle de una carga seleccionada (líneas DCTX con documento DCXP embebido)
   cargaSeleccionada: CargaArchivoTxt | null = null;
   detalles: DetalleCargaTxt[] = [];
   dsDetalles = new MatTableDataSource<DetalleCargaTxt>([]);
-  columnasDetalle = ['id', 'resultado', 'tipoComprobante', 'rucEmisor', 'razonSocialEmisor', 'serieComprobante', 'fechaEmision', 'valorSinImpuestosCarga', 'ivaCarga', 'importeTotalCarga', 'estadoDocumento', 'novedad', 'acciones'];
+  columnasDetalle = ['seleccion', 'id', 'resultado', 'tipoComprobante', 'rucEmisor', 'razonSocialEmisor', 'serieComprobante', 'fechaEmision', 'valorSinImpuestosCarga', 'ivaCarga', 'importeTotalCarga', 'estadoDocumento', 'novedad', 'acciones'];
+
+  // Lote #21: «No aceptada». Se puede marcar desde 1 LEIDO, 2 XML_CARGADO, 4 ERROR, 5 NOVEDAD y 6 REVERTIDO; nunca desde 3, 7 ni 8.
+  static readonly ESTADO_NO_ACEPTADO = 8;
+  private static readonly ESTADOS_MARCABLES = [1, 2, 4, 5, 6];
+  /** Ids de documento (DCXP) tildados para marcar. */
+  seleccionados = new Set<number>();
+  /** Filtro por estado del documento en el detalle (null = todos). */
+  filtroEstado: number | null = null;
+  readonly opcionesEstado: { valor: number; texto: string }[] = [1, 2, 3, 4, 5, 6, 7, 8].map((v) => ({ valor: v, texto: this.estadoLabel(v) }));
 
   // Detalle activo para subir XML
   detalleParaXml: DetalleCargaTxt | null = null;
@@ -179,7 +192,8 @@ export class BandejaElectronicaComponent implements OnInit {
     this.detalleService.selectByCriteria([db]).subscribe({
       next: (data) => {
         this.detalles = (data || []) as DetalleCargaTxt[];
-        this.dsDetalles.data = this.detalles;
+        this.seleccionados.clear();
+        this.aplicarFiltroEstado();
         this.cargando.set(false);
       },
       error: () => { this.detalles = []; this.dsDetalles.data = []; this.cargando.set(false); },
@@ -190,7 +204,89 @@ export class BandejaElectronicaComponent implements OnInit {
     this.cargaSeleccionada = null;
     this.detalles = [];
     this.dsDetalles.data = [];
+    this.seleccionados.clear();
+    this.filtroEstado = null;
     this.requiereProductos.set(false);
+  }
+
+  // ─── LOTE #21: NO ACEPTADA ──────────────────────────────
+
+  puedeNoAceptar(d: DetalleCargaTxt): boolean {
+    return BandejaElectronicaComponent.ESTADOS_MARCABLES.includes(d.documento.estadoDocumento);
+  }
+
+  esNoAceptado(d: DetalleCargaTxt): boolean {
+    return d.documento.estadoDocumento === BandejaElectronicaComponent.ESTADO_NO_ACEPTADO;
+  }
+
+  /** Contadores de la carga abierta, calculados con sus documentos (sirven aunque el selectByCriteria no traiga `noAceptados`). */
+  get totalRegistrados(): number { return this.detalles.filter((d) => d.documento.estadoDocumento === 3).length; }
+  get totalNoAceptados(): number { return this.detalles.filter((d) => this.esNoAceptado(d)).length; }
+  get totalPendientes(): number { return this.detalles.length - this.totalRegistrados - this.totalNoAceptados; }
+
+  aplicarFiltroEstado(): void {
+    const f = this.filtroEstado;
+    this.dsDetalles.data = f == null ? this.detalles : this.detalles.filter((d) => d.documento.estadoDocumento === f);
+    // lo oculto por el filtro no queda seleccionado a escondidas
+    const visibles = new Set(this.dsDetalles.data.map((d) => d.documento.id));
+    this.seleccionados.forEach((id) => { if (!visibles.has(id)) this.seleccionados.delete(id); });
+  }
+
+  get marcables(): DetalleCargaTxt[] { return this.dsDetalles.data.filter((d) => this.puedeNoAceptar(d)); }
+  get todosSeleccionados(): boolean { return this.marcables.length > 0 && this.marcables.every((d) => this.seleccionados.has(d.documento.id)); }
+  get algunoSeleccionado(): boolean { return this.seleccionados.size > 0 && !this.todosSeleccionados; }
+
+  alternarSeleccion(d: DetalleCargaTxt, marcado: boolean): void {
+    if (marcado && this.puedeNoAceptar(d)) this.seleccionados.add(d.documento.id);
+    else this.seleccionados.delete(d.documento.id);
+  }
+
+  alternarTodos(marcado: boolean): void {
+    this.seleccionados.clear();
+    if (marcado) this.marcables.forEach((d) => this.seleccionados.add(d.documento.id));
+  }
+
+  noAceptarSeleccionados(): void {
+    const docs = this.detalles.filter((d) => this.seleccionados.has(d.documento.id) && this.puedeNoAceptar(d));
+    if (!docs.length) { this.mostrarError("Seleccione al menos un documento que se pueda marcar como no aceptado"); return; }
+    this.dialog.open(NoAceptarDocumentosDialogComponent, {
+      width: "600px",
+      maxWidth: "95vw",
+      data: { documentos: docs.map((d) => `${d.documento.serieComprobante} — ${this.decodeHtml(d.documento.razonSocialEmisor)}`) },
+    }).afterClosed().subscribe((motivo: string | undefined) => {
+      if (!motivo) return;
+      this.procesando.set(true);
+      this.documentoService.noAceptar(docs.map((d) => d.documento.id), motivo).subscribe({
+        next: (resp) => {
+          this.procesando.set(false);
+          const marcados = resp?.marcados?.length ?? 0;
+          const omitidos = resp?.omitidos ?? [];
+          if (omitidos.length) {
+            const serie = (id: number) => this.detalles.find((x) => x.documento.id === id)?.documento.serieComprobante ?? `#${id}`;
+            const texto = omitidos.map((o) => `${serie(o.idDocumentoCxp)}: ${o.motivo}`).join(" · ");
+            this.snackBar.open(`Marcados: ${marcados}. No se pudieron marcar ${omitidos.length}: ${texto}`, "Cerrar", { duration: 12000, panelClass: ["snack-error"] });
+          } else {
+            this.mostrarExito(resp?.mensaje || `Marcados como no aceptados: ${marcados}`);
+          }
+          this.recargarDetalle();
+        },
+        error: (err) => { this.procesando.set(false); this.mostrarError(mensajeDeError(err, "Error al marcar como no aceptada")); },
+      });
+    });
+  }
+
+  revertirNoAceptado(d: DetalleCargaTxt): void {
+    if (!this.esNoAceptado(d)) return;
+    if (!confirm(`¿Revertir el «no aceptado» del documento ${d.documento.serieComprobante}? Volverá a su estado anterior.`)) return;
+    this.procesando.set(true);
+    this.documentoService.revertirNoAceptado(d.documento.id).subscribe({
+      next: (resp) => {
+        this.procesando.set(false);
+        this.mostrarExito(resp?.mensaje || `Documento vuelto a ${this.estadoLabel(resp?.estadoDocumento ?? 0)}`);
+        this.recargarDetalle();
+      },
+      error: (err) => { this.procesando.set(false); this.mostrarError(mensajeDeError(err, "Error al revertir el no aceptado")); },
+    });
   }
 
   // ─── FASE 2: SUBIR XML ──────────────────────────────────
@@ -397,12 +493,12 @@ export class BandejaElectronicaComponent implements OnInit {
   // ─── HELPERS ────────────────────────────────────────────
 
   estadoLabel(estado: number): string {
-    const labels: Record<number, string> = { 1: 'LEÍDO', 2: 'XML CARGADO', 3: 'REGISTRADO', 4: 'ERROR', 5: 'NOVEDAD', 6: 'REVERTIDO' };
+    const labels: Record<number, string> = { 1: 'LEÍDO', 2: 'XML CARGADO', 3: 'REGISTRADO', 4: 'ERROR', 5: 'NOVEDAD', 6: 'REVERTIDO', 7: 'ANULADO', 8: 'NO ACEPTADA' };
     return labels[estado] || String(estado);
   }
 
   estadoColor(estado: number): string {
-    const colors: Record<number, string> = { 1: 'badge-leido', 2: 'badge-xml', 3: 'badge-registrado', 4: 'badge-error', 5: 'badge-novedad', 6: 'badge-revertido' };
+    const colors: Record<number, string> = { 1: 'badge-leido', 2: 'badge-xml', 3: 'badge-registrado', 4: 'badge-error', 5: 'badge-novedad', 6: 'badge-revertido', 7: 'badge-revertido', 8: 'badge-no-aceptado' };
     return colors[estado] || '';
   }
 

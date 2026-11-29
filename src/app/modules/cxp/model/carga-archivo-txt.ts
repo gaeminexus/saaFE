@@ -14,6 +14,8 @@ export interface CargaArchivoTxt {
   registrosNuevos: number;
   registrosDuplicados: number;
   registrosNovedad: number;
+  /** Lote #21: documentos de la carga marcados «No aceptada». Puede no venir en el selectByCriteria. */
+  noAceptados?: number | null;
   estado: number; // 1=PROCESADO 2=ERROR_PARCIAL
   observacion: string;
 }

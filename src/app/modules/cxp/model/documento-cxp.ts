@@ -30,7 +30,7 @@ export interface DocumentoCxp {
   valorSinImpuestos: number;
   iva: number;
   importeTotal: number;
-  // Estado: 1=LEIDO 2=XML_CARGADO 3=REGISTRADO_BD 4=ERROR 5=NOVEDAD 6=REVERTIDO
+  // Estado: 1=LEIDO 2=XML_CARGADO 3=REGISTRADO_BD 4=ERROR 5=NOVEDAD 6=REVERTIDO 7=ANULADO 8=NO_ACEPTADO
   estadoDocumento: number;
   pathXml: string;
   idDocumentoBD: number;
@@ -50,6 +50,14 @@ export interface DocumentoCxp {
   usuarioReversion: number;
   /** Marcado como factura de reembolso de gastos: 0=No 1=Sí */
   esReembolso?: number;
+  // ─── Lote #21: «No aceptada» (estadoDocumento = 8). Las fechas llegan como arreglo de Jackson ───
+  /** Estado al que vuelve el documento si se revierte el «no aceptado». */
+  estadoAnteriorNoAceptado?: number | null;
+  motivoNoAceptado?: string | null;
+  fechaNoAceptado?: any;
+  usuarioNoAceptado?: number | null;
+  fechaReversionNoAceptado?: any;
+  usuarioReversionNoAceptado?: number | null;
   // ─── Carga automática desde el SRI (§5.1 del PLAN-CARGA-AUTOMATICA-SRI) ───
   /** DCXPORXM — 1=Manual 2=SRI. Null en los históricos */
   origenXml?: number;
@@ -59,4 +67,21 @@ export interface DocumentoCxp {
   mensajeSri?: string;
   /** DCXPFDSC — fecha del último intento de descarga (ISO LocalDateTime) */
   fechaDescargaSri?: string;
+}
+
+/** Respuesta de POST /dcxp/noAceptar (lote #21). */
+export interface RespuestaNoAceptar {
+  exito: boolean;
+  marcados: number[];
+  omitidos: { idDocumentoCxp: number; motivo: string }[];
+  mensaje: string;
+}
+
+/** Respuesta de POST /dcxp/revertirNoAceptado/{id} (lote #21). */
+export interface RespuestaRevertirNoAceptado {
+  exito: boolean;
+  idDocumentoCxp: number;
+  /** Estado al que vuelve el documento. */
+  estadoDocumento: number;
+  mensaje: string;
 }

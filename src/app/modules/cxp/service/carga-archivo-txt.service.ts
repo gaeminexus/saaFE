@@ -38,6 +38,8 @@ export interface ResumenCargaTxt {
   periodo: { idPeriodo: number; nombre: string } | null;
   registrados: number | null;
   pendientes: number | null;
+  /** Lote #21: documentos «No aceptada». `pendientes` = total − registrados − noAceptados. */
+  noAceptados?: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
