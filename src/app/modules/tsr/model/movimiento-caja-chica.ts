@@ -56,6 +56,8 @@ export interface GastoCajaChicaRequest {
   idProducto?: number;
   idTitular?: number;
   numeroDocumento?: string;
+  /** N-8 (b2): centro de costo del gasto (activo, de movimiento). Requerido en la pantalla. */
+  idCentroCosto?: number;
   idUsuario: number;
   /**
    * Documento que paga este gasto — las dos van juntas o ninguna, mandar una sola es error del

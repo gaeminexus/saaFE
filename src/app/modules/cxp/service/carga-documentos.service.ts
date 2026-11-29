@@ -126,6 +126,8 @@ export class CargaDocumentosService {
     esIntermediario?: boolean;
     idProductoIntermediario?: number;
     observacionAdicional?: string;
+    /** N-8 (b2): centro de costo del documento (activo, de movimiento). Va en el cuerpo como `idCentroCosto`. */
+    idCentroCosto?: number;
   }): Observable<any> {
     return this.http.post<any>(`${PROCESS_URL}/registrarBD/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions).pipe(catchError(this.handleError));
   }
@@ -165,6 +167,8 @@ export class CargaDocumentosService {
     idEmpresa: number;
     idUsuario: number;
     productosConGrupo: ProductoNuevo[];
+    /** N-8 (b2): el mismo centro de costo que se eligió al registrar (si se eligió). */
+    idCentroCosto?: number;
   }): Observable<any> {
     return this.http.post<any>(`${PROCESS_URL}/crearProductosYRegistrar/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions).pipe(catchError(this.handleError));
   }
@@ -204,7 +208,7 @@ export class CargaDocumentosService {
    * §6.2 — Registra y contabiliza toda la carga. Asíncrono.
    * 202: {idCargaTxt, aProcesar, sinXml, yaRegistrados, mensaje} · 409: {error}
    */
-  registrarLote(idCargaTxt: number, payload: { idEmpresa: number; idUsuario: number }): Observable<any> {
+  registrarLote(idCargaTxt: number, payload: { idEmpresa: number; idUsuario: number; idCentroCosto?: number }): Observable<any> {
     return this.http.post<any>(`${PROCESS_URL}/registrarLote/${idCargaTxt}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions)
       .pipe(catchError(this.handleErrorConEstado));
   }

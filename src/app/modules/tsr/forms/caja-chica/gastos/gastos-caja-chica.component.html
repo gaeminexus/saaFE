@@ -170,6 +170,8 @@
           <input matInput [(ngModel)]="formDescripcion" name="formDescripcion" maxlength="500" />
         </mat-form-field>
 
+        <app-selector-centro-costo class="campo-ancho" [(value)]="formIdCentroCosto" [requerido]="true" [(obligatorio)]="centroObligatorio" />
+
         <mat-form-field appearance="outline" class="campo-ancho">
           <mat-label>Observación</mat-label>
           <textarea matInput rows="2" [(ngModel)]="formObservacion" name="formObservacion" maxlength="2000"

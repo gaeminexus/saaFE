@@ -2,6 +2,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { Component, ElementRef, HostListener, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatDialog } from '@angular/material/dialog';
 import { MatTableDataSource } from '@angular/material/table';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
@@ -15,6 +16,8 @@ import { CargaArchivoTxt } from '../../../model/carga-archivo-txt';
 import { DetalleCargaTxt } from '../../../model/detalle-carga-txt';
 import { AccionNovedad, DocumentoCxp } from '../../../model/documento-cxp';
 import { CargaArchivoTxtService } from '../../../service/carga-archivo-txt.service';
+import { CentroCostoDialogComponent, CentroCostoDialogResult } from '../../../../../shared/components/centro-costo-dialog/centro-costo-dialog.component';
+import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { CargaDocumentosService, GrupoProducto, ProductoNuevo } from '../../../service/carga-documentos.service';
 import { DetalleCargaTxtService } from '../../../service/detalle-carga-txt.service';
 
@@ -29,6 +32,7 @@ export class BandejaElectronicaComponent implements OnInit {
   @ViewChild('inputXml') inputXml!: ElementRef<HTMLInputElement>;
 
   private snackBar = inject(MatSnackBar);
+  private dialog = inject(MatDialog);
   private cargaService = inject(CargaArchivoTxtService);
   private detalleService = inject(DetalleCargaTxtService);
   private processService = inject(CargaDocumentosService);
@@ -62,6 +66,8 @@ export class BandejaElectronicaComponent implements OnInit {
   // Estado de productos pendientes
   requiereProductos = signal(false);
   documentoCxpPendiente: DocumentoCxp | null = null;
+  /** N-8 (b2): centro elegido al registrar; se reenvía si el registro sigue por `crearProductosYRegistrar`. */
+  private centroCostoPendiente: number | null = null;
   productosNuevos: ProductoNuevo[] = [];
   gruposProducto: GrupoProducto[] = [];
 
@@ -240,14 +246,34 @@ export class BandejaElectronicaComponent implements OnInit {
   registrarEnBD(detalle: DetalleCargaTxt): void {
     const idUsuario = this.idUsuario;
     if (idUsuario == null) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
-    if (!confirm(`¿Registrar en BD el documento ${detalle.documento.serieComprobante}?`)) return;
+    // N-8 (b2): el confirm() pasa a un diálogo que pide SOLO el centro de costo (sin intermediario ni observación),
+    // con el mismo texto de confirmación que tenía.
+    this.dialog.open(CentroCostoDialogComponent, {
+      width: '480px',
+      maxWidth: '95vw',
+      data: {
+        titulo: 'Registrar en BD',
+        aviso: `¿Registrar en BD el documento ${detalle.documento.serieComprobante}?`,
+        textoConfirmar: 'Registrar',
+      },
+    }).afterClosed().subscribe((res: CentroCostoDialogResult | null) => {
+      if (res) this.registrarBDConCentro(detalle, idUsuario, res.idCentroCosto);
+    });
+  }
+
+  private registrarBDConCentro(detalle: DetalleCargaTxt, idUsuario: number, idCentroCosto: number | null): void {
     this.procesando.set(true);
     const idDocumentoCxp = detalle.documento.id;
-    this.processService.registrarBD(idDocumentoCxp, { idEmpresa: this.idEmpresa, idUsuario: idUsuario }).subscribe({
+    this.processService.registrarBD(idDocumentoCxp, {
+      idEmpresa: this.idEmpresa,
+      idUsuario: idUsuario,
+      ...(idCentroCosto != null ? { idCentroCosto } : {}),
+    }).subscribe({
       next: (resp) => {
         this.procesando.set(false);
         if (resp?.requiereProductos) {
           this.documentoCxpPendiente = detalle.documento;
+          this.centroCostoPendiente = idCentroCosto;
           this.productosNuevos = (resp.productosNuevos || []).map((p: ProductoNuevo) => ({ ...p, idGrupo: undefined }));
           this.requiereProductos.set(true);
           this.processService.getGruposProducto().subscribe({
@@ -261,7 +287,7 @@ export class BandejaElectronicaComponent implements OnInit {
           this.recargarDetalle();
         }
       },
-      error: (err) => { this.procesando.set(false); this.mostrarError('Error al registrar: ' + this.extraerMensajeError(err)); },
+      error: (err) => { this.procesando.set(false); this.mostrarError(mensajeErrorGuardadoFicha(err, 'Error al registrar')); },
     });
   }
 
@@ -278,11 +304,13 @@ export class BandejaElectronicaComponent implements OnInit {
       idEmpresa: this.idEmpresa,
       idUsuario: idUsuario,
       productosConGrupo: this.productosNuevos,
+      ...(this.centroCostoPendiente != null ? { idCentroCosto: this.centroCostoPendiente } : {}),
     }).subscribe({
       next: (resp) => {
         this.procesando.set(false);
         this.requiereProductos.set(false);
         this.documentoCxpPendiente = null;
+        this.centroCostoPendiente = null;
         this.mostrarExito(`Registrado: ${resp?.mensaje || 'OK'}`);
         this.recargarDetalle();
       },

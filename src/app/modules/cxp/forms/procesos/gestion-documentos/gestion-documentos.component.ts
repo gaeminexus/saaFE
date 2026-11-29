@@ -28,6 +28,7 @@ import { CargaArchivoTxtService } from '../../../service/carga-archivo-txt.servi
 import { CargaDocumentosService } from '../../../service/carga-documentos.service';
 import { DocumentoCxpService } from '../../../service/documento-cxp.service';
 import { ClasificarProductosDialogComponent, ClasificarProductosDialogResult } from '../dialogs/clasificar-productos-dialog/clasificar-productos-dialog.component';
+import { CentroCostoDialogComponent, CentroCostoDialogResult } from '../../../../../shared/components/centro-costo-dialog/centro-costo-dialog.component';
 import { RegistrarDocumentoDialogComponent, RegistrarDocumentoDialogResult } from '../dialogs/registrar-documento-dialog/registrar-documento-dialog.component';
 import { SubirXmlDialogComponent, SubirXmlDialogResult } from '../dialogs/subir-xml-dialog/subir-xml-dialog.component';
 import { ReembolsosFacturaComponent } from '../reembolsos-factura/reembolsos-factura.component';
@@ -578,8 +579,23 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
     if (idUsuario == null) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
     const idCarga = this.cargaTxtSeleccionada();
     if (!idCarga) { this.mostrarError('Seleccione una carga TXT.'); return; }
+    // N-8 (b2): el centro de costo se pide antes de registrar y se aplica a TODOS los documentos del lote.
+    this.dialog.open(CentroCostoDialogComponent, {
+      width: '480px',
+      maxWidth: '95vw',
+      data: {
+        titulo: 'Registrar y contabilizar la carga',
+        aviso: 'El centro de costo elegido se aplica a todos los documentos del lote. Un documento que necesite otro centro se registra solo, desde su fila.',
+        textoConfirmar: 'Registrar y contabilizar',
+      },
+    }).afterClosed().subscribe((res: CentroCostoDialogResult | null) => {
+      if (res) this.lanzarRegistroLote(idCarga, idUsuario, res.idCentroCosto);
+    });
+  }
+
+  private lanzarRegistroLote(idCarga: number, idUsuario: number, idCentroCosto: number | null): void {
     this.lanzandoLote.set(true);
-    this.processService.registrarLote(idCarga, { idEmpresa: this.idEmpresa, idUsuario: idUsuario }).subscribe({
+    this.processService.registrarLote(idCarga, { idEmpresa: this.idEmpresa, idUsuario: idUsuario, ...(idCentroCosto != null ? { idCentroCosto } : {}) }).subscribe({
       next: (resp: any) => {
         this.lanzandoLote.set(false);
         const detalle = resp?.aProcesar != null
@@ -1056,6 +1072,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       esIntermediario: opciones.esIntermediario || undefined,
       idProductoIntermediario: opciones.esIntermediario ? (opciones.idProductoIntermediario ?? undefined) : undefined,
       observacionAdicional: opciones.observacionAdicional || undefined,
+      ...(opciones.idCentroCosto != null ? { idCentroCosto: opciones.idCentroCosto } : {}),
     }).subscribe({
       next: (resp) => {
         this.procesando.set(false);

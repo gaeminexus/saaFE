@@ -100,6 +100,8 @@
         <input matInput [(ngModel)]="form.autorizacion" maxlength="49" />
       </mat-form-field>
 
+      <app-selector-centro-costo class="nvcm-full" [(value)]="idCentroCosto" [requerido]="true" [(obligatorio)]="centroObligatorio" />
+
       <mat-form-field appearance="outline" class="nvcm-full">
         <mat-label>Observación</mat-label>
         <textarea matInput [(ngModel)]="form.observacion" rows="2" maxlength="2000"></textarea>

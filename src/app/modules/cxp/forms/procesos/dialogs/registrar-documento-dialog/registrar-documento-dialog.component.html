@@ -5,6 +5,8 @@
 <mat-dialog-content>
   <p class="confirm-texto">¿Registrar en BD el documento <strong>{{ data.documento.serieComprobante }}</strong>?</p>
 
+  <app-selector-centro-costo [(value)]="idCentroCosto" [requerido]="true" [(obligatorio)]="centroObligatorio" />
+
   <div class="intermediario-row">
     <mat-checkbox [ngModel]="esIntermediario" (ngModelChange)="onToggleIntermediario($event)">
       Factura de intermediario

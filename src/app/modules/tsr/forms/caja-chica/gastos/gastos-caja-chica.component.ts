@@ -8,6 +8,7 @@ import { GrupoProductoSelectorDialogComponent } from '../../../../../shared/comp
 import { MotivoDialogComponent, MotivoDialogData } from '../../../../../shared/components/motivo-dialog/motivo-dialog.component';
 import { TitularSelectorDialogComponent } from '../../../../../shared/components/titular-selector-dialog/titular-selector-dialog.component';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
+import { SelectorCentroCostoComponent } from '../../../../../shared/components/selector-centro-costo/selector-centro-costo.component';
 import { SaldoFactura } from '../../../../../shared/model/pagos-cobros/catalogos-aplicacion-pago';
 import { AppStateService } from '../../../../../shared/services/app-state.service';
 import { ExportService } from '../../../../../shared/services/export.service';
@@ -63,7 +64,7 @@ const TIPO_MOVIMIENTO_INFO: Record<number, { texto: string; icono: string }> = {
 @Component({
   selector: 'app-gastos-caja-chica',
   standalone: true,
-  imports: [CommonModule, FormsModule, MaterialFormModule],
+  imports: [CommonModule, FormsModule, MaterialFormModule, SelectorCentroCostoComponent],
   templateUrl: './gastos-caja-chica.component.html',
   styleUrl: './gastos-caja-chica.component.scss',
 })
@@ -421,8 +422,14 @@ export class GastosCajaChicaComponent implements OnInit {
     return '';
   }
 
+  /** N-8 (b2): centro de costo del gasto (requerido). Se conserva entre gastos seguidos de la misma caja. */
+  formIdCentroCosto: number | null = null;
+  /** `saa.cxp.centroCostoObligatorio` (lo carga el selector). */
+  centroObligatorio = false;
+
   get puedeGuardar(): boolean {
     return !!this.cajaSeleccionada()
+      && (!this.centroObligatorio || this.formIdCentroCosto != null)
       && !!this.formFecha
       && this.formValorNumerico > 0
       && !this.motivoExcedeTope
@@ -464,6 +471,7 @@ export class GastosCajaChicaComponent implements OnInit {
       observacion: this.formObservacion.trim(),
       idTitular: this.formBeneficiario()?.codigo ?? undefined,
       numeroDocumento: this.formNumeroDocumento.trim() || undefined,
+      idCentroCosto: this.formIdCentroCosto ?? undefined,
       idUsuario: this.appState.getIdUsuarioObligatorio(),
       // Con documento, la clasificación (y su cuenta contable) sale de él: idProducto ya no
       // decide nada en ese camino, así que no se manda. Sin documento, sigue igual que siempre.

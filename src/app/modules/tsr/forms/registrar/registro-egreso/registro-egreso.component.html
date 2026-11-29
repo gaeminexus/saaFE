@@ -154,6 +154,8 @@
             </mat-form-field>
           </div>
 
+          <app-selector-centro-costo class="campo-ancho" [(value)]="regIdCentroCosto" />
+
           <mat-form-field appearance="outline" class="campo-ancho">
             <mat-label>Observación</mat-label>
             <textarea matInput rows="2" [(ngModel)]="regObservacion" name="regObservacion" maxlength="2000"></textarea>
