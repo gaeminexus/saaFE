@@ -225,19 +225,24 @@
                     </mat-form-field>
                   </td>
                   <td class="celda-cuenta">
-                    @if (cuentasSugeridasPara(fila.tipoConcepto); as sugeridas) {
+                    @if (sugeridasConParte(fila.tipoConcepto); as sugeridas) {
                       @if (sugeridas.length > 0) {
                         <div class="chips-sugeridas">
-                          @for (sugerida of sugeridas; track sugerida.codigo) {
+                          @for (s of sugeridas; track s.cuenta.codigo) {
                             <button
                               mat-stroked-button
                               type="button"
                               class="chip-sugerida"
-                              [class.chip-elegida]="fila.cuentaContable?.codigo === sugerida.codigo"
-                              (click)="asignarCuenta($index, sugerida)"
-                              [matTooltip]="sugerida.cuentaContable + ' — ' + sugerida.nombre"
+                              [class.chip-elegida]="fila.cuentaContable?.codigo === s.cuenta.codigo"
+                              (click)="asignarCuenta($index, s.cuenta)"
+                              [matTooltip]="s.cuenta.cuentaContable + ' — ' + s.cuenta.nombre"
                             >
-                              Sugerida: {{ sugerida.cuentaContable }}
+                              Sugerida{{ s.parte === 'ANTERIOR' ? ' (anterior al SAA)' : s.parte === 'SAA' ? ' (SAA)' : '' }}: {{ s.cuenta.cuentaContable }}
+                            </button>
+                          }
+                          @if (puedeRepartir(fila)) {
+                            <button mat-flat-button type="button" class="chip-sugerida" (click)="repartirEntreAnteriorYSaa($index)">
+                              Repartir entre anterior y SAA
                             </button>
                           }
                         </div>
