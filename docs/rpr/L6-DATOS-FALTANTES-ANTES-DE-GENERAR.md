@@ -1,101 +1,126 @@
-# L-6 — Paso de «datos faltantes» antes de generar las G
+# L-6 — Datos faltantes: ninguna G sale definitiva mientras falte un dato del partícipe
 
-**Equipo 2 (`omen-saa-2`), 2026-11-28.** Pedido del líder: versión de producción del lunes 30-nov
-(`AUDITORIA-CONTROLES-VERSION-PRODUCCION.md` §3.1 L-6, filas J10, I03 e I04). Rama BE `omen2-l6-datos-faltantes`
-y rama FE `omen2-l6-fe-datos-faltantes`. Lo integra `omen-saa-1-arb`.
+**Equipo 2 (`omen-saa-2`), 2026-11-28. Reescrito el mismo día tras la medición del ítem 0 (ver §0).** Pedido del
+líder: versión de producción del lunes 30-nov (`AUDITORIA-CONTROLES-VERSION-PRODUCCION.md` §3.1 L-6, filas J10,
+I03 e I04). Rama BE `omen2-l6-datos-faltantes` (trae L-3 y L-5); rama FE `omen2-l6-fe-datos-faltantes`. Lo
+integra `omen-saa-1-arb`. **Integrar L-6 trae L-3 y L-5.**
 
-> ⚠️ **Esta rama se apila sobre L-3 y L-5.** Las tres tocan `GeneracionReportesServiceImpl` (L-3 y L-6), y L-6
-> usa el helper `DatosPersonalesG` de L-5. Antes de programar, el árbitro del equipo 2 mergea en esta rama
-> `omen2-l3-validacion-g-bloquea` y `omen2-l5-fuente-unica-g41-g45`, ya commiteadas. **Integrar L-6 trae L-3
-> y L-5.**
+## 0. Por qué el chequeo va DESPUÉS de generar, y no antes (decisión del árbitro)
+
+El pedido dice «antes de generar». Medido en el código por `omen-saa-2-be` (ítem 0), antes de generar no se
+puede saber exactamente quién entra a las G:
+
+- **G43:** su universo es «estaba en la CG42 del mes anterior y ya no está en la CG42 **de esta ejecución**». Esa
+  CG42 todavía no existe antes de generar.
+- **G45:** su universo sale de la CG46 **de esta ejecución**, más los garantes de la G50 y los pendientes del
+  SG45. Tampoco existe antes, y `generar()` empieza con un `delete`.
+- **G41:** reporta solo las altas y los cambios de estado del universo de la G42, no a todos. Hacer el chequeo
+  sobre la G42 completa pediría datos de partícipes que no van en el archivo.
+
+Las salidas que había eran tres, y todas malas: dejar la G43 y la G45 sin chequeo; reimplementar a mano la
+selección de los generadores, duplicando lógica de producción; o mirar las filas CGxx ya grabadas, donde la
+fecha de término de la G43 y el 01/01/2026 de la G44 ya están inventados y el faltante no se ve.
+
+**La decisión es chequear después de generar, sobre los sujetos reales de la ejecución** (sus filas CG41, CG43,
+CG44 y CG45), **pero contra el dato de origen** (ficha ENTD/PRTC, EXTR y el histórico de la G44), no contra lo
+grabado en la G. Así:
+
+- el universo es exacto: solo quien va en los archivos, sin falsos positivos y sin duplicar consultas;
+- se detecta el relleno: el chequeo mira el origen, no el valor inventado;
+- **con un faltante, la ejecución nunca queda COMPLETA**: queda en **4** (L-3). El FE la descarga solo como
+  `_PRELIMINAR` y el candado C51 rechaza el cierre. Es decir, **no sale la versión definitiva**, que es lo que
+  protege el pedido. Lo que cambia frente a la letra del pedido es que la ejecución preliminar sí se crea;
+- el circuito queda así: generar → lista de faltantes con enlace a la ficha → completar → generar otra vez. La
+  ejecución en 4 se regenera entera sola (L-3) → si no falta nada, queda en 3.
+
+⚠ **Diferencia con la prueba J-5 de la auditoría** («`/ejrc/ejecutar` definitivo se rechaza»). Con este diseño,
+`/ejrc/ejecutar` no se rechaza: genera y deja la ejecución en 4 con la lista. Se le avisa al integrador y al líder.
 
 ## 1. Servicio nuevo: `DatosFaltantesGService` (`rpr`)
 
 `@Local` `com.saa.ejb.rpr.service.DatosFaltantesGService` + `@Stateless` `...serviceImpl.DatosFaltantesGServiceImpl`.
 
-`ResultadoFaltantesG listar(Long mes, Long anio) throws Throwable`
+`ResultadoFaltantesG listar(Long codigoEjecucion) throws Throwable`, anotado
+`@TransactionAttribute(REQUIRES_NEW)`. Es de solo lectura, con el mismo motivo que `validar` en L-3: si una
+consulta falla, no debe dejar la transacción del llamador en rollback-only.
 
-### El universo: los mismos sujetos que van a entrar a las G del mes
-**No se inventa una consulta.** Se usan las mismas selecciones que usan los generadores, llamando a los mismos
-servicios o DAO con los mismos parámetros de corte:
-- **G41/G42:** los partícipes con saldo de cuenta al corte. Es la selección que arma `GeneracionG42ServiceImpl`,
-  de la que la G41 toma su universo (`g42`).
-- **G43:** los cesantes o liquidados del mes. Es la selección de `GeneracionG43ServiceImpl`.
-- **G44:** los jubilados. Es la selección de `GeneracionG44ServiceImpl`.
-- **G45/G46:** los sujetos de crédito del mes. Es la selección de `GeneracionG45ServiceImpl`.
+### Sujetos y qué se marca
 
-Si alguna de esas selecciones solo existe **dentro** del método `generar` y no se puede llamar sin grabar nada,
-se extrae a un método de lectura sin cambiar su lógica. Si extraerla obliga a cambiar la lógica, **parar y
-reportar**: no se duplica la consulta a mano.
+| Estructura | Sujetos (filas de la ejecución) | Campo | Faltante si… (contra el ORIGEN) |
+|---|---|---|---|
+| G41 | `CG41` del detalle G41: entidad por `CG41IDPR` | `FECHA_NACIMIENTO`, `GENERO`, `ESTADO_CIVIL` | `DatosPersonalesG.fechaNacimiento / genero / estadoCivil(ficha, EXTR)` da nulo |
+| G41 | ídem | `FECHA_INGRESO_FONDO` | `DatosPersonalesG.fechaIngreso(PRTCFCIF, selectFechaPrimerAporte)` da nulo |
+| G45 | `CG45` del detalle G45: entidad por `CG45IDSJ` | `FECHA_NACIMIENTO`, `GENERO`, `ESTADO_CIVIL` | ídem, con `DatosPersonalesG` |
+| G43 | `CG43` del detalle G43: entidad por `CG43IDPR` | `FECHA_SALIDA` | `PRTC.PRTCFCSL` es nula **o** no es anterior a `CG43FCLQ`, la fecha de liquidación de la fila. Son exactamente los dos casos en que `GeneracionG43ServiceImpl` (~l.213-218) inventa la fecha de término como liquidación − 1 |
+| G44 | `CG44` del detalle G44: cédula `CG44IDJB` | `FECHA_JUBILACION` | la fecha del histórico (`historicoG44Service.selectByIdentificacion(cédula)`, `HistoricoG44.getFechaJubilacion()`) es nula, vacía o no parsea con **la misma lista de formatos** que usa la G44 para esa clase de sujeto. Es exactamente el caso en que pone 01/01/2026 |
 
-### Qué se marca como faltante
-
-| Estructuras | Campo (`campo`) | Faltante si… |
-|---|---|---|
-| G41, G45 | `FECHA_NACIMIENTO` | `DatosPersonalesG.fechaNacimiento(ficha, extr)` da nulo (vacía, de relleno antes de 1901 o futura, en la ficha y en EXTR) |
-| G41, G45 | `GENERO` | `DatosPersonalesG.genero(...)` da nulo |
-| G41, G45 | `ESTADO_CIVIL` | `DatosPersonalesG.estadoCivil(...)` da nulo |
-| G41 | `FECHA_INGRESO_FONDO` | `DatosPersonalesG.fechaIngreso(prtcfcif, primerAporte)` da nulo: sin `PRTCFCIF` **y** sin aportes |
-| G43 | `FECHA_SALIDA` | `PRTC.PRTCFCSL` nula: la G43 inventaría la fecha de término como la de liquidación menos un día (`GeneracionG43ServiceImpl` ~l.218) |
-| G44 | `FECHA_JUBILACION` | la fecha de jubilación que lee la G44 es nula: la G44 pondría el relleno 01/01/2026 (`GeneracionG44ServiceImpl` ~l.198-207 y ~l.333-342) |
-
-- Un partícipe que entra a varias G sale **una vez por campo**, con todas sus estructuras en `estructuras`.
-- No se agrega ninguna otra regla, como ubicación o patrimonio: son prioridad 2 (J11).
-- Los datos se resuelven con **la misma regla** que usan los generadores tras el L-5. Así, lo que lista el paso
-  de faltantes es exactamente lo que saldría vacío en la G.
+- **El parser de la G44:** se extrae de `GeneracionG44ServiceImpl` a un método `static` que reciba la lista de
+  formatos como parámetro, porque hay dos listas: 7 formatos para jubilados y 6 para ex-jubilados. La G44 lo llama
+  con su lista de siempre, **sin cambiar su comportamiento**. El chequeo usa la de jubilados para los de
+  `selectByIdEstado(JUBILADO_COMPLEMENTARIO)` y la de ex-jubilados para los demás. Si distinguirlo desde la fila
+  CG44 no es posible, se usa la lista de jubilados y se deja anotado.
+- **Entidad desde la identificación:** la misma consulta que ya usan los generadores
+  (`entidadService.selectByNumeroIdentificacion` o el `min(ENTDCDGO)` de la validación). Si hay varias entidades,
+  se toma la de menor código, igual que hoy. Sin entidad, el chequeo usa solo EXTR.
+- Un partícipe que aparece en varias G sale **una vez por campo**, con todas sus estructuras. El orden es
+  `razonSocial` y después `campo`.
+- **Mes de 2025 en la G44:** ahí el generador **omite** al sujeto sin fecha en vez de ponerle el relleno, así que
+  no hay fila CG44 y el chequeo no lo ve. Es una limitación conocida y queda anotada; producción genera 2026 en
+  adelante.
 
 ## 2. Contrato de API
 
-### `GET /rest/ejrc/faltantes/{mes}/{anio}` (nuevo, en `EjecucionReporteRest`)
-200:
+### `GET /rest/ejrc/faltantes/{codigo}` (nuevo, en `EjecucionReporteRest`)
+Se consulta por ejecución, con el mismo estilo que `/validar/{codigo}`. 200:
 ```json
 {
-  "mes": 7, "anio": 2026,
+  "codigoEjecucion": 867, "mes": 7, "anio": 2026,
   "totalParticipes": 2,
   "totalCampos": 3,
   "faltantes": [
     { "codigoEntidad": 5160, "razonSocial": "…", "estructuras": ["G41", "G45"],
       "campo": "FECHA_NACIMIENTO", "descripcion": "Fecha de nacimiento vacía o de relleno (ficha y EXTR)" },
-    { "codigoEntidad": 5160, "razonSocial": "…", "estructuras": ["G41"],
-      "campo": "FECHA_INGRESO_FONDO", "descripcion": "Sin fecha de ingreso al fondo ni aportes" }
+    { "codigoEntidad": null, "razonSocial": null, "estructuras": ["G44"],
+      "campo": "FECHA_JUBILACION", "descripcion": "Sin fecha de jubilación en el histórico: la G44 puso 01/01/2026" }
   ]
 }
 ```
-- Una lista vacía es que no falta nada. Se ordena por `razonSocial` y después por `campo`.
-- Va `razonSocial` y **no** la cédula: la pantalla la necesita para que el usuario sepa a quién abrir. El
-  `codigoEntidad` es lo que usa el enlace a la ficha.
-- Si falla: 500 con texto plano `Error al listar datos faltantes: …`.
+- Una lista vacía es que no falta nada.
+- `codigoEntidad` puede venir nulo, por ejemplo un ex-jubilado de la G44 sin ENTD. En ese caso el FE no pone enlace.
+- No va la cédula.
+- Si falla: 500 con `Error al listar datos faltantes: …`.
 
-### `POST /rest/ejrc/ejecutar` (cambia)
-El cuerpo suma un campo: `{ "mes", "anio", "usuario", "regenerar", "preliminar": false }`.
-- Sin `preliminar`, o con `preliminar` en `false`: antes de generar (después del C17,
-  `GeneracionReportesServiceImpl` ~l.59), llama a `listar`. Si `totalCampos > 0`, **no genera nada** y responde
-  **400** con
-  `DATOS_FALTANTES: 3 dato(s) faltante(s) en 2 participe(s); ver GET /ejrc/faltantes/7/2026`.
-- Si `listar` lanza una excepción, tampoco genera: **500** con `No se pudo verificar los datos faltantes: …`.
-  Falla cerrado.
-- Con `preliminar: true`: genera igual. Si había faltantes, la ejecución queda en **4** (CON ERRORES DE
-  VALIDACIÓN, del L-3) **aunque la validación previa dé 0 errores**, y sus observaciones empiezan con
-  `PRELIMINAR: N dato(s) faltante(s). `. Para el FE, una ejecución en 4 se descarga solo con `_PRELIMINAR` (L-3).
-- El caso «ya fueron generados» (estado 3) no cambia.
+### `POST /rest/ejrc/ejecutar`: el cuerpo NO cambia
+`{ "mes", "anio", "usuario", "regenerar" }`. En el paso 7 de `GeneracionReportesServiceImpl`, cuando todos los
+reportes salieron bien, se corren **la validación (L-3) y `listar` (L-6)**:
+
+- **Estado 3**: solo sin ningún ERROR de validación **y** con `totalCampos == 0`.
+- **Estado 4** en cualquier otro caso, incluido que `listar` lance una excepción: falla cerrado.
+- Con faltantes, las observaciones llevan, **antes** del resumen de la validación,
+  `DATOS FALTANTES: N dato(s) en M participe(s); ver GET /ejrc/faltantes/{codigo}. `. Si `listar` falló, llevan
+  `no se pudo verificar los datos faltantes: …`.
+- El campo `preliminar` y la respuesta 400 `DATOS_FALTANTES` de la versión anterior de este diseño **se
+  descartan**.
 
 ## 3. Frontend (pantalla Super de Bancos, `saaFE/src/app/modules/rpr/forms/reportes-super-bancos/`)
-- Al elegir el mes, o con un botón «Revisar datos faltantes», llama a `GET /ejrc/faltantes/{mes}/{anio}`.
-- Muestra la tabla: razón social, estructuras, campo y descripción, con un enlace por fila a la ficha del
-  partícipe. El enlace usa la ruta existente de edición de entidad (`crd/.../entidad-edit` con su resolver), con
-  `codigoEntidad`. No se inventa una ruta nueva.
-- Si hay faltantes:
-  - «Generar» queda deshabilitado, con el texto «Faltan N datos de M partícipes: complételos o genere una versión
-    preliminar»;
-  - aparece «Generar preliminar», que manda `preliminar: true` y pide confirmación.
-- Si `POST /ejrc/ejecutar` devuelve 400 `DATOS_FALTANTES`, el FE recarga la lista y la muestra; no es un error
-  genérico.
+- Cuando hay una ejecución cargada, el FE llama a `GET /ejrc/faltantes/{codigo}`. Lo hace después de generar y al
+  consultar, junto con `/ejrc/validar/{codigo}` de L-3.
+- Si hay faltantes, la pantalla muestra:
+  - una tabla con razón social, estructuras, campo y descripción, con un enlace por fila a la ficha cuando hay
+    `codigoEntidad`. El enlace usa la ruta existente de edición de entidad (`entidad-edit` con su resolver);
+  - el aviso «Faltan N datos de M partícipes: complételos y vuelva a generar. Mientras tanto las G solo se
+    descargan como preliminares».
+- La descarga se rige por la regla de L-3: con el estado 4 sale `_PRELIMINAR`.
+- «Generar» sigue habilitado, porque regenerar es justamente lo que limpia el 4.
 
 ## 4. Pruebas
-- **Del líder (§4 J-5):** borrar la fecha de nacimiento del partícipe de prueba en su copia. El paso lo lista, y
-  `/ejrc/ejecutar` sin `preliminar` responde 400 y no crea ninguna ejecución. Con el dato completo, genera.
-- **Riesgo para la regresión:** si julio tiene jubilados sin fecha de jubilación (el relleno 01/01/2026) o
-  cesantes sin fecha de salida, el paso los lista y la generación **definitiva** de julio se rechaza. Es el
-  comportamiento pedido, pero cambia la regresión común: o se completan esos datos en la copia, o se genera con
-  `preliminar: true`. **Hay que decírselo al líder antes de que corra la regresión.**
+- **Sin framework:** la agrupación por partícipe y campo, el armado del texto de las observaciones y el parser de
+  la G44 con las dos listas. Hay que mostrar que da lo mismo que antes para cada formato de cada lista.
+- **Del líder, adaptada de J-5:** borrar la fecha de nacimiento del partícipe de prueba en su copia y generar. La
+  ejecución queda en 4, `/ejrc/faltantes/{codigo}` lo lista con el campo y el FE descarga solo `_PRELIMINAR`.
+  Después se completa el dato y se genera otra vez: la ejecución se regenera sola y queda en 3.
+- **Riesgo para la regresión:** si julio tiene jubilados sin fecha en el histórico (con el relleno 01/01/2026) o
+  cesantes sin fecha de salida anterior a la liquidación, julio queda en 4 y el candado lo rechaza. Es el
+  comportamiento pedido, pero cambia la regresión común: hay que completar esos datos en la copia. **Se le dice al
+  líder antes de que corra la regresión.**
 - `mvn -o -q compile`.
