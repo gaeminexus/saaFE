@@ -84,6 +84,19 @@ El ingreso de tesorería no lleva centro: no es gasto.
 - Se usa en las cinco pantallas. Es **requerido** en compras y en caja chica.
 - Un 400 que empiece con `CENTRO_COSTO_OBLIGATORIO` o `CENTRO_COSTO_INVALIDO` se muestra tal cual.
 
+### La obligatoriedad la gobierna el BE también en el FE (pedido del integrador, 2026-11-28)
+Para que contabilidad no se trabe el lunes si las naturalezas con `manejaCentroCosto = 1` no están bien configuradas en
+la base unificada:
+- **Endpoint nuevo** `GET /rest/cncs/obligatorio` en el REST de centros de costo (`cnt`). Es un método aditivo, sin
+  tocar los demás, y responde 200 `{"obligatorio": true|false}` = `saa.cxp.centroCostoObligatorio`. Una sola propiedad
+  gobierna compras, gastos y asiento manual.
+- **El FE** consulta ese endpoint al abrir cada pantalla:
+  - asiento manual (b1): la validación al agregar al grid y al grabar corre **solo si `obligatorio` es true**;
+  - selectores de (b2): son **requeridos solo si `obligatorio` es true**. Si es false, son opcionales, pero si se elige
+    un centro igual viaja.
+  - Si el endpoint falla, se trata como `false`: no se bloquea la operación por una falla de lectura, y el backend sigue
+    siendo la última palabra cuando la propiedad está encendida.
+
 ⚠ **Orden de despliegue: el FE va junto con el BE o después, nunca antes.** Si el DTO del backend es una entidad,
 Jackson rechaza un campo desconocido (`idCentroCosto`).
 
