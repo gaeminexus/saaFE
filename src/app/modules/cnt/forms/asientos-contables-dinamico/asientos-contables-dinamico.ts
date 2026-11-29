@@ -9,6 +9,7 @@ import { map, startWith } from 'rxjs/operators';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, AfterViewInit, AfterViewChecked, ViewChild, ElementRef } from '@angular/core';
 import {
+  AbstractControl,
   FormArray,
   FormBuilder,
   FormGroup,
@@ -164,9 +165,19 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
     private periodoService: PeriodoService
   ) {}
 
+  /**
+   * N-8 (b1): `saa.cxp.centroCostoObligatorio`, leído de `GET /cncs/obligatorio` al abrir la pantalla (si falla,
+   * false). El bloqueo al agregar, la validación al grabar y las marcas de «Requerido» corren SOLO si es true.
+   */
+  centroObligatorio = false;
+
   ngOnInit(): void {
     this.initializeForm();
     this.cargarRubros();
+    this.centroCostoService.obligatorio().subscribe((o) => {
+      this.centroObligatorio = o;
+      this.actualizarGridDetalles();
+    });
 
     // Cargar datos paralelos
     Promise.all([this.cargarCuentasPlan(), this.cargarCentrosCosto()]).then(() => {
@@ -601,13 +612,32 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
   }
 
   private createCuentaGroup(): FormGroup {
-    return this.fb.group({
+    const grupo = this.fb.group({
       cuenta: [null], // No requerido - permite asientos incompletos
       cuentaBusqueda: [''], // Campo para autocomplete
       valor: [0], // No requerido - permite asientos incompletos
-      centroCosto: [null], // Centro de costo opcional
+      centroCosto: [null], // Obligatorio solo si la cuenta de la fila maneja centro de costo (ver aplicarRequisitoCentroCosto)
       descripcion: [''], // Descripción del detalle (inicialmente nombre de la cuenta)
     });
+    // N-8 (b1): al elegir, cambiar o limpiar la cuenta de la fila, el centro pasa a ser (o deja de ser) requerido.
+    grupo.get('cuenta')!.valueChanges.subscribe(() => this.aplicarRequisitoCentroCosto(grupo));
+    return grupo;
+  }
+
+  /**
+   * N-8 (b1): `centroCosto` lleva Validators.required cuando la cuenta de la fila requiere centro de costo
+   * (criterio que ya usa la pantalla: naturalezaCuenta.manejaCentroCosto === 1) y se le quita cuando no.
+   */
+  private aplicarRequisitoCentroCosto(grupo: AbstractControl): void {
+    const centro = grupo.get('centroCosto');
+    if (!centro) return;
+    const cuenta = grupo.get('cuenta')?.value as PlanCuenta | null;
+    if (this.centroObligatorio && cuenta && this.cuentaRequiereCentroCosto(cuenta)) {
+      centro.setValidators([Validators.required]);
+    } else {
+      centro.clearValidators();
+    }
+    centro.updateValueAndValidity({ emitEvent: false });
   }
 
   get cuentasDebe(): FormArray {
@@ -692,6 +722,20 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
         duration: 3000,
         horizontalPosition: 'center',
         verticalPosition: 'top',
+      });
+      return;
+    }
+
+    // N-8 (b1): una cuenta que maneja centro de costo no entra al grid sin él (la celda del grid es de solo
+    // lectura: después no habría cómo agregarlo). El control queda touched para que salga el mat-error.
+    if (this.centroObligatorio && this.cuentaRequiereCentroCosto(cuenta) && !centroCosto) {
+      this.aplicarRequisitoCentroCosto(ultimoControl);
+      ultimoControl.get('centroCosto')?.markAsTouched();
+      this.snackBar.open(`La cuenta ${cuenta.nombre} requiere centro de costo`, 'Cerrar', {
+        duration: 4000,
+        horizontalPosition: 'center',
+        verticalPosition: 'top',
+        panelClass: ['error-snackbar'],
       });
       return;
     }
@@ -1002,6 +1046,22 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
       return;
     }
 
+    // N-8 (b1): las líneas cuya cuenta maneja centro de costo no se envían sin él.
+    const validacionCentros = this.validarCentrosCostos();
+    if (!validacionCentros.valido) {
+      this.snackBar.open(
+        `Centro de costo requerido: ${validacionCentros.errores.join('; ')}`,
+        'Cerrar',
+        {
+          duration: 8000,
+          horizontalPosition: 'center',
+          verticalPosition: 'top',
+          panelClass: ['error-snackbar'],
+        }
+      );
+      return;
+    }
+
     // Advertir si el asiento no está balanceado, pero permitir guardarlo como INCOMPLETO
     if (this.diferencia !== 0) {      this.snackBar.open(
         `📝 Guardando asiento INCOMPLETO. Debe: $${this.totalDebe.toFixed(
@@ -1075,8 +1135,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
         this.grabarDetallesDelAsiento(response.codigo);
       },
       error: (error) => {        this.loading = false;
-        const errorMsg = mensajeDeError(error, 'Error desconocido al guardar');
-        this.snackBar.open(`❌ Error al crear asiento: ${errorMsg}`, 'Cerrar', {
+        this.snackBar.open(this.textoError(error, '❌ Error al crear asiento: ', 'Error desconocido al guardar'), 'Cerrar', {
           duration: 5000,
           horizontalPosition: 'center',
           verticalPosition: 'top',
@@ -1285,7 +1344,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
           }
         },
         error: (error: any) => {
-          erroresDetalle.push(`Detalle: ${error?.message || 'Desconocido'}`);
+          erroresDetalle.push(this.textoErrorDetalle(error, 'Detalle'));
           checkFinalizacion();
         },
       });
@@ -1494,7 +1553,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
           }
         },
         error: (error) => {
-          errores.push(`Error creando: ${error?.message || 'Desconocido'}`);          verificarComplecion();
+          errores.push(this.textoErrorDetalle(error, 'Error creando'));          verificarComplecion();
         },
       });
     });
@@ -1525,7 +1584,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
           }
         },
         error: (error) => {
-          errores.push(`Error actualizando: ${error?.message || 'Desconocido'}`);          verificarComplecion();
+          errores.push(this.textoErrorDetalle(error, 'Error actualizando'));          verificarComplecion();
         },
       });
     });
@@ -1568,6 +1627,11 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
     }
   }
 
+  /** N-8 (b1): la línea del grid tiene una cuenta que maneja centro de costo y no trae ninguno. */
+  private lineaSinCentroRequerido(item: CuentaItem): boolean {
+    return this.centroObligatorio && !!item.cuenta && this.cuentaRequiereCentroCosto(item.cuenta) && !item.centroCosto;
+  }
+
   /**
    * Actualiza el grid de detalles combinando cuentas debe y haber
    */
@@ -1582,6 +1646,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
         centroCosto: cuenta.centroCosto
           ? `${cuenta.centroCosto.numero} - ${cuenta.centroCosto.nombre}`
           : '',
+        sinCentro: this.lineaSinCentroRequerido(cuenta),
         debe: cuenta.valor,
         haber: 0,
         tipo: 'DEBE',
@@ -1598,6 +1663,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
         centroCosto: cuenta.centroCosto
           ? `${cuenta.centroCosto.numero} - ${cuenta.centroCosto.nombre}`
           : '',
+        sinCentro: this.lineaSinCentroRequerido(cuenta),
         debe: 0,
         haber: cuenta.valor,
         tipo: 'HABER',
@@ -1935,6 +2001,23 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
     }    return new Date(); // Fallback a fecha actual
   }
 
+  /** Errores por detalle: igual que antes (`prefijo: message`) salvo CENTRO_COSTO_OBLIGATORIO, que va tal cual. */
+  private textoErrorDetalle(error: any, prefijo: string): string {
+    const mensaje = mensajeDeError(error, '');
+    if (/^CENTRO_COSTO_OBLIGATORIO/.test(mensaje)) return mensaje;
+    return `${prefijo}: ${error?.message || 'Desconocido'}`;
+  }
+
+  /**
+   * N-8 (b1): un 400 `CENTRO_COSTO_OBLIGATORIO: …` del backend se muestra TAL CUAL, sin prefijo.
+   * Cualquier otro error conserva el prefijo y el texto que ya mostraba la pantalla.
+   */
+  private textoError(error: any, prefijo: string, porDefecto: string): string {
+    const mensaje = mensajeDeError(error, '');
+    if (/^CENTRO_COSTO_OBLIGATORIO/.test(mensaje)) return mensaje;
+    return `${prefijo}${mensaje || porDefecto}`;
+  }
+
   /**
    * Verifica si una cuenta requiere centro de costos basándose en su naturaleza
    */
@@ -2040,26 +2123,42 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
    */
   validarCentrosCostos(): { valido: boolean; errores: string[] } {
     const errores: string[] = [];
+    // N-8 (b1): sin la propiedad en el backend el centro no es obligatorio y no se valida nada aquí.
+    if (!this.centroObligatorio) return { valido: true, errores };
 
-    // Validar cuentas del DEBE
-    this.cuentasDebe.controls.forEach((control, index) => {
-      const cuenta = control.get('cuenta')?.value;
-      const centroCosto = control.get('centroCosto')?.value;
+    // Las líneas que se graban salen del GRID (cuentasDebeGrid/cuentasHaberGrid); los FormArrays solo son el
+    // respaldo cuando los dos grids están vacíos (ver grabarDetallesDelAsiento). Se revisa lo que de verdad se envía.
+    const hayGrid = this.cuentasDebeGrid.length > 0 || this.cuentasHaberGrid.length > 0;
+    if (hayGrid) {
+      const revisarGrid = (items: CuentaItem[], tipo: 'DEBE' | 'HABER') => {
+        items.forEach((item, index) => {
+          if (item?.cuenta && item.valor > 0 && this.cuentaRequiereCentroCosto(item.cuenta) && !item.centroCosto) {
+            errores.push(`${tipo} [${index + 1}] "${item.cuenta.nombre}" requiere centro de costos`);
+          }
+        });
+      };
+      revisarGrid(this.cuentasDebeGrid, 'DEBE');
+      revisarGrid(this.cuentasHaberGrid, 'HABER');
+    } else {
+      // Respaldo: filas del formulario. Se marcan para que se vea el mat-error 'required'.
+      const revisarForm = (formArray: FormArray, tipo: 'DEBE' | 'HABER') => {
+        formArray.controls.forEach((control, index) => {
+          const cuenta = control.get('cuenta')?.value;
+          const centroCosto = control.get('centroCosto')?.value;
 
-      if (cuenta && this.cuentaRequiereCentroCosto(cuenta) && !centroCosto) {
-        errores.push(`DEBE [${index + 1}] "${cuenta.nombre}" requiere centro de costos`);
-      }
-    });
+          if (cuenta && this.cuentaRequiereCentroCosto(cuenta) && !centroCosto) {
+            errores.push(`${tipo} [${index + 1}] "${cuenta.nombre}" requiere centro de costos`);
+            this.aplicarRequisitoCentroCosto(control);
+            control.get('centroCosto')?.markAsTouched();
+          }
+        });
+      };
+      revisarForm(this.cuentasDebe, 'DEBE');
+      revisarForm(this.cuentasHaber, 'HABER');
+    }
 
-    // Validar cuentas del HABER
-    this.cuentasHaber.controls.forEach((control, index) => {
-      const cuenta = control.get('cuenta')?.value;
-      const centroCosto = control.get('centroCosto')?.value;
-
-      if (cuenta && this.cuentaRequiereCentroCosto(cuenta) && !centroCosto) {
-        errores.push(`HABER [${index + 1}] "${cuenta.nombre}" requiere centro de costos`);
-      }
-    });
+    // Marca visual: las líneas del grid sin el centro que su cuenta exige se rotulan «Requerido».
+    this.actualizarGridDetalles();
 
     return {
       valido: errores.length === 0,
@@ -2435,8 +2534,7 @@ export class AsientosContablesDinamico implements OnInit, AfterViewInit, AfterVi
       },
       error: (error: any) => {
         this.loading = false;
-        const errorMsg = mensajeDeError(error, 'Error desconocido');
-        this.snackBar.open(`❌ Error al confirmar asiento: ${errorMsg}`, 'Cerrar', {
+        this.snackBar.open(this.textoError(error, '❌ Error al confirmar asiento: ', 'Error desconocido'), 'Cerrar', {
           duration: 5000,
           panelClass: ['error-snackbar']
         });
