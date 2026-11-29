@@ -440,13 +440,13 @@ export class PrestamoEditComponent implements OnInit {
     plazo: [null as number | null, Validators.required],
     // Solo PRENDARIO/HIPOTECARIO (§8): el validador se pone y se quita en `sincronizarGarantia()`.
     valorAsegurado: [null as number | null],
-    // K02: avalúo del bien. Solo HIPOTECARIO: el validador se pone y se quita en `sincronizarGarantia()`.
+    // K02: avalúo del bien. Solo PRENDARIO/HIPOTECARIO: el validador se pone y se quita en `sincronizarGarantia()`.
     valorGarantia: [null as number | null],
   });
 
   /** El producto elegido es de familia PRENDARIO o HIPOTECARIO (por el nombre de su tipo de préstamo). */
   requiereValorAsegurado = signal<boolean>(false);
-  /** K02: el producto elegido es HIPOTECARIO (no prendario): ahí el avalúo del bien es obligatorio. */
+  /** K02: el producto elegido es HIPOTECARIO o PRENDARIO: ahí el avalúo del bien (inmueble o vehículo) es obligatorio. */
   requiereAvaluo = signal<boolean>(false);
   /** K01: valor de la garantía del préstamo original de la sustitución (si aplica); precarga el avalúo del nuevo hipotecario. */
   garantiaOriginal = signal<number | null>(null);
@@ -552,7 +552,8 @@ export class PrestamoEditComponent implements OnInit {
 
     this.requiereValorAsegurado.set(requiere);
     const controlAvaluo = this.form.controls.valorGarantia;
-    const esHipotecario = nombreTipo.includes('HIPOTECARIO');
+    // K01/K02: el avalúo (valor del bien: inmueble o vehículo) aplica a PRENDARIO e HIPOTECARIO.
+    const esHipotecario = requiere;
     this.requiereAvaluo.set(esHipotecario);
     if (esHipotecario) {
       controlAvaluo.setValidators([Validators.required, Validators.min(0.01)]);
@@ -868,7 +869,7 @@ export class PrestamoEditComponent implements OnInit {
       firmadoTitular: 0,
       // §8: solo prendario/hipotecario; en un quirografario no se envía.
       ...(this.requiereValorAsegurado() ? { valorAsegurado: v.valorAsegurado } : {}),
-      // K02: avalúo solo en hipotecario, con 2 decimales.
+      // K02: avalúo solo en prendario/hipotecario, con 2 decimales.
       ...(this.requiereAvaluo() ? { valorGarantia: Math.round(Number(v.valorGarantia) * 100) / 100 } : {}),
       // Solo en el alta con R o N. VS, reestructurado/esNovacion/montoNovacion los escribe el servidor.
       ...(this.esReestructuracionONovacion() && this.originalSeleccionado()
