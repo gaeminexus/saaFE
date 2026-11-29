@@ -50,6 +50,56 @@ tiene dónde corregirlo. Por eso (b) se parte en dos:
 
   Sin una de las dos, (b2) no se programa.
 
+### ✅ (b2) DECIDIDO por el usuario, 2026-11-28: selector de centro de costo por documento, en todas las pantallas necesarias
+El (b1) del asiento manual también entra con el EAR.
+
+**Regla única para el BE, igual en todos los puntos:**
+- El centro **se aplica a las líneas del asiento cuya cuenta tiene `naturalezaCuenta.manejaCentroCosto = 1`**. Es el
+  mismo criterio de (b1) y del FE del asiento manual. Las demás líneas (banco, proveedor, IVA, retenciones) quedan sin
+  centro, como hoy.
+- **Sin la propiedad** (`saa.cxp.centroCostoObligatorio=false`, por defecto): si llega `idCentroCosto`, se aplica. Si no
+  llega, el documento se graba igual que hoy. No se rechaza nada.
+- **Con la propiedad en true:** si alguna línea con `manejaCentroCosto = 1` queda sin centro, la respuesta es **400**
+  `CENTRO_COSTO_OBLIGATORIO: <documento>: N linea(s) sin centro de costo`, y no se graba nada.
+- `idCentroCosto` tiene que ser un centro **activo y de tipo 2 (movimiento)**. Si no lo es, 400
+  `CENTRO_COSTO_INVALIDO: <id>`. Esta validación corre siempre que el campo llegue.
+- Como el centro queda en las líneas (`DTAS`), `SustentoTributarioServiceImpl.centrosDelAsiento` lo ve sin cambios. El
+  sustento por centro (D-126) empieza a funcionar con datos reales.
+
+**Contrato. El nombre del campo es `idCentroCosto` (Long) en todos los puntos:**
+
+| Pantalla FE | Endpoint | Cambio en el cuerpo |
+|---|---|---|
+| cxp Gestión de Documentos y bandeja electrónica: diálogo «registrar documento» | `POST /registrarBD/{id}` | `+ idCentroCosto` |
+| cxp Carga del SRI: registrar lote | `POST /registrarLote/{idCarga}` | `+ idCentroCosto`, que se aplica a **todos** los documentos del lote. Un documento con otro centro se registra solo |
+| cxp Nota de venta / factura de compra manual | `registrarManual` (`factura-compra.service.ts:72`) | `+ idCentroCosto` a nivel de documento |
+| tsr Gastos de caja chica | `registrarGasto` | `+ idCentroCosto` |
+| tsr Registro de egreso | el endpoint de `registro-egreso` (~l.452) | `+ idCentroCosto` (opcional en el FE si ninguna línea lo necesita; lo exige el BE con la propiedad) |
+
+El ingreso de tesorería no lleva centro: no es gasto.
+
+**El FE:**
+- Un componente compartido de selección, `selector-centro-costo`, con el catálogo de `cnt/service/centro-costo.service.ts`
+  (solo activos y de tipo 2, igual que `isCentroSeleccionable` del asiento manual).
+- Se usa en las cinco pantallas. Es **requerido** en compras y en caja chica.
+- Un 400 que empiece con `CENTRO_COSTO_OBLIGATORIO` o `CENTRO_COSTO_INVALIDO` se muestra tal cual.
+
+### La obligatoriedad la gobierna el BE también en el FE (pedido del integrador, 2026-11-28)
+Para que contabilidad no se trabe el lunes si las naturalezas con `manejaCentroCosto = 1` no están bien configuradas en
+la base unificada:
+- **Endpoint nuevo** `GET /rest/cncs/obligatorio` en el REST de centros de costo (`cnt`). Es un método aditivo, sin
+  tocar los demás, y responde 200 `{"obligatorio": true|false}` = `saa.cxp.centroCostoObligatorio`. Una sola propiedad
+  gobierna compras, gastos y asiento manual.
+- **El FE** consulta ese endpoint al abrir cada pantalla:
+  - asiento manual (b1): la validación al agregar al grid y al grabar corre **solo si `obligatorio` es true**;
+  - selectores de (b2): son **requeridos solo si `obligatorio` es true**. Si es false, son opcionales, pero si se elige
+    un centro igual viaja.
+  - Si el endpoint falla, se trata como `false`: no se bloquea la operación por una falla de lectura, y el backend sigue
+    siendo la última palabra cuando la propiedad está encendida.
+
+⚠ **Orden de despliegue: el FE va junto con el BE o después, nunca antes.** Si el DTO del backend es una entidad,
+Jackson rechaza un campo desconocido (`idCentroCosto`).
+
 ### ÍTEM 0, medición antes de programar
 - **Dónde vive el centro de costo:** en las líneas del asiento (`DTAS`, como sugiere `centrosDelAsiento`) o en la
   factura. ¿Quién lo pone? ¿El FE lo manda por línea, o sale de una plantilla?
