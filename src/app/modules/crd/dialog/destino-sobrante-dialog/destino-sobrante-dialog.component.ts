@@ -18,6 +18,7 @@ import {
 } from '../../model/destino-sobrante';
 import { EstadoPrestamoOperativo } from '../../model/pagos/catalogos-pago';
 import { Prestamo } from '../../model/prestamo';
+import { DescuentoIndebidoService } from '../../service/descuento-indebido.service';
 import { DestinoSobranteService } from '../../service/destino-sobrante.service';
 import { EntidadService } from '../../service/entidad.service';
 import { PrestamoService } from '../../service/prestamo.service';
@@ -45,7 +46,8 @@ export type DestinoSobranteDialogResult = 'guardado' | 'anulado';
 })
 export class DestinoSobranteDialogComponent implements OnInit {
   readonly DESTINO = DESTINO_SOBRANTE;
-  readonly tiposAporte = [
+  /** Todos los tipos posibles; al conocer la entidad se reducen a los que el partícipe tiene (GET /cbcr/tiposAporteExcedente). */
+  tiposAporte: { codigo: number; nombre: string }[] = [
     { codigo: TIPO_APORTE_JUBILACION, nombre: 'Jubilación' },
     { codigo: TIPO_APORTE_CESANTIA, nombre: 'Cesantía' },
   ];
@@ -68,6 +70,7 @@ export class DestinoSobranteDialogComponent implements OnInit {
     private destinoService: DestinoSobranteService,
     private entidadService: EntidadService,
     private prestamoService: PrestamoService,
+    private tiposAporteService: DescuentoIndebidoService,
     private snackBar: MatSnackBar,
   ) {}
 
@@ -120,7 +123,21 @@ export class DestinoSobranteDialogComponent implements OnInit {
     });
   }
 
+  /**
+   * Solo los tipos de aporte que el partícipe tiene. Si el endpoint falla o responde vacío (propiedad del BE apagada), se dejan los
+   * dos de siempre y el BE valida al guardar: no se cambia lo que hoy funciona.
+   */
+  private filtrarTiposAporte(entidad: number): void {
+    this.tiposAporteService.tiposAporteDelParticipe(entidad).subscribe((tipos) => {
+      const propios = (tipos ?? []).map((t) => t.idTipoAporte);
+      if (!propios.length) return;
+      this.tiposAporte = this.tiposAporte.filter((t) => propios.includes(t.codigo));
+      if (this.codigoTipoAporte !== null && !propios.includes(this.codigoTipoAporte)) this.codigoTipoAporte = null;
+    });
+  }
+
   private cargarPrestamos(entidad: number): void {
+    this.filtrarTiposAporte(entidad);
     const dbEntidad = new DatosBusqueda();
     dbEntidad.asignaValorConCampoPadre(
       TipoDatosBusqueda.LONG,

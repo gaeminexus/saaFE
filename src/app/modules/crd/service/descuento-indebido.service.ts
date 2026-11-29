@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, throwError } from 'rxjs';
+import { Observable, catchError, of, throwError } from 'rxjs';
 
 import { mensajeDeError } from '../../../shared/utils/mensaje-error.util';
 import { FilaDescuentoIndebido, SolicitudMarcarDescuentoIndebido } from '../model/descuento-indebido';
@@ -21,6 +21,24 @@ export class DescuentoIndebidoService {
     return this.http
       .get<FilaDescuentoIndebido[]>(`${ServiciosCrd.RS_CRAR}/descuentoIndebido/${idCarga}`, { params })
       .pipe(catchError((e) => throwError(() => mensajeDeError(e, 'No se pudo cargar el descuento indebido de la carga.'))));
+  }
+
+  /** Anula la marca (solo devolución con la orden sin pagar). Devuelve la fila sin marca. */
+  anular(idFila: number, usuario: string, motivo: string): Observable<FilaDescuentoIndebido> {
+    const params = new HttpParams().set('usuario', usuario).set('motivo', motivo);
+    return this.http
+      .post<FilaDescuentoIndebido>(`${ServiciosCrd.RS_CRAR}/descuentoIndebido/anular/${idFila}`, null, { params })
+      .pipe(catchError((e) => throwError(() => mensajeDeError(e, 'No se pudo anular la marca.'))));
+  }
+
+  /**
+   * Tipos de aporte (9 jubilación / 11 cesantía) que el partícipe tiene. Endpoint del equipo 2 (docs/crd/API-DESTINO-EXCEDENTE-COBROS.md,
+   * rama omen2-destino-excedente-fe). Con la propiedad del BE apagada responde []. Si falla devuelve null (no bloquea).
+   */
+  tiposAporteDelParticipe(idEntidad: number): Observable<{ idTipoAporte: number; nombre: string }[] | null> {
+    return this.http.get<{ idTipoAporte: number; nombre: string }[]>(`${ServiciosCrd.RS_CBCR}/tiposAporteExcedente/${idEntidad}`).pipe(
+      catchError(() => of(null)),
+    );
   }
 
   /** Marca la fila y devuelve la fila con su asiento. */
