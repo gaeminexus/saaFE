@@ -20,8 +20,11 @@ import { BancoExterno } from '../../../../../../tsr/model/banco-externo.model';
 import { BancoExternoService } from '../../../../../../tsr/service/banco-externo.service';
 import { ejecutarConExcepcionDeAlerta } from '../../../../../util/alerta-cuadre-carga';
 import { mensajeDeError } from '../../../../../../../shared/utils/mensaje-error.util';
+import { EMPTY, Observable, catchError, switchMap, throwError } from 'rxjs';
+import { ExcedenteOtrosIngresosDialogComponent } from '../../../../../dialog/archivos-petro/excedente-otros-ingresos-dialog.component';
 import {
   AsientoCobroPetroDTO,
+  ConfirmarRecepcionResponse,
   EstadoTransferenciasCargaDTO,
   NuevaTransferenciaRequest,
   TransferenciaDTO,
@@ -260,9 +263,25 @@ export class CobroPetroPaso1Component implements OnInit {
 
   // ══════════════════════ Confirmación / reverso (§2.2, §2.3, §3) ══════════════════════
 
+  /** Las transferencias superan lo descontado (`diferencia = totalArchivo − totalTransferencias` < 0): hay excedente. */
+  hayExcedente(est: EstadoTransferenciasCargaDTO): boolean {
+    return est.diferencia < -0.01;
+  }
+
+  private textoExcedente(est: EstadoTransferenciasCargaDTO): string {
+    return `Las transferencias suman ${this.formatMonto(est.totalTransferencias)} y la carga descontó ${this.formatMonto(est.totalArchivo)}: ` +
+      `el excedente es ${this.formatMonto(-est.diferencia)}.`;
+  }
+
+  /** El mensaje de rechazo del backend sin la instrucción final «repita con excedenteAOtrosIngresos…». */
+  private textoPistaExcedente(mensaje: string): string {
+    const i = mensaje.indexOf(' Si el sobrante');
+    return (i >= 0 ? mensaje.slice(0, i) : mensaje).trim();
+  }
+
   confirmarRecepcion(): void {
     const estado = this.estado();
-    if (!estado || !estado.cuadra) return;
+    if (!estado || !(estado.cuadra || this.hayExcedente(estado))) return;
 
     const datosDialogo: ConfirmDialogData = {
       title: 'Confirmar recepción del dinero',
@@ -284,21 +303,52 @@ export class CobroPetroPaso1Component implements OnInit {
 
         this.confirmando.set(true);
         const usuario = usuarioSesion();
+        const observacion = this.observacionConfirmar.trim() || null;
         // L-10: la alerta de cuadre de esta carga no llega a esta pantalla (se embebe solo con `idCarga`): si la carga la
         // tiene sin excepción, el backend responde `CARGA_CON_ALERTA_CUADRE` y el helper abre el diálogo y reintenta con motivo.
-        ejecutarConExcepcionDeAlerta(
-          this.dialog,
-          null,
-          (motivo) =>
-            this.serviciosAsoprep.confirmarRecepcion(this.idCarga(), {
-              usuario,
-              ip: '0.0.0.0',
-              observacion: this.observacionConfirmar.trim() || null,
-              ...(motivo ? { motivoExcepcionAlerta: motivo } : {}),
-            }),
-          () => this.confirmando.set(false),
-          'confirmar la recepción de la carga',
-        )
+        // Si después hace falta el excedente (N-14), el motivo de la alerta ya dado viaja en el mismo reintento.
+        let motivoAlertaDado: string | undefined;
+        const intentar = (motivoExcedente?: string): Observable<ConfirmarRecepcionResponse | null> =>
+          ejecutarConExcepcionDeAlerta(
+            this.dialog,
+            null,
+            (motivoAlerta) => {
+              if (motivoAlerta) motivoAlertaDado = motivoAlerta;
+              const motivoAlertaEnvio = motivoAlerta ?? motivoAlertaDado;
+              return this.serviciosAsoprep.confirmarRecepcion(this.idCarga(), {
+                usuario,
+                ip: '0.0.0.0',
+                observacion,
+                ...(motivoAlertaEnvio ? { motivoExcepcionAlerta: motivoAlertaEnvio } : {}),
+                ...(motivoExcedente ? { excedenteAOtrosIngresos: true, motivoExcedente } : {}),
+              });
+            },
+            () => this.confirmando.set(false),
+            'confirmar la recepción de la carga',
+          );
+        // N-14 (D-218): excedente sin dueño → otros ingresos, con advertencia y motivo obligatorio.
+        const pedirExcedente = (texto: string): Observable<ConfirmarRecepcionResponse | null> =>
+          this.dialog
+            .open(ExcedenteOtrosIngresosDialogComponent, { data: { texto }, width: '600px', maxWidth: '95vw', disableClose: true, autoFocus: false })
+            .afterClosed()
+            .pipe(
+              switchMap((motivo?: string) => {
+                if (!motivo) {
+                  this.confirmando.set(false);
+                  return EMPTY;
+                }
+                return intentar(motivo);
+              }),
+            );
+        const flujo$ = this.hayExcedente(estado)
+          ? pedirExcedente(this.textoExcedente(estado))
+          : intentar().pipe(
+              catchError((err) => {
+                const mensaje = mensajeDeError(err, '');
+                return mensaje.includes('excedenteAOtrosIngresos') ? pedirExcedente(this.textoPistaExcedente(mensaje)) : throwError(() => err);
+              }),
+            );
+        flujo$
           .subscribe({
             next: (resultado) => {
               this.confirmando.set(false);
@@ -307,7 +357,14 @@ export class CobroPetroPaso1Component implements OnInit {
                 return;
               }
               this.observacionConfirmar = '';
-              if (resultado.contabilidadActiva) {
+              if (resultado.contabilidadActiva && resultado.mensaje?.includes('Excedente sin dueño')) {
+                // N-14: el excedente quedó en otros ingresos dentro del asiento transitorio; la novedad C25 se abre a mano.
+                this.snackBar.open(
+                  `${resultado.mensaje} Asiento ${resultado.numeroAsiento} (id ${resultado.idAsiento}). Abra a mano la novedad C25 con ese asiento.`,
+                  'Cerrar',
+                  { duration: 20000 }
+                );
+              } else if (resultado.contabilidadActiva) {
                 this.snackBar.open(
                   resultado.mensaje || `Recepción confirmada. Asiento ${resultado.numeroAsiento} generado.`,
                   'Cerrar',
