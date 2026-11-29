@@ -7,6 +7,9 @@ import { Subscription } from 'rxjs';
 
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
+import { entidadCargadaParaGuardar } from '../entidad-ficha.util';
+import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
+import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
 import { TipoDatosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
@@ -21,6 +24,8 @@ import { EntidadService } from '../../../service/entidad.service';
 import { FilialService } from '../../../service/filial.service';
 import { ParticipeService } from '../../../service/participe.service';
 import { TipoIdentificacionService } from '../../../service/tipo-identificacion.service';
+import { EstadoCivil } from '../../../model/estado-civil';
+import { EstadoCivilService } from '../../../service/estado-civil.service';
 import { TipoParticipeService } from '../../../service/tipo-participe.service';
 import { CodigoEstadoParticipe, EstadoParticipe, esEstadoVigente } from '../../../model/estado-participe';
 import { EstadoParticipeService } from '../../../service/estado-participe.service';
@@ -101,6 +106,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
   private router = inject(Router);
   private location = inject(Location);
   private tipoIdentificacionService = inject(TipoIdentificacionService);
+  private estadoCivilService = inject(EstadoCivilService);
   private tipoParticipeService = inject(TipoParticipeService);
   private estadoParticipeService = inject(EstadoParticipeService);
   private snackBar = inject(MatSnackBar);
@@ -134,6 +140,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
   filialesOptions: Filial[] = [];
   tiposIdentificacionOptions: TipoIdentificacion[] = [];
   tiposParticipeOptions: TipoParticipe[] = [];
+  estadosCivilOptions: EstadoCivil[] = [];
   estadosParticipeOptions: EstadoParticipe[] = [];
   loadingFiliales = signal<boolean>(false);
 
@@ -226,6 +233,17 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
     });
     this.subscriptions.add(tipoIdSub);
 
+    // Cargar estados civiles (L-4: obligatorio salvo persona jurídica)
+    const estadoCivilSub = this.estadoCivilService.getAll().subscribe({
+      next: (estados) => {
+        if (estados && estados.length > 0) {
+          this.estadosCivilOptions = estados;
+        }
+      },
+      error: () => {}
+    });
+    this.subscriptions.add(estadoCivilSub);
+
     // Cargar tipos de partícipe
     this.loadingTiposParticipe.set(true);
     const tipoPartSub = this.tipoParticipeService.getAll().subscribe({
@@ -265,11 +283,12 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       tipoVivienda: [null as TipoVivienda | null],
 
       // Identificación
-      numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20)]],
+      numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20), identificacionValidator()]],
       razonSocial: ['', [Validators.required, Validators.maxLength(200)]],
       nombreComercial: ['', [Validators.maxLength(200)]],
-      fechaNacimiento: [null],
-      sexo: [null as 'M' | 'F' | null],
+      fechaNacimiento: [null, [Validators.required]],
+      sexo: [null as 'M' | 'F' | null, [Validators.required]],
+      estadoCivil: [null as EstadoCivil | null, [Validators.required]],
 
       // Contacto
       correoPersonal: ['', [Validators.email, Validators.maxLength(100)]],
@@ -327,6 +346,12 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       ipModificacion: [{ value: '', disabled: true }]
     });
 
+    // L-4: los datos personales no se exigen cuando la identificación es un RUC de persona jurídica.
+    const identificacionSub = this.entidadForm.get('numeroIdentificacion')!.valueChanges.subscribe(valor => {
+      this.aplicarReglaPersonaJuridica(valor);
+    });
+    this.subscriptions.add(identificacionSub);
+
     // Suscribirse a cambios del formulario para actualizar la señal
     const formStatusSub = this.entidadForm.statusChanges.subscribe(() => {
       this.formValid.set(this.entidadForm.valid);
@@ -334,6 +359,22 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
     this.subscriptions.add(formStatusSub);
 
     // Inicializar el estado del formulario
+    this.formValid.set(this.entidadForm.valid);
+  }
+
+  /** L-4 (contrato §2.2): fecha de nacimiento y sexo son obligatorios salvo persona jurídica. */
+  private aplicarReglaPersonaJuridica(identificacion: unknown): void {
+    const juridica = esPersonaJuridica(identificacion);
+    ['fechaNacimiento', 'sexo', 'estadoCivil'].forEach(nombre => {
+      const control = this.entidadForm.get(nombre);
+      if (!control) return;
+      if (juridica) {
+        control.clearValidators();
+      } else {
+        control.setValidators([Validators.required]);
+      }
+      control.updateValueAndValidity({ emitEvent: false });
+    });
     this.formValid.set(this.entidadForm.valid);
   }
 
@@ -442,6 +483,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       telefono: entidad.telefono,
       movil: entidad.movil,
       sexo: entidad.sexo ?? null,
+      estadoCivil: entidad.estadoCivil || null,
       tieneCorreoPersonal: entidad.tieneCorreoPersonal || 0,
       tieneCorreoTrabajo: entidad.tieneCorreoTrabajo || 0,
       tieneTelefono: entidad.tieneTelefono || 0,
@@ -573,13 +615,13 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
             },
             error: (error) => {
               this.saving.set(false);
-              this.mostrarError(`Error al guardar partícipe: ${mensajeDeError(error)}`);
+              this.mostrarError(mensajeErrorGuardadoFicha(error, 'Error al guardar partícipe'));
             },
           });
         },
         error: (error) => {
           this.saving.set(false);
-          this.mostrarError(`Error al guardar entidad: ${mensajeDeError(error)}`);
+          this.mostrarError(mensajeErrorGuardadoFicha(error, 'Error al guardar entidad'));
         },
       });
     } else {
@@ -646,6 +688,8 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
 
   prepararDatosEntidad(formValue: any): Partial<Entidad> {
     const datos: Partial<Entidad> = {
+      // L-4: la ficha cargada va debajo; el formulario pisa solo lo que edita (el resto viaja intacto).
+      ...entidadCargadaParaGuardar(this.entidadActual()),
       ...formValue,
       filial: formValue.filial || undefined,
       tipoHidrocarburifica: formValue.tipoHidrocarburifica || undefined,
@@ -736,6 +780,8 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
     const control = this.entidadForm.get(nombreCampo);
     if (control && control.errors && control.touched) {
       if (control.errors['required']) return 'Este campo es requerido';
+      const errIdent = mensajeErrorIdentificacion(control.errors);
+      if (errIdent) return errIdent;
       if (control.errors['email']) return 'Formato de email inválido';
       if (control.errors['maxlength']) return `Máximo ${control.errors['maxlength'].requiredLength} caracteres`;
       if (control.errors['min']) return `Valor mínimo: ${control.errors['min'].min}`;
