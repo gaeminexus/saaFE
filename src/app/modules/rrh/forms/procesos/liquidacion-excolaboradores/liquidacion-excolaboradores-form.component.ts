@@ -37,13 +37,14 @@ import { AppStateService } from '../../../../../shared/services/app-state.servic
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { empresaSesionCodigo } from '../../../../../shared/services/empresa-sesion';
 import { PlanCuenta } from '../../../../cnt/model/plan-cuenta';
 import { PlanCuentaService } from '../../../../cnt/service/plan-cuenta.service';
 import { BancoExternoService } from '../../../../tsr/service/banco-externo.service';
 import { CausalTerminacionService } from '../../../service/causal-terminacion.service';
 import { LiquidacionExternaService } from '../../../service/liquidacion-externa.service';
 import {
-  CUENTAS_SUGERIDAS_POR_CONCEPTO,
+  CuentaSugeridaLiquidacion,
   DetalleLiquidacionExterna,
   ESTADO_LIQUIDACION_EXTERNA_LABELS,
   EstadoLiquidacionExterna,
@@ -76,10 +77,6 @@ interface FilaConcepto {
   valor: number | null;
   /** Cuenta de MOVIMIENTO del plan de cuentas (R1) — opcional para guardar, obligatoria para enviar a Tesorería. */
   cuentaContable: PlanCuenta | null;
-}
-
-function sinPuntos(codigo: string): string {
-  return (codigo ?? '').replace(/\./g, '');
 }
 
 const FECHA_LIMITE_SALIDA = '2026-01-01';
@@ -136,6 +133,10 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
   private codigo: number | null = null;
   /** Cuentas de MOVIMIENTO (tipo 2) del plan de la empresa, para resolver las sugeridas (R1). */
   private cuentasMovimiento: PlanCuenta[] = [];
+  /** P3 H05: cuentas sugeridas por la plantilla (BE), una llamada por carga del formulario. Sin números en el código. */
+  private sugerenciasPlantilla = signal<CuentaSugeridaLiquidacion[]>([]);
+  /** Avisos del BE (línea sin configurar, sin plantilla) o del fallo de la llamada; no bloquean. */
+  readonly avisosSugeridas = signal<string[]>([]);
 
   readonly esNuevo = computed(() => this.liquidacion() === null);
 
@@ -195,6 +196,26 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
     const param = this.route.snapshot.paramMap.get('codigo');
     this.codigo = param && param !== 'nuevo' ? Number(param) : null;
     this.cargar();
+    this.cargarSugeridas();
+  }
+
+  /** Pide al BE las cuentas por plantilla de la empresa de la sesión. Si falla, el formulario sigue sin sugerencias. */
+  private cargarSugeridas(): void {
+    const empresa = empresaSesionCodigo();
+    if (empresa == null) {
+      this.avisosSugeridas.set(['No se pudieron cargar las cuentas sugeridas: no hay empresa en la sesión. Elija las cuentas a mano.']);
+      return;
+    }
+    this.liquidacionExternaService.cuentasSugeridas(empresa).subscribe({
+      next: (r) => {
+        this.sugerenciasPlantilla.set(r?.sugerencias ?? []);
+        this.avisosSugeridas.set(r?.avisos ?? []);
+      },
+      error: (err) => {
+        this.sugerenciasPlantilla.set([]);
+        this.avisosSugeridas.set([mensajeDeError(err, 'No se pudieron cargar las cuentas sugeridas.') + ' Elija las cuentas a mano.']);
+      },
+    });
   }
 
   private cargar(): void {
@@ -335,18 +356,19 @@ export class LiquidacionExcolaboradoresFormComponent implements OnInit {
   // ─── Cuenta contable por concepto (R1) ─────────────────────────────────────
 
   /**
-   * Cuentas sugeridas para el tipo de concepto, resueltas contra el plan de la empresa y en el
-   * orden del contrato (R1). Una sugerida que no existe en el plan simplemente no aparece.
+   * Cuentas sugeridas para el tipo de concepto: las que devuelve el BE según la plantilla (`idPlanCuenta`),
+   * resueltas contra el plan cargado; si no está allí, se arma con lo que trae la sugerencia. Un concepto sin
+   * entrada queda sin cuenta: el usuario la elige.
    */
   cuentasSugeridasPara(tipoConcepto: number | null): PlanCuenta[] {
     if (tipoConcepto === null) return [];
-    const codigosSugeridos = CUENTAS_SUGERIDAS_POR_CONCEPTO[tipoConcepto] ?? [];
-    const resueltas: PlanCuenta[] = [];
-    for (const codigoSugerido of codigosSugeridos) {
-      const cuenta = this.cuentasMovimiento.find((c) => sinPuntos(c.cuentaContable) === sinPuntos(codigoSugerido));
-      if (cuenta) resueltas.push(cuenta);
-    }
-    return resueltas;
+    return this.sugerenciasPlantilla()
+      .filter((s) => Number(s.tipoConcepto) === tipoConcepto)
+      .map(
+        (s) =>
+          this.cuentasMovimiento.find((c) => c.codigo === s.idPlanCuenta) ??
+          ({ codigo: s.idPlanCuenta, cuentaContable: s.cuentaContable, nombre: s.nombreCuenta } as PlanCuenta),
+      );
   }
 
   asignarCuenta(indice: number, cuenta: PlanCuenta | null): void {
