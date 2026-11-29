@@ -168,6 +168,9 @@
 
       <section class="grupo">
         <h2>Conceptos</h2>
+        @for (aviso of avisosSugeridas(); track $index) {
+          <p class="aviso-sugeridas">{{ aviso }}</p>
+        }
 
         @if (puedeEditar()) {
           <table class="grilla-conceptos">

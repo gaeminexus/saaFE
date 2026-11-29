@@ -4,6 +4,7 @@ import { Observable, catchError, throwError } from 'rxjs';
 import { DatosBusqueda } from '../../../shared/model/datos-busqueda/datos-busqueda';
 import {
   AnularLiquidacionExternaRequest,
+  CuentasSugeridasLiquidacion,
   DetalleLiquidacionExterna,
   EnviarATesoreriaLiquidacionExternaRequest,
   EnviarATesoreriaLiquidacionExternaResponse,
@@ -110,6 +111,13 @@ export class LiquidacionExternaService {
   anular(id: number, datos: AnularLiquidacionExternaRequest): Observable<LiquidacionExterna> {
     return this.http
       .post<LiquidacionExterna>(`${ServiciosRhh.RS_LQEX}/anular/${id}`, { ...datos, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions)
+      .pipe(catchError(this.handleError));
+  }
+
+  /** `GET /lqex/cuentasSugeridas/{idEmpresa}`: cuentas que sugiere la plantilla por tipo de concepto (P3 H05). */
+  cuentasSugeridas(idEmpresa: number): Observable<CuentasSugeridasLiquidacion> {
+    return this.http
+      .get<CuentasSugeridasLiquidacion>(`${ServiciosRhh.RS_LQEX}/cuentasSugeridas/${idEmpresa}`)
       .pipe(catchError(this.handleError));
   }
 

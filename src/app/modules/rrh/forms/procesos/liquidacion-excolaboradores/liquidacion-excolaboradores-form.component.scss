@@ -267,3 +267,13 @@
   color: $text-muted;
   font-size: $font-size-sm;
 }
+
+/* P3 H05: aviso no bloqueante de las cuentas sugeridas */
+.aviso-sugeridas {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-left: 4px solid #f9a825;
+  background: #fff8e1;
+  color: #5d4037;
+  font-size: 13px;
+}

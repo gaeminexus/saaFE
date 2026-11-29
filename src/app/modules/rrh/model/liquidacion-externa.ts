@@ -66,32 +66,20 @@ export const OPCIONES_TIPO_CONCEPTO_LIQUIDACION_EXTERNA = Object.entries(
   TIPO_CONCEPTO_LIQUIDACION_EXTERNA_LABELS,
 ).map(([codigo, texto]) => ({ codigo: Number(codigo), texto }));
 
-/**
- * Cuentas contables sugeridas por concepto (R1, última columna de la tabla), **tal como las
- * escribió el contador** — con y sin puntos, según el concepto. Se resuelven contra
- * `PlanCuenta.cuentaContable` comparando sin puntos (R1): si una sugerida no existe en el plan de
- * la empresa, no se muestra. Los conceptos 20 y 21 quedan con lista vacía a propósito: el contador
- * los dejó «pendientes» («ya se pagó en la planilla»), no hay sugerencia que inventar.
- */
-export const CUENTAS_SUGERIDAS_POR_CONCEPTO: Record<number, string[]> = {
-  1: ['2501', '430105'],
-  2: ['2514', '43019005'],
-  3: ['2.5.08', '4.3.01.15.13'],
-  4: ['2.5.09', '4.3.01.15.14'],
-  5: [],
-  6: ['4.3.01.35'],
-  7: ['4.3.01.35'],
-  8: [],
-  9: [],
-  10: [],
-  11: [],
-  20: [],
-  21: [],
-  22: ['1.4.03.10.01'],
-  23: ['1.4.03.10.02'],
-  24: ['1.4.03.90'],
-  25: ['5.3.90.90'],
-};
+/** Una cuenta sugerida por la plantilla de liquidación (`GET /lqex/cuentasSugeridas/{idEmpresa}`). */
+export interface CuentaSugeridaLiquidacion {
+  tipoConcepto: number;
+  idPlanCuenta: number;
+  cuentaContable: string;
+  nombreCuenta: string;
+  lineaPlantilla: number;
+}
+
+/** Respuesta de las cuentas sugeridas: las del BE por plantilla, más los avisos (línea sin configurar, etc.). */
+export interface CuentasSugeridasLiquidacion {
+  sugerencias: CuentaSugeridaLiquidacion[];
+  avisos: string[];
+}
 
 export function esIngresoLiquidacionExterna(tipoConcepto: number): boolean {
   return tipoConcepto >= 1 && tipoConcepto <= 11;
