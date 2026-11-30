@@ -14,7 +14,13 @@ import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { ComprobanteViewerComponent } from '../../../dialog/cobros/comprobante-viewer.component';
 import { TipoAdjunto } from '../../../model/tipo-adjunto';
 import { TipoRequisitoPrestamo } from '../../../model/tipo-requisito-prestamo';
-import { AdjuntoSolicitud, RequisitoSolicitud, SolicitudPrestamo } from '../../../model/solicitud/solicitud-prestamo';
+import {
+  AdjuntoSolicitud,
+  ReglaOtorgamiento,
+  ReglasOtorgamientoSolicitud,
+  RequisitoSolicitud,
+  SolicitudPrestamo,
+} from '../../../model/solicitud/solicitud-prestamo';
 import { SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { TipoAdjuntoService } from '../../../service/tipo-adjunto.service';
 import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-prestamo.service';
@@ -43,6 +49,45 @@ import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-pr
     <div class="sd">
       @if (cargando()) { <mat-spinner diameter="24"></mat-spinner> }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+      @if (reglas(); as rg) {
+        <h4>Reglas de otorgamiento</h4>
+        @if (rg.excedeTopeExcepcion) {
+          <p class="aviso rojo" role="alert">La cuota pasa del tope de excepción: ni el Comité puede aprobarla.</p>
+        }
+        @for (a of rg.avisos ?? []; track $index) { <p class="aviso ambar">{{ a }}</p> }
+        <table class="reglas">
+          <thead><tr><th>Regla</th><th class="n">Valor exigido</th><th class="n">Valor del partícipe</th><th>Estado</th><th>Motivo</th></tr></thead>
+          <tbody>
+            @for (r of reglasVisibles(); track r.codigo) {
+              <tr>
+                <td>{{ r.nombre }}</td>
+                <td class="n">{{ r.valorExigido != null ? (r.valorExigido | number: '1.0-2') : '—' }}</td>
+                <td class="n">{{ r.valorParticipe != null ? (r.valorParticipe | number: '1.0-2') : '—' }}</td>
+                <td><span class="chip" [class.ok]="r.estado === 'CUMPLE'" [class.mal]="r.estado === 'NO_CUMPLE'">{{ etiquetaRegla(r) }}</span></td>
+                <td>{{ r.motivo || '' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (pendientes().length) {
+          <button mat-button type="button" (click)="verTodas.set(!verTodas())">
+            {{ verTodas() ? 'Ocultar' : 'Ver todas' }} · {{ pendientes().length }} pendientes de definición de crédito
+          </button>
+        }
+        @if (rg.documentos?.length) {
+          <h4>Documentos obligatorios</h4>
+          @for (d of rg.documentos; track d.idTipoAdjunto) {
+            <div class="doc">
+              @if (d.presente) { <mat-icon class="si">check_circle</mat-icon> }
+              @else if (d.cubiertoPorRequisito) { <mat-icon class="si">check_circle</mat-icon> }
+              @else { <mat-icon class="no">cancel</mat-icon> }
+              <span>{{ d.nombre }}</span>
+              @if (!d.presente && d.cubiertoPorRequisito) { <small>cubierto por el requisito validado</small> }
+            </div>
+          }
+        }
+      }
 
       <h4>Requisitos</h4>
       @if (!tiposRequisito().length) { <p class="ayuda">No hay requisitos configurados.</p> }
@@ -108,6 +153,18 @@ import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-pr
       h4 { margin: 1rem 0 0.4rem; }
       .ayuda { color: #64748b; margin: 0 0 0.4rem; font-size: 0.88rem; }
       .error { color: #b71c1c; }
+      .aviso { margin: 0.2rem 0; padding: 0.4rem 0.6rem; border-radius: 4px; font-size: 0.9rem; }
+      .aviso.ambar { background: #fff4e0; color: #8a5a00; }
+      .aviso.rojo { background: #fdecea; color: #b71c1c; font-weight: 600; }
+      table.reglas { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+      table.reglas th, table.reglas td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+      table.reglas .n { text-align: right; }
+      .chip { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 10px; background: #e2e8f0; color: #475569; font-size: 0.78rem; white-space: nowrap; }
+      .chip.ok { background: #e3f4e5; color: #1b5e20; }
+      .chip.mal { background: #fdecea; color: #b71c1c; }
+      .doc { display: flex; align-items: center; gap: 0.4rem; padding: 0.15rem 0; }
+      .doc .si { color: #2e7d32; }
+      .doc .no { color: #c62828; }
       .informe { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
       .subida { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
       .adjunto { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 1px solid #e2e8f0; padding: 0.4rem 0; }
@@ -126,6 +183,16 @@ export class SolicitudDocumentosComponent {
 
   tiposRequisito = signal<TipoRequisitoPrestamo[]>([]);
   tiposAdjunto = signal<TipoAdjunto[]>([]);
+  /** Reglas de otorgamiento: null si la propiedad del BE está apagada o el GET falló (la pantalla queda como siempre). */
+  reglas = signal<ReglasOtorgamientoSolicitud | null>(null);
+  verTodas = signal(false);
+  private esPendiente = (r: ReglaOtorgamiento) => r.estado === 'NO_EVALUADA' && /^pendiente de definici/i.test(r.motivo ?? '');
+  pendientes = computed(() => (this.reglas()?.reglas ?? []).filter(this.esPendiente));
+  reglasVisibles = computed(() => (this.reglas()?.reglas ?? []).filter((r) => this.verTodas() || !this.esPendiente(r)));
+
+  etiquetaRegla(r: ReglaOtorgamiento): string {
+    return r.estado === 'CUMPLE' ? 'CUMPLE' : r.estado === 'NO_CUMPLE' ? 'NO CUMPLE' : 'NO EVALUADA';
+  }
   requisitos = signal<RequisitoSolicitud[]>([]);
   adjuntos = signal<AdjuntoSolicitud[]>([]);
 
@@ -169,8 +236,11 @@ export class SolicitudDocumentosComponent {
       ta: this.tiposAdjuntoSvc.getAll().pipe(catchError(aviso)),
       rq: this.servicio.requisitos(id).pipe(catchError(aviso)),
       ad: this.servicio.adjuntos(id).pipe(catchError(aviso)),
+      // Un fallo de las reglas no tumba la sección ni se muestra como error: la pantalla queda como hoy.
+      rg: this.servicio.reglas(id).pipe(catchError(() => of(null))),
     }).subscribe({
-      next: ({ tr, ta, rq, ad }) => {
+      next: ({ tr, ta, rq, ad, rg }) => {
+        this.reglas.set(rg?.activa ? rg : null);
         this.tiposRequisito.set((tr ?? []).filter((t) => t.estado == null || t.estado === 1));
         this.tiposAdjunto.set((ta ?? []).filter((t) => t.estado == null || t.estado === 1));
         this.requisitos.set(rq ?? []);

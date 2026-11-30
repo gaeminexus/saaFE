@@ -7,6 +7,8 @@ import { TableBasicHijosComponent } from '../../../../../shared/basics/table/for
 import { TableConfig } from '../../../../../shared/basics/table/model/table-interface';
 import { FieldConfig } from '../../../../../shared/basics/table/dynamic-form/model/field.interface';
 import { FieldFormat } from '../../../../../shared/basics/table/model/field-format-interface';
+import { ColumnaTipo } from '../../../../../shared/basics/table/model/fields-constants';
+import { RadioButtonFieldConfig } from '../../../../../shared/basics/table/dynamic-form/model/radiobutton.interface';
 import { EntidadesCrd } from '../../../model/entidades-crd';
 import { TiposData } from '../../../resolver/tipos-crd-resolver.service';
 import { TipoContrato } from '../../../model/tipo-contrato';
@@ -410,8 +412,10 @@ export class TiposCrdComponent implements OnInit {
   // ========== Tipo Requisito Préstamo ==========
   private getFieldsRequisitoPrestamo(): FieldFormat[] {
     return [
-      { column: 'nombre', header: 'Nombre', fWidth: '70%' },
-      { column: 'valor', header: 'Valor', fWidth: '30%' },
+      { column: 'nombre', header: 'Nombre', fWidth: '55%' },
+      { column: 'valor', header: 'Valor', fWidth: '20%' },
+      // Solo lectura: lo pone el script de crédito; no está en el formulario y el EDIT lo conserva (el body parte del registro).
+      { column: 'codigoAlterno', header: 'Código alterno', fWidth: '25%' },
     ];
   }
 
@@ -563,7 +567,12 @@ export class TiposCrdComponent implements OnInit {
   // ========== Tipo Adjunto ==========
   private getFieldsAdjunto(): FieldFormat[] {
     return [
-      { column: 'nombre', header: 'Nombre', fWidth: '100%' },
+      { column: 'nombre', header: 'Nombre', fWidth: '34%' },
+      { column: 'codigoAlterno', header: 'Código alterno', fWidth: '18%' },
+      { column: 'obligatorioNuevo', header: 'Oblig. Nuevo', fWidth: '10%', fType: ColumnaTipo.CHECK },
+      { column: 'obligatorioNovacion', header: 'Oblig. Novación', fWidth: '10%', fType: ColumnaTipo.CHECK },
+      { column: 'obligatorioReestructuracion', header: 'Oblig. Reestr.', fWidth: '10%', fType: ColumnaTipo.CHECK },
+      { column: 'aplicacion', header: 'Aplica a', fWidth: '8%' },
     ];
   }
 
@@ -578,7 +587,48 @@ export class TiposCrdComponent implements OnInit {
           { name: 'required', validator: Validators.required, message: 'El nombre es requerido' },
           { name: 'maxlength', validator: Validators.maxLength(100), message: 'Máximo 100 caracteres' }
         ]
-      }
+      },
+      {
+        type: 'radiobutton',
+        label: 'Obligatorio en préstamo nuevo',
+        name: 'obligatorioNuevo',
+        value: 0,
+        options: [
+          { value: 1, label: 'Sí' },
+          { value: 0, label: 'No' }
+        ]
+      } as RadioButtonFieldConfig,
+      {
+        type: 'radiobutton',
+        label: 'Obligatorio en novación',
+        name: 'obligatorioNovacion',
+        value: 0,
+        options: [
+          { value: 1, label: 'Sí' },
+          { value: 0, label: 'No' }
+        ]
+      } as RadioButtonFieldConfig,
+      {
+        type: 'radiobutton',
+        label: 'Obligatorio en reestructuración',
+        name: 'obligatorioReestructuracion',
+        value: 0,
+        options: [
+          { value: 1, label: 'Sí' },
+          { value: 0, label: 'No' }
+        ]
+      } as RadioButtonFieldConfig,
+      {
+        type: 'radiobutton',
+        label: 'Aplica a',
+        name: 'aplicacion',
+        value: 'T',
+        options: [
+          { value: 'A', label: 'Activos' },
+          { value: 'J', label: 'Jubilados' },
+          { value: 'T', label: 'Todos' }
+        ]
+      } as RadioButtonFieldConfig
     ];
   }
 

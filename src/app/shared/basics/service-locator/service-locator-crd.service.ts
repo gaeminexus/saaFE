@@ -476,6 +476,11 @@ export class ServiceLocatorCrdService {
           case AccionesGrid.ADD: {
             this.reg = value as TipoAdjunto;
             this.reg.estado = 1;
+            // Por defecto no es obligatorio en ninguna operación y aplica a todos (el formulario ya los trae; esto cubre un body incompleto).
+            this.reg.obligatorioNuevo = this.reg.obligatorioNuevo ?? 0;
+            this.reg.obligatorioNovacion = this.reg.obligatorioNovacion ?? 0;
+            this.reg.obligatorioReestructuracion = this.reg.obligatorioReestructuracion ?? 0;
+            this.reg.aplicacion = this.reg.aplicacion ?? 'T';
             return firstValueFrom(this.tipoAdjuntoService.add(this.reg as TipoAdjunto));
           }
           case AccionesGrid.EDIT: {

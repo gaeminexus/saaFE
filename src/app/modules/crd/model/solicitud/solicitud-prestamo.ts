@@ -544,3 +544,39 @@ export interface ComiteSolicitud {
   lineaDeTiempo: LineaTiempoComite[] | null;
   estadoAprobacion: EstadoAprobacionSolicitud | null;
 }
+
+
+/** Respuesta de GET /slpr/reglas/{id}: reglas de otorgamiento y documentos obligatorios (solo lectura; detrás de saa.crd.reglasOtorgamiento). */
+export type EstadoReglaOtorgamiento = 'CUMPLE' | 'NO_CUMPLE' | 'NO_EVALUADA';
+
+export interface ReglaOtorgamiento {
+  codigo: string;
+  nombre: string;
+  valorExigido: number | null;
+  valorParticipe: number | null;
+  estado: EstadoReglaOtorgamiento;
+  motivo: string | null;
+}
+
+export interface DocumentoObligatorioSolicitud {
+  idTipoAdjunto: number;
+  codigo: string | null;
+  nombre: string;
+  presente: boolean;
+  cubiertoPorRequisito: boolean;
+}
+
+export interface ReglasOtorgamientoSolicitud {
+  idSolicitud: number;
+  /** false = la propiedad está apagada: las listas vienen vacías y la pantalla no cambia. */
+  activa: boolean;
+  operacion?: number | null;
+  operacionNombre?: string | null;
+  condicion?: string | null;
+  reglas: ReglaOtorgamiento[] | null;
+  mensajes?: string[] | null;
+  avisos: string[] | null;
+  excedeTopeExcepcion: boolean;
+  documentosFaltantes?: string[] | null;
+  documentos: DocumentoObligatorioSolicitud[] | null;
+}

@@ -12,6 +12,7 @@ import {
   EstadoAprobacionSolicitud,
   EvaluacionSolicitud,
   GaranteSolicitud,
+  ReglasOtorgamientoSolicitud,
   RequisitoSolicitud,
   ResultadoAprobacionSolicitud,
   ResumenSolicitudes,
@@ -164,6 +165,11 @@ export class SolicitudPrestamoService {
   comite(id: number, idUsuario?: number | null): Observable<ComiteSolicitud> {
     const params = idUsuario != null ? new HttpParams().set('idUsuario', String(idUsuario)) : undefined;
     return this.http.get<ComiteSolicitud>(this.base + '/comite/' + id, { params }).pipe(this.falla('No se pudo cargar la solicitud para el comité.'));
+  }
+
+  /** Reglas de otorgamiento y documentos obligatorios (solo lectura). Con la propiedad apagada responde activa:false. */
+  reglas(id: number): Observable<ReglasOtorgamientoSolicitud> {
+    return this.http.get<ReglasOtorgamientoSolicitud>(`${this.base}/reglas/${id}`).pipe(this.falla('No se pudieron consultar las reglas de otorgamiento.'));
   }
 
   tabla(id: number): Observable<SolicitudDetalle[]> {
