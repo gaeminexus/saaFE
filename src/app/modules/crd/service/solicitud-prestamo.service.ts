@@ -223,7 +223,9 @@ export class SolicitudPrestamoService {
     return this.http.post<T[]>(`${url}/selectByCriteria`, this.criterioSolicitud(idSolicitud)).pipe(
       map((l) => (Array.isArray(l) ? l : [])),
       catchError((e: HttpErrorResponse) => {
-        if (e.status === 400 && typeof e.error === 'string' && /no devolvi/i.test(e.error)) return of([] as T[]);
+        // El BE manda texto plano con Content-Type JSON: HttpClient no lo parsea y e.error llega como {error, text}.
+        const texto = typeof e.error === 'string' ? e.error : (e.error?.text ?? '');
+        if (e.status === 400 && /no devolvi/i.test(String(texto))) return of([] as T[]);
         return throwError(() => new ErrorSolicitud(mensajeDeError(e, 'No se pudo consultar los datos de la solicitud.'), null, e.status));
       }),
     );

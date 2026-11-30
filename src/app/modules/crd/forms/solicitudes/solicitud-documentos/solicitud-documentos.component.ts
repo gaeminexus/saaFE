@@ -8,7 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { ComprobanteViewerComponent } from '../../../dialog/cobros/comprobante-viewer.component';
@@ -158,17 +158,24 @@ export class SolicitudDocumentosComponent {
   private cargar(id: number): void {
     this.cargando.set(true);
     this.error.set('');
+    // Los catálogos no dependen de las hijas: si una falla, las demás se muestran igual y se avisa el error.
+    let fallo = '';
+    const aviso = (e: unknown) => {
+      fallo = fallo || textoErrorSolicitud(e);
+      return of(null);
+    };
     forkJoin({
-      tr: this.tiposRequisitoSvc.getAll(),
-      ta: this.tiposAdjuntoSvc.getAll(),
-      rq: this.servicio.requisitos(id),
-      ad: this.servicio.adjuntos(id),
+      tr: this.tiposRequisitoSvc.getAll().pipe(catchError(aviso)),
+      ta: this.tiposAdjuntoSvc.getAll().pipe(catchError(aviso)),
+      rq: this.servicio.requisitos(id).pipe(catchError(aviso)),
+      ad: this.servicio.adjuntos(id).pipe(catchError(aviso)),
     }).subscribe({
       next: ({ tr, ta, rq, ad }) => {
         this.tiposRequisito.set((tr ?? []).filter((t) => t.estado == null || t.estado === 1));
         this.tiposAdjunto.set((ta ?? []).filter((t) => t.estado == null || t.estado === 1));
-        this.requisitos.set(rq);
-        this.adjuntos.set(ad);
+        this.requisitos.set(rq ?? []);
+        this.adjuntos.set(ad ?? []);
+        if (fallo) this.error.set(fallo);
         this.cargando.set(false);
       },
       error: (e) => {
