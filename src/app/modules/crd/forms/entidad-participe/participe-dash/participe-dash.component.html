@@ -835,6 +835,14 @@
             <span class="label">Total Registros:</span>
             <span class="value">{{ aportes.length }}</span>
           </div>
+          <div class="resumen-item">
+            <mat-checkbox
+              [checked]="ocultarReversados"
+              (change)="cambiarOcultarReversados($event.checked)"
+              matTooltip="Oculta los reversos y los aportes que anulan; el total por tipo no cambia"
+              >Ocultar reversados</mat-checkbox
+            >
+          </div>
         </div>
       </mat-card-content>
     </mat-card>

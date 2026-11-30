@@ -2208,6 +2208,7 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
 
     criterio = new DatosBusqueda();
     criterio.orderBy('fechaTransaccion');
+    criterio.setTipoOrden(DatosBusqueda.ORDER_DESC);
     criterioConsultaArray.push(criterio);
 
     this.isLoadingAportes = true;
@@ -2231,11 +2232,15 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
             fechaRegistro: this.convertirFecha(aporte.fechaRegistro) || aporte.fechaRegistro,
           }));
 
-          // Ordenar por fecha descendente (más recientes primero)
+          // Fecha desc; a igual fecha, período de devengo desc; al final, código desc.
           this.aportes.sort((a, b) => {
-            const fechaA = new Date(a.fechaTransaccion).getTime();
-            const fechaB = new Date(b.fechaTransaccion).getTime();
-            return fechaB - fechaA;
+            const fechaA = new Date(a.fechaTransaccion).getTime() || 0;
+            const fechaB = new Date(b.fechaTransaccion).getTime() || 0;
+            if (fechaB !== fechaA) return fechaB - fechaA;
+            const perA = mesDevengoAporte(a)?.clave ?? 0;
+            const perB = mesDevengoAporte(b)?.clave ?? 0;
+            if (perB !== perA) return perB - perA;
+            return (b.codigo || 0) - (a.codigo || 0);
           });
 
           // Agrupar por tipo de aporte
@@ -2289,8 +2294,43 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
     });
   }
 
+  /** Interruptor «Ocultar reversados» (encendido por defecto). */
+  ocultarReversados = true;
+
+  private static readonly TIPO_MOVIMIENTO_REVERSO = 5;
+
+  cambiarOcultarReversados(valor: boolean): void {
+    this.ocultarReversados = valor;
+    const abiertos = new Set(this.aportesPorTipo.filter((t) => t.expandido).map((t) => t.codigoTipo));
+    this.agruparAportesPorTipo();
+    this.aportesPorTipo.forEach((t) => (t.expandido = abiertos.has(t.codigoTipo)));
+  }
+
+  /**
+   * Aportes a mostrar. Con el interruptor encendido quita los reversos (tipo de movimiento 5) y los
+   * aportes que anulan (código en la glosa «reverso APRT n»). Un reverso cuyo original no está en la
+   * lista se deja visible, para que el par no desaparezca a medias.
+   */
+  private aportesVisibles(): Aporte[] {
+    if (!this.ocultarReversados) return this.aportes;
+    const reversoTipo = ParticipeDashComponent.TIPO_MOVIMIENTO_REVERSO;
+    const porCodigo = new Set(this.aportes.map((a) => Number(a.codigo)));
+    const ocultos = new Set<number>();
+    for (const a of this.aportes) {
+      if (Number((a as any).tipoMovimiento) !== reversoTipo) continue;
+      const m = /reverso\s+APRT\s*#?\s*(\d+)/i.exec(a.glosa || '');
+      const original = m ? Number(m[1]) : NaN;
+      if (!isNaN(original) && porCodigo.has(original)) {
+        ocultos.add(Number(a.codigo));
+        ocultos.add(original);
+      }
+    }
+    return this.aportes.filter((a) => !ocultos.has(Number(a.codigo)));
+  }
+
   agruparAportesPorTipo(): void {
     const tiposMap = new Map<number, AportesPorTipo>();
+    const visibles = new Set(this.aportesVisibles().map((a) => a.codigo));
 
     this.aportes.forEach((aporte) => {
       const codigoTipo = aporte.tipoAporte?.codigo || 0;
@@ -2331,8 +2371,11 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
       }
 
       const grupo = tiposMap.get(codigoTipo)!;
-      grupo.aportes.data.push(aporte);
+      // El total por tipo va sobre todo (cada par reverso/original suma cero)...
       grupo.totalValor += aporte.valor || 0;
+      // ...pero filas, conteos y última fecha, sobre lo que se muestra.
+      if (!visibles.has(aporte.codigo)) return;
+      grupo.aportes.data.push(aporte);
 
       const valor = aporte.valor || 0;
       const fecha = this.funcionesDatos.convertirFechaDesdeBackend(aporte.fechaTransaccion);
