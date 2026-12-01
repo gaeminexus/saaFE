@@ -38,6 +38,19 @@ export class ErrorSolicitud extends Error {
   }
 }
 
+/** true si el error es el «La búsqueda no devolvió registros» del BE, venga como string, {text}, {message}, {mensaje}, JSON con comillas, etc. */
+export function esBusquedaSinRegistros(e: any): boolean {
+  const norm = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const re = /no devolvi\w*\s+(ningun\s+)?registro/;
+  const candidatos: unknown[] = [e, e?.error, e?.error?.text, e?.error?.mensaje, e?.error?.message, e?.text, e?.mensaje, e?.message, mensajeDeError(e, '')];
+  for (const c of candidatos) {
+    if (c && typeof c === 'object') {
+      try { if (re.test(norm(JSON.stringify(c)))) return true; } catch { /* circular: se ignora */ }
+    } else if (re.test(norm(c))) return true;
+  }
+  return false;
+}
+
 /** Texto para mostrar de cualquier error que salga de este servicio. */
 export function textoErrorSolicitud(e: unknown, porDefecto = 'Ocurrió un error.'): string {
   if (e instanceof ErrorSolicitud) return e.mensaje;
@@ -230,8 +243,8 @@ export class SolicitudPrestamoService {
       map((l) => (Array.isArray(l) ? l : [])),
       catchError((e: HttpErrorResponse) => {
         // El BE manda texto plano con Content-Type JSON: HttpClient no lo parsea y e.error llega como {error, text}.
-        const texto = typeof e.error === 'string' ? e.error : (e.error?.text ?? '');
-        if (e.status === 400 && /no devolvi/i.test(String(texto))) return of([] as T[]);
+        // Sin importar el status (400/500), «la búsqueda no devolvió registros» es lista vacía; el texto puede venir de cualquier forma.
+        if (esBusquedaSinRegistros(e)) return of([] as T[]);
         return throwError(() => new ErrorSolicitud(mensajeDeError(e, 'No se pudo consultar los datos de la solicitud.'), null, e.status));
       }),
     );
