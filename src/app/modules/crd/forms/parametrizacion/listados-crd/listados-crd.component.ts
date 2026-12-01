@@ -244,7 +244,7 @@ export class ListadosCrdComponent implements OnInit {
   private getFieldsMetodoPago(): FieldFormat[] {
     return [
       { column: 'nombre', header: 'Nombre', fWidth: '60%' },
-      { column: 'codigoSBS', header: 'Código SBS', fWidth: '20%' },
+      { column: 'codigoSbs', header: 'Código SBS', fWidth: '20%' },
     ];
   }
 
@@ -263,7 +263,7 @@ export class ListadosCrdComponent implements OnInit {
       {
         type: 'input',
         label: 'Código SBS',
-        name: 'codigoSBS',
+        name: 'codigoSbs',
         inputType: 'text',
         value: '',
         validations: [
