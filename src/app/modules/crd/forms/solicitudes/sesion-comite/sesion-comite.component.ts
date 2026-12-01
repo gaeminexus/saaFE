@@ -249,7 +249,7 @@ const NUEVA: SesionComite = {
                     @if (p.nombreNivelPendiente) { <span class="chip">{{ p.nombreNivelPendiente }}</span> }</span>
                   <button mat-stroked-button type="button" [disabled]="guardando()" (click)="asignar(p)">Asignar</button>
                 </div>
-              } @empty { @if (!cargandoPendientes()) { <p class="ayuda">No hay solicitudes por asignar.</p> } }
+              } @empty { @if (!cargandoPendientes()) { <p class="ayuda">No hay solicitudes pendientes en el nivel comité.</p> } }
             </div>
           }
         }
@@ -327,8 +327,11 @@ export class SesionComiteComponent implements OnInit {
   pendientesFiltradas = computed(() => {
     const q = this.busqueda().trim().toLowerCase();
     const yaEstan = new Set((this.detalle()?.solicitudes ?? []).map((s) => s.idSolicitud));
-    return this.pendientes().filter(
-      (p) => !yaEstan.has(p.codigo!) && (!q || String(p.codigo).includes(q) || this.nombreParticipe(p.idEntidad).toLowerCase().includes(q)),
+    // Con BE nuevo, solo las que esperan el nivel de comité (null = no lo es). Si ninguna fila trae la propiedad (BE viejo), no se filtra.
+    const l = this.pendientes();
+    const beNuevo = l.some((p) => 'nivelPendienteEsComite' in p);
+    return l.filter(
+      (p) => (!beNuevo || p.nivelPendienteEsComite === true) && !yaEstan.has(p.codigo!) && (!q || String(p.codigo).includes(q) || this.nombreParticipe(p.idEntidad).toLowerCase().includes(q)),
     );
   });
 

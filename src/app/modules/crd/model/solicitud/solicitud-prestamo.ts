@@ -96,6 +96,8 @@ export interface SolicitudPrestamo {
   /** Solo en la bandeja: `orden` del nivel que falta decidir; null fuera de EN_APROBACION o sin regla. */
   nivelPendiente?: number | null;
   nombreNivelPendiente?: string | null;
+  /** true = el nivel pendiente es el de comité; null/false = no lo es (o no hay nivel pendiente). Ausente = BE viejo. */
+  nivelPendienteEsComite?: boolean | null;
 }
 
 /** Fila de la tabla simulada (CRD.SLDT). `numeroCuota` es Double (0.0 = cuota cero). */
