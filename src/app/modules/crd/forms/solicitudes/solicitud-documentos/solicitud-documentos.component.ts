@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -36,6 +37,7 @@ import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-pr
   imports: [
     DecimalPipe,
     FormsModule,
+    MatAutocompleteModule,
     MatButtonModule,
     MatCheckboxModule,
     MatFormFieldModule,
@@ -113,9 +115,12 @@ import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-pr
         <div class="subida">
           <mat-form-field appearance="outline">
             <mat-label>Tipo de documento *</mat-label>
-            <mat-select [ngModel]="tipoAdjunto()" (ngModelChange)="tipoAdjunto.set($event)" name="tipoAdj">
-              @for (t of tiposAdjunto(); track t.codigo) { <mat-option [value]="t.codigo">{{ t.nombre }}</mat-option> }
-            </mat-select>
+            <input matInput [matAutocomplete]="autoTipo" [ngModel]="textoTipo()" (ngModelChange)="escribirTipo($event)" name="tipoAdj" placeholder="Escriba para buscar" autocomplete="off" />
+            <mat-autocomplete #autoTipo="matAutocomplete">
+              @for (t of tiposFiltrados(); track t.codigo) { <mat-option [value]="t.nombre">{{ t.nombre }}</mat-option> }
+              @if (!tiposFiltrados().length) { <mat-option disabled>Sin coincidencias</mat-option> }
+            </mat-autocomplete>
+            @if (textoTipo() && !tipoAdjunto()) { <mat-hint>Elija un tipo de la lista</mat-hint> }
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>Observación</mat-label>
@@ -201,6 +206,22 @@ export class SolicitudDocumentosComponent {
   error = signal('');
 
   tipoAdjunto = signal<number | null>(null);
+  /** Texto del buscador del tipo; `tipoAdjunto` solo se fija cuando el texto es exactamente el nombre de un tipo de la lista. */
+  textoTipo = signal('');
+  private sinTildes = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  tiposFiltrados = computed(() => {
+    const q = this.sinTildes(this.textoTipo());
+    const l = this.tiposAdjunto();
+    return q ? l.filter((x) => this.sinTildes(x.nombre ?? '').includes(q)) : l;
+  });
+
+  escribirTipo(v: string): void {
+    const texto = v ?? '';
+    this.textoTipo.set(texto);
+    const q = this.sinTildes(texto);
+    const exacto = q ? this.tiposAdjunto().find((x) => this.sinTildes(x.nombre ?? '') === q) : undefined;
+    this.tipoAdjunto.set(exacto ? exacto.codigo : null);
+  }
   observacion = signal('');
   archivo = signal<File | null>(null);
   visor = signal<string | null>(null);
