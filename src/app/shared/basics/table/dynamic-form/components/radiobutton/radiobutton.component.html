@@ -2,7 +2,7 @@
   @if (field['name']) {
     <div class="radio-group-container">
       <label class="radio-label-padding">{{field['label'] || ''}}:</label>
-      <mat-radio-group [formControlName]="field['name']">
+      <mat-radio-group [formControlName]="field['name']" [class.en-linea]="field['enLinea']">
         @for (option of field['options']; track option.value) {
           <mat-radio-button [value]="option.value">
             {{option.label}}

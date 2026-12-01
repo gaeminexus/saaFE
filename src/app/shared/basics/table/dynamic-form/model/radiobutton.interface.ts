@@ -10,4 +10,6 @@ export interface RadioButtonFieldConfig extends FieldConfig {
   name: string;
   options: RadioButtonOption[];
   value?: string | number;
+  /** true = las opciones van en una sola línea (por defecto, una debajo de otra). */
+  enLinea?: boolean;
 }

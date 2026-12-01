@@ -592,6 +592,7 @@ export class TiposCrdComponent implements OnInit {
         type: 'radiobutton',
         label: 'Obligatorio en préstamo nuevo',
         name: 'obligatorioNuevo',
+        enLinea: true,
         value: 0,
         options: [
           { value: 1, label: 'Sí' },
@@ -602,6 +603,7 @@ export class TiposCrdComponent implements OnInit {
         type: 'radiobutton',
         label: 'Obligatorio en novación',
         name: 'obligatorioNovacion',
+        enLinea: true,
         value: 0,
         options: [
           { value: 1, label: 'Sí' },
@@ -612,6 +614,7 @@ export class TiposCrdComponent implements OnInit {
         type: 'radiobutton',
         label: 'Obligatorio en reestructuración',
         name: 'obligatorioReestructuracion',
+        enLinea: true,
         value: 0,
         options: [
           { value: 1, label: 'Sí' },
@@ -622,6 +625,7 @@ export class TiposCrdComponent implements OnInit {
         type: 'radiobutton',
         label: 'Aplica a',
         name: 'aplicacion',
+        enLinea: true,
         value: 'T',
         options: [
           { value: 'A', label: 'Activos' },
