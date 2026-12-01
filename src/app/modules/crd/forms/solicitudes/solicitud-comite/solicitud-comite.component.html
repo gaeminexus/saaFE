@@ -281,6 +281,21 @@
             }
           </section>
 
+          <!-- Sesión de comité: dónde se resolvió, resolución y razón -->
+          @if (d.sesionesComite?.length) {
+            <section class="card c12">
+              <h3><span class="ico">🏛️</span> Sesión de comité</h3>
+              <ul class="tiempo">
+                @for (s of d.sesionesComite ?? []; track s.idSesion) {
+                  <li [class.dev]="s.resolucion === 2" [class.ok]="s.resolucion === 1">
+                    <b>{{ s.numero }}</b> · {{ s.resolucionNombre || 'PENDIENTE' }}
+                    <small>{{ fecha(s.fecha) }}@if (s.tema) { · {{ s.tema }} }@if (s.razon) { · {{ s.razon }} }@if (s.usuarioResolucion) { · {{ s.usuarioResolucion }} }</small>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+
           <!-- Seguimiento -->
           <section class="card c7">
             <h3><span class="ico">🧭</span> Seguimiento</h3>

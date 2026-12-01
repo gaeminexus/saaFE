@@ -81,8 +81,8 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5p
 .card h3.sub { margin-top: 16px; font-size: 0.9rem; }
 .card h3 .total { margin-left: auto; font-variant-numeric: tabular-nums; }
 .card h3 .ico { width: 26px; height: 26px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-size: 0.9rem; }
-.c5 { grid-column: span 5; } .c6 { grid-column: span 6; } .c7 { grid-column: span 7; }
-@media (max-width: 1200px) { .c5, .c6, .c7 { grid-column: span 12; } .app { grid-template-columns: 1fr; } .agenda { display: none; } }
+.c5 { grid-column: span 5; } .c6 { grid-column: span 6; } .c7 { grid-column: span 7; } .c12 { grid-column: span 12; }
+@media (max-width: 1200px) { .c5, .c6, .c7, .c12 { grid-column: span 12; } .app { grid-template-columns: 1fr; } .agenda { display: none; } }
 .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
 .kv div small { display: block; color: var(--tx-3); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; }
 .kv div b { font-weight: 600; word-break: break-word; }

@@ -199,6 +199,12 @@ export class MenucreditosComponent {
           route: '/menucreditos/solicitud-comite',
         },
         {
+          displayName: 'Sesiones de comité',
+          iconName: 'groups',
+          idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,
+          route: '/menucreditos/sesion-comite',
+        },
+        {
           displayName: 'Consulta',
           iconName: 'manage_search',
           idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,

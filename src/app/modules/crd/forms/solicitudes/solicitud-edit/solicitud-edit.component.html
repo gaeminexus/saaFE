@@ -192,6 +192,7 @@
         <mat-card-header><mat-card-title>Requisitos y documentos</mat-card-title></mat-card-header>
         <mat-card-content>
           <app-solicitud-documentos [solicitud]="solicitud()!" [editable]="editable()" (actualizada)="alActualizarSolicitud($event)"></app-solicitud-documentos>
+          <app-solicitud-sesiones-comite [idSolicitud]="solicitud()?.codigo ?? null"></app-solicitud-sesiones-comite>
         </mat-card-content>
       </mat-card>
 

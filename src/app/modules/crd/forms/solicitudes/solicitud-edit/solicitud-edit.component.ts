@@ -37,6 +37,7 @@ import { ProductoService } from '../../../service/producto.service';
 import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { OpcionParticipe, ParticipeBuscadorComponent } from '../participe-buscador/participe-buscador.component';
 import { SolicitudDocumentosComponent } from '../solicitud-documentos/solicitud-documentos.component';
+import { SolicitudSesionesComiteComponent } from '../solicitud-sesiones-comite/solicitud-sesiones-comite.component';
 import { SolicitudGaranteComponent } from '../solicitud-garante/solicitud-garante.component';
 
 /** Tasa única de los créditos nuevos y novaciones: el servidor rechaza con 422 cualquier otra. */
@@ -75,6 +76,7 @@ const ARCHIVO_IMPRESO: Record<Impreso, string> = {
     ParticipeBuscadorComponent,
     SolicitudGaranteComponent,
     SolicitudDocumentosComponent,
+    SolicitudSesionesComiteComponent,
   ],
   templateUrl: './solicitud-edit.component.html',
   styleUrl: './solicitud-edit.component.scss',

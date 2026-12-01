@@ -1397,6 +1397,11 @@ export const routes: Routes = [
         canActivate: [authGuard],
       },
       {
+        path: 'sesion-comite',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/sesion-comite/sesion-comite.component').then((m) => m.SesionComiteComponent),
+        canActivate: [authGuard],
+      },
+      {
         path: 'solicitud-comite',
         loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-comite/solicitud-comite.component').then((m) => m.SolicitudComiteComponent),
         canActivate: [authGuard],

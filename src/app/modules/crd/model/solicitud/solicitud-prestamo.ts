@@ -1,3 +1,4 @@
+import { SesionDeSolicitud } from './sesion-comite';
 /**
  * Módulo de solicitudes de préstamo (`/rest/slpr`). Contrato: saaBE docs/logica-negocio/crd/API-SOLICITUDES.md («Contrato JSON
  * exacto de /slpr»). Las `LocalDate`/`LocalDateTime` llegan como arreglo de Jackson ([2026,11,10] o [2026,11,10,9,30,...]); al
@@ -543,6 +544,8 @@ export interface ComiteSolicitud {
   seguimiento: SolicitudEvento[] | null;
   lineaDeTiempo: LineaTiempoComite[] | null;
   estadoAprobacion: EstadoAprobacionSolicitud | null;
+  /** Sesiones de comité en las que se vio la solicitud (la más reciente primero), con resolución y razón. */
+  sesionesComite?: SesionDeSolicitud[] | null;
 }
 
 
