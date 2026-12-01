@@ -137,6 +137,7 @@
               <mat-icon>edit_off</mat-icon>
             </button>
             }
+            <button mat-icon-button (click)="onConfigCxp(node)" matTooltip="Sustento e IVA (CXP)" class="action-button" [disabled]="!node.codigo"><mat-icon>receipt_long</mat-icon></button>
             <button
               mat-icon-button
               (click)="onDelete(node)"
@@ -228,6 +229,7 @@
               <mat-icon>edit_off</mat-icon>
             </button>
             }
+            <button mat-icon-button (click)="onConfigCxp(node)" matTooltip="Sustento e IVA (CXP)" class="action-button" [disabled]="!node.codigo"><mat-icon>receipt_long</mat-icon></button>
             <button
               mat-icon-button
               (click)="onDelete(node)"

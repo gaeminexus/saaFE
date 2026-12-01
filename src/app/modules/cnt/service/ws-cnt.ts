@@ -38,6 +38,7 @@ export class ServiciosCnt {
   public static RS_NTRL = `${API_URL}/ntrl`;
   public static RS_PLNN = `${API_URL}/plnn`;
   public static RS_CNCS = `${API_URL}/cncs`;
+  public static RS_CCSI = `${API_URL}/ccsi`; // configuración CXP por centro de costo (sustentos e IVA)
   public static RS_PLNT = `${API_URL}/plnt`;
   public static RS_PLNS = `${API_URL}/plns`;
   public static RS_PRDO = `${API_URL}/prdo`;
