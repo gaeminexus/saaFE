@@ -9,6 +9,9 @@
           </mat-radio-button>
         }
       </mat-radio-group>
+      @if (field['ayuda']) {
+        <small class="radio-ayuda">{{field['ayuda']}}</small>
+      }
     </div>
 
     @if (field['validations']) {

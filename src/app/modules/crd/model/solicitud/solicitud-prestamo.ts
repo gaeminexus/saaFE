@@ -582,4 +582,12 @@ export interface ReglasOtorgamientoSolicitud {
   excedeTopeExcepcion: boolean;
   documentosFaltantes?: string[] | null;
   documentos: DocumentoObligatorioSolicitud[] | null;
+  /** Ajuste 442: true con la propiedad apagada: se calcula igual pero no bloquea nada. */
+  informativo?: boolean | null;
+  /** true con la propiedad encendida (la evaluación bloquea). */
+  bloquea?: boolean | null;
+  /** Texto para mostrar arriba cuando es informativo; null si bloquea. */
+  avisoInformativo?: string | null;
+  /** Códigos alternos de los tipos de requisito que el sistema ya evalúa: no llevan casilla manual. */
+  codigosEvaluados?: string[] | null;
 }

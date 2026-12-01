@@ -54,8 +54,13 @@ import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-pr
 
       @if (reglas(); as rg) {
         <h4>Reglas de otorgamiento</h4>
+        @if (rg.informativo && rg.avisoInformativo) { <p class="aviso ambar">{{ rg.avisoInformativo }}</p> }
         @if (rg.excedeTopeExcepcion) {
-          <p class="aviso rojo" role="alert">La cuota pasa del tope de excepción: ni el Comité puede aprobarla.</p>
+          @if (rg.informativo) {
+            <p class="aviso ambar">La cuota pasa del tope de excepción (cálculo informativo).</p>
+          } @else {
+            <p class="aviso rojo" role="alert">La cuota pasa del tope de excepción: ni el Comité puede aprobarla.</p>
+          }
         }
         @for (a of rg.avisos ?? []; track $index) { <p class="aviso ambar">{{ a }}</p> }
         <table class="reglas">
@@ -92,8 +97,8 @@ import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-pr
       }
 
       <h4>Requisitos</h4>
-      @if (!tiposRequisito().length) { <p class="ayuda">No hay requisitos configurados.</p> }
-      @for (t of tiposRequisito(); track t.codigo) {
+      @if (!requisitosManuales().length) { <p class="ayuda">No hay requisitos configurados.</p> }
+      @for (t of requisitosManuales(); track t.codigo) {
         <div class="req">
           <mat-checkbox [checked]="cumplido(t.codigo)" [disabled]="!editable() || guardando()" (change)="marcarRequisito(t, $event.checked)">{{ t.nombre }}</mat-checkbox>
         </div>
@@ -192,6 +197,13 @@ export class SolicitudDocumentosComponent {
   reglas = signal<ReglasOtorgamientoSolicitud | null>(null);
   verTodas = signal(false);
   private esPendiente = (r: ReglaOtorgamiento) => r.estado === 'NO_EVALUADA' && /^pendiente de definici/i.test(r.motivo ?? '');
+  /** Casillas de requisitos: se ocultan los tipos que el sistema ya evalúa (`codigosEvaluados`). Sin reglas (falla o no vino), todas. */
+  requisitosManuales = computed(() => {
+    const evaluados = new Set((this.reglas()?.codigosEvaluados ?? []).map((c) => String(c).trim().toUpperCase()));
+    const todos = this.tiposRequisito();
+    if (!evaluados.size) return todos;
+    return todos.filter((t) => !t.codigoAlterno || !evaluados.has(String(t.codigoAlterno).trim().toUpperCase()));
+  });
   pendientes = computed(() => (this.reglas()?.reglas ?? []).filter(this.esPendiente));
   reglasVisibles = computed(() => (this.reglas()?.reglas ?? []).filter((r) => this.verTodas() || !this.esPendiente(r)));
 
@@ -261,7 +273,7 @@ export class SolicitudDocumentosComponent {
       rg: this.servicio.reglas(id).pipe(catchError(() => of(null))),
     }).subscribe({
       next: ({ tr, ta, rq, ad, rg }) => {
-        this.reglas.set(rg?.activa ? rg : null);
+        this.reglas.set(rg && (rg.activa || rg.informativo) ? rg : null);
         this.tiposRequisito.set((tr ?? []).filter((t) => t.estado == null || t.estado === 1));
         this.tiposAdjunto.set((ta ?? []).filter((t) => t.estado == null || t.estado === 1));
         this.requisitos.set(rq ?? []);

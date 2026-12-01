@@ -44,6 +44,15 @@ export interface SolicitudDeSesion {
   razon: string | null;
   usuarioResolucion: string | null;
   fechaResolucion: unknown;
+  /** Ajuste 442: topes de la condición (resolución 3); opcionales. */
+  montoMaximo?: number | null;
+  cuotaMaxima?: number | null;
+  montoOriginal?: number | null;
+  cuotaOriginal?: number | null;
+  /** 1 confirmada, 2 no aceptada, nulo = abierta (solo con resolución 3). */
+  confirmacion?: number | null;
+  confirmacionNombre?: string | null;
+  condicionAbierta?: boolean | null;
 }
 
 export interface DetalleSesionComite {
@@ -60,6 +69,25 @@ export interface ItemResolucion {
   idSolicitud: number;
   resolucion: number;
   razon: string | null;
+  /** Solo con resolución 3; opcionales, mayores que cero. */
+  montoMaximo?: number | null;
+  cuotaMaxima?: number | null;
+}
+
+/** POST /sscm/{id}/confirmar/{idSolicitud}: aprueba la solicitud con condición abierta, con el acta de la sesión original. */
+export interface ConfirmarCondicion {
+  usuario: string;
+  observacion: string | null;
+  idEmpresa: number | null;
+  /** yyyy-MM-dd; solo cuenta si la aprobación completa y nace el préstamo. */
+  fechaContable: string;
+}
+
+/** POST /sscm/{id}/noAceptada/{idSolicitud}: el cliente no acepta la condición. */
+export interface NoAceptadaCondicion {
+  usuario: string;
+  accion: 'NEGAR' | 'DESISTIR';
+  razon: string;
 }
 
 export interface ResolverSesionComite {
@@ -79,6 +107,8 @@ export interface ResultadoResolucion {
   /** false = la solicitud pasó al siguiente nivel (la decisión del comité quedó registrada igual). */
   aprobacionCompleta?: boolean | null;
   idPrestamo?: number | null;
+  /** true = la solicitud quedó DEVUELTA con una condición por cumplir. */
+  condicionAbierta?: boolean | null;
 }
 
 /** Sesión en la que se vio una solicitud (GET /sscm/porSolicitud/{id} y `sesionesComite` del agregado del comité). */
@@ -94,4 +124,9 @@ export interface SesionDeSolicitud {
   razon: string | null;
   usuarioResolucion: string | null;
   fechaResolucion: unknown;
+  montoMaximo?: number | null;
+  cuotaMaxima?: number | null;
+  confirmacion?: number | null;
+  confirmacionNombre?: string | null;
+  condicionAbierta?: boolean | null;
 }

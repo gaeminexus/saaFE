@@ -10,4 +10,6 @@ export interface TipoAdjunto {
     obligatorioReestructuracion?: number | null;
     /** A = partícipe activo, J = jubilado, T = todos. */
     aplicacion?: 'A' | 'J' | 'T' | null;
+    /** 1 = si se carga, la solicitud va a comité sin importar el monto (TPDJVACM). */
+    vaAComite?: number | null;
 }

@@ -51,11 +51,19 @@ export function esBusquedaSinRegistros(e: any): boolean {
   return false;
 }
 
+/** Quita el código técnico del BE («RUTEO_COMITE: …», «SESION_COMITE: …») y deja el texto de negocio, con una frase de contexto. */
+export function legibleComite(texto: string): string {
+  const m = /^\s*(RUTEO_COMITE|SESION_COMITE|CONDICION_COMITE)\s*:\s*([\s\S]*)$/.exec(texto);
+  if (!m) return texto;
+  const cuerpo = m[2].trim();
+  return m[1] === 'RUTEO_COMITE' ? `No se pudo enviar a comité: ${cuerpo}` : cuerpo;
+}
+
 /** Texto para mostrar de cualquier error que salga de este servicio. */
 export function textoErrorSolicitud(e: unknown, porDefecto = 'Ocurrió un error.'): string {
-  if (e instanceof ErrorSolicitud) return e.mensaje;
-  if (typeof e === 'string') return e;
-  return mensajeDeError(e, porDefecto);
+  if (e instanceof ErrorSolicitud) return legibleComite(e.mensaje);
+  if (typeof e === 'string') return legibleComite(e);
+  return legibleComite(mensajeDeError(e, porDefecto));
 }
 
 /** Tope de tamaño de un adjunto: el BE no lo aplica, se valida aquí. */

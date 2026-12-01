@@ -404,6 +404,7 @@ export class ServiceLocatorCrdService {
           case AccionesGrid.ADD: {
             this.reg = value as TipoRequisitoPrestamo;
             this.reg.estado = 1;
+            this.reg.vaAComite = this.reg.vaAComite ?? 0;
             return firstValueFrom(this.tipoRequisitoPrestamoService.add(this.reg as TipoRequisitoPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -481,6 +482,7 @@ export class ServiceLocatorCrdService {
             this.reg.obligatorioNovacion = this.reg.obligatorioNovacion ?? 0;
             this.reg.obligatorioReestructuracion = this.reg.obligatorioReestructuracion ?? 0;
             this.reg.aplicacion = this.reg.aplicacion ?? 'T';
+            this.reg.vaAComite = this.reg.vaAComite ?? 0;
             return firstValueFrom(this.tipoAdjuntoService.add(this.reg as TipoAdjunto));
           }
           case AccionesGrid.EDIT: {

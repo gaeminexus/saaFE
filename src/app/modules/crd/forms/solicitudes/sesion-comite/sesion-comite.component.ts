@@ -15,6 +15,7 @@ import {
   DetalleSesionComite,
   ESTADO_SESION_ABIERTA,
   ESTADO_SESION_CERRADA,
+  ItemResolucion,
   RESOLUCION_APROBADO,
   RESOLUCION_CON_CONDICIONES,
   RESOLUCION_NEGADO,
@@ -30,6 +31,19 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
 
 interface Borrador {
   resolucion: number | null;
+  razon: string;
+  /** Solo con resolución 3; texto del campo numérico (vacío = sin tope). */
+  montoMaximo: string;
+  cuotaMaxima: string;
+}
+
+/** Acción abierta sobre una condición: confirmar la aprobación o registrar que el cliente no acepta. */
+interface AccionCondicion {
+  tipo: 'confirmar' | 'noAcepta';
+  idSolicitud: number;
+  observacion: string;
+  fechaContable: string;
+  modo: 'NEGAR' | 'DESISTIR';
   razon: string;
 }
 
@@ -140,17 +154,67 @@ const NUEVA: SesionComite = {
                     <td>
                       <input class="razon" [ngModel]="borrador(s).razon" (ngModelChange)="cambiarRazon(s, $event)" [name]="'raz' + s.idSolicitud" maxlength="1000"
                         [placeholder]="exigeRazon(borrador(s).resolucion) ? 'Obligatoria' : 'Opcional'" />
+                      @if (borrador(s).resolucion === 3) {
+                        <div class="topes">
+                          <input type="number" min="0" step="0.01" [ngModel]="borrador(s).montoMaximo" (ngModelChange)="cambiarTope(s, 'montoMaximo', $event)" [name]="'mmx' + s.idSolicitud" placeholder="Monto máximo (opcional)" />
+                          <input type="number" min="0" step="0.01" [ngModel]="borrador(s).cuotaMaxima" (ngModelChange)="cambiarTope(s, 'cuotaMaxima', $event)" [name]="'cmx' + s.idSolicitud" placeholder="Cuota máxima (opcional)" />
+                        </div>
+                        <small class="ayuda">La solicitud vuelve a la asesora (devuelta) para ajustarse; no se aprueba hasta confirmarla.</small>
+                      }
                     </td>
                     <td><button mat-icon-button type="button" title="Quitar de la sesión" [disabled]="guardando()" (click)="quitar(s)"><mat-icon>remove_circle_outline</mat-icon></button></td>
                   } @else {
-                    <td><span class="chip" [class.ok]="s.resolucion === 1" [class.mal]="s.resolucion === 2" [class.cond]="s.resolucion === 3">{{ s.resolucionNombre }}</span></td>
-                    <td>{{ s.razon }}<br /><small>{{ s.usuarioResolucion }} · {{ fecha(s.fechaResolucion) }}</small></td>
-                    <td></td>
+                    <td>
+                      <span class="chip" [class.ok]="s.resolucion === 1" [class.mal]="s.resolucion === 2" [class.cond]="s.resolucion === 3">{{ s.resolucionNombre }}</span>
+                      @if (s.resolucion === 3) {
+                        <br /><span class="chip" [class.ok]="s.confirmacion === 1" [class.mal]="s.confirmacion === 2" [class.cond]="estadoCondicion(s) === 'Abierta'">{{ estadoCondicion(s) }}</span>
+                      }
+                    </td>
+                    <td>{{ s.razon }}
+                      @if (s.montoMaximo || s.cuotaMaxima) {
+                        <br /><small>@if (s.montoMaximo) { Monto máximo {{ s.montoMaximo | number: '1.2-2' }} } @if (s.cuotaMaxima) { · Cuota máxima {{ s.cuotaMaxima | number: '1.2-2' }} }</small>
+                      }
+                      <br /><small>{{ s.usuarioResolucion }} · {{ fecha(s.fechaResolucion) }}</small></td>
+                    <td>
+                      @if (condicionAbierta(s)) {
+                        <button mat-stroked-button type="button" [disabled]="guardando()" (click)="abrirAccion('confirmar', s)">Confirmar aprobación</button>
+                        <button mat-stroked-button color="warn" type="button" [disabled]="guardando()" (click)="abrirAccion('noAcepta', s)">Cliente no acepta</button>
+                      }
+                    </td>
                   }
                 </tr>
               } @empty { <tr><td colspan="10" class="ayuda">La sesión no tiene solicitudes asignadas.</td></tr> }
             </tbody>
           </table>
+          @if (accion(); as a) {
+            <div class="picker">
+              @if (a.tipo === 'confirmar') {
+                <h4>Confirmar aprobación · solicitud {{ a.idSolicitud }}</h4>
+                <p class="ayuda">El cliente aceptó la condición y la asesora ya ajustó y reenvió la solicitud. Se aprueba con el número y la fecha de acta de esta sesión.</p>
+                <mat-form-field appearance="outline"><mat-label>Fecha contable</mat-label>
+                  <input matInput type="date" [ngModel]="a.fechaContable" (ngModelChange)="cambiarAccion('fechaContable', $event)" name="accFc" /></mat-form-field>
+                <mat-form-field appearance="outline"><mat-label>Observación (opcional)</mat-label>
+                  <input matInput maxlength="1000" [ngModel]="a.observacion" (ngModelChange)="cambiarAccion('observacion', $event)" name="accObs" /></mat-form-field>
+                <div class="acciones">
+                  <button mat-flat-button color="primary" type="button" [disabled]="guardando() || !a.fechaContable" (click)="confirmarAprobacion()"><mat-icon>check_circle</mat-icon> Confirmar aprobación</button>
+                  <button mat-stroked-button type="button" (click)="accion.set(null)">Cancelar</button>
+                </div>
+              } @else {
+                <h4>Cliente no acepta · solicitud {{ a.idSolicitud }}</h4>
+                <p class="ayuda">Negar rechaza la solicitud con el acta de la sesión (vale si ya se reenvió al comité); si sigue devuelta, use «Desistir».</p>
+                <mat-form-field appearance="outline"><mat-label>Qué hacer</mat-label>
+                  <mat-select [ngModel]="a.modo" (ngModelChange)="cambiarAccion('modo', $event)" name="accModo">
+                    <mat-option value="NEGAR">Negar</mat-option><mat-option value="DESISTIR">Desistir</mat-option>
+                  </mat-select></mat-form-field>
+                <mat-form-field appearance="outline"><mat-label>Razón *</mat-label>
+                  <input matInput maxlength="1000" [ngModel]="a.razon" (ngModelChange)="cambiarAccion('razon', $event)" name="accRazon" /></mat-form-field>
+                <div class="acciones">
+                  <button mat-flat-button color="warn" type="button" [disabled]="guardando() || !a.razon.trim()" (click)="registrarNoAceptada()"><mat-icon>person_off</mat-icon> Registrar</button>
+                  <button mat-stroked-button type="button" (click)="accion.set(null)">Cancelar</button>
+                </div>
+              }
+            </div>
+          }
           @if (resultados().length) {
             <div class="resultados">
               <b>Resultado de resolver</b>
@@ -159,6 +223,7 @@ const NUEVA: SesionComite = {
                   Solicitud {{ r.idSolicitud }}: {{ r.ok ? (r.resolucionNombre ?? 'resuelta') : 'no se resolvió' }}
                   @if (r.ok && r.aprobacionCompleta === false) { · pasó al siguiente nivel }
                   @if (r.ok && r.idPrestamo) { · préstamo {{ r.idPrestamo }} }
+                  @if (r.ok && r.condicionAbierta) { · devuelta a la asesora con la condición abierta }
                   @if (r.mensaje) { — {{ r.mensaje }} }
                 </p>
               }
@@ -219,6 +284,8 @@ const NUEVA: SesionComite = {
       .chip.cond { background: #fff4e0; color: #8a5a00; }
       .resultados p.ok { color: #1b5e20; margin: 0.1rem 0; }
       .resultados p.mal { color: #b71c1c; margin: 0.1rem 0; }
+      .topes { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
+      .topes input { width: 100%; min-width: 120px; padding: 0.3rem; border: 1px solid #cbd5e1; border-radius: 6px; }
       .picker { border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.7rem; margin-top: 0.8rem; }
       .fila-p { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 1px solid #f1f5f9; padding: 0.2rem 0; }
     `,
@@ -286,13 +353,85 @@ export class SesionComiteComponent implements OnInit {
   }
 
   borrador(s: SolicitudDeSesion): Borrador {
-    return this.borradores().get(s.idSolicitud) ?? { resolucion: null, razon: '' };
+    return this.borradores().get(s.idSolicitud) ?? { resolucion: null, razon: '', montoMaximo: '', cuotaMaxima: '' };
   }
 
   cambiarResolucion(s: SolicitudDeSesion, r: number | null): void {
     const m = new Map(this.borradores());
     m.set(s.idSolicitud, { ...this.borrador(s), resolucion: r });
     this.borradores.set(m);
+  }
+
+  cambiarTope(s: SolicitudDeSesion, campo: 'montoMaximo' | 'cuotaMaxima', valor: unknown): void {
+    const m = new Map(this.borradores());
+    m.set(s.idSolicitud, { ...this.borrador(s), [campo]: valor == null ? '' : String(valor) });
+    this.borradores.set(m);
+  }
+
+  /** Estado de la condición de «aprobado con condiciones»: abierta, confirmada o no aceptada. */
+  estadoCondicion(s: SolicitudDeSesion): string {
+    if (s.resolucion !== RESOLUCION_CON_CONDICIONES) return '';
+    if (s.confirmacion === 1) return 'Confirmada';
+    if (s.confirmacion === 2) return 'No aceptada';
+    return 'Abierta';
+  }
+
+  condicionAbierta(s: SolicitudDeSesion): boolean {
+    return s.resolucion === RESOLUCION_CON_CONDICIONES && (s.confirmacion == null || s.condicionAbierta === true) && s.confirmacion !== 1 && s.confirmacion !== 2;
+  }
+
+  accion = signal<AccionCondicion | null>(null);
+
+  abrirAccion(tipo: 'confirmar' | 'noAcepta', s: SolicitudDeSesion): void {
+    const hoy = new Date();
+    const fc = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    this.error.set('');
+    this.aviso.set('');
+    this.accion.set({ tipo, idSolicitud: s.idSolicitud, observacion: '', fechaContable: fc, modo: 'NEGAR', razon: '' });
+  }
+
+  cambiarAccion<K extends keyof AccionCondicion>(k: K, v: AccionCondicion[K]): void {
+    const a = this.accion();
+    if (a) this.accion.set({ ...a, [k]: v });
+  }
+
+  confirmarAprobacion(): void {
+    const id = this.idActual();
+    const a = this.accion();
+    if (!id || !a || a.tipo !== 'confirmar') return;
+    this.error.set('');
+    this.guardando.set(true);
+    this.servicio
+      .confirmar(id, a.idSolicitud, { usuario: usuarioSesion(), observacion: a.observacion.trim() || null, idEmpresa: empresaSesionCodigo() ?? null, fechaContable: a.fechaContable })
+      .subscribe({
+        next: () => this.terminarAccion(id, 'Aprobación confirmada.'),
+        error: (e) => {
+          this.guardando.set(false);
+          this.error.set(textoErrorSolicitud(e));
+        },
+      });
+  }
+
+  registrarNoAceptada(): void {
+    const id = this.idActual();
+    const a = this.accion();
+    if (!id || !a || a.tipo !== 'noAcepta' || !a.razon.trim()) return;
+    this.error.set('');
+    this.guardando.set(true);
+    this.servicio.noAceptada(id, a.idSolicitud, { usuario: usuarioSesion(), accion: a.modo, razon: a.razon.trim() }).subscribe({
+      next: () => this.terminarAccion(id, a.modo === 'NEGAR' ? 'Solicitud negada: el cliente no aceptó la condición.' : 'Solicitud desistida: el cliente no aceptó la condición.'),
+      error: (e) => {
+        this.guardando.set(false);
+        this.error.set(textoErrorSolicitud(e));
+      },
+    });
+  }
+
+  private terminarAccion(id: number, mensaje: string): void {
+    this.guardando.set(false);
+    this.accion.set(null);
+    this.aviso.set(mensaje);
+    this.abrirSinLimpiar(id);
   }
 
   cambiarRazon(s: SolicitudDeSesion, razon: string): void {
@@ -444,8 +583,20 @@ export class SesionComiteComponent implements OnInit {
     if (!id || !elegidas.length) return;
     const items = elegidas.map((s) => {
       const b = this.borrador(s);
-      return { idSolicitud: s.idSolicitud, resolucion: b.resolucion!, razon: b.razon.trim() || null };
+      const item: ItemResolucion = { idSolicitud: s.idSolicitud, resolucion: b.resolucion!, razon: b.razon.trim() || null };
+      if (b.resolucion === RESOLUCION_CON_CONDICIONES) {
+        const mm = parseFloat(b.montoMaximo);
+        const cm = parseFloat(b.cuotaMaxima);
+        if (b.montoMaximo.trim()) item.montoMaximo = mm;
+        if (b.cuotaMaxima.trim()) item.cuotaMaxima = cm;
+      }
+      return item;
     });
+    const topeMalo = items.find((i) => (i.montoMaximo != null && !(i.montoMaximo > 0)) || (i.cuotaMaxima != null && !(i.cuotaMaxima > 0)));
+    if (topeMalo) {
+      this.error.set(`La solicitud ${topeMalo.idSolicitud}: el monto máximo y la cuota máxima, si se ponen, deben ser mayores que cero.`);
+      return;
+    }
     const sinRazon = items.find((i) => this.exigeRazon(i.resolucion) && !i.razon);
     if (sinRazon) {
       this.error.set(`La solicitud ${sinRazon.idSolicitud} necesita la razón o las condiciones.`);

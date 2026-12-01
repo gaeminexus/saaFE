@@ -15,7 +15,10 @@ import { SesionComiteService } from '../../../service/sesion-comite.service';
           <b>{{ s.numero }}</b> · {{ fecha(s.fecha) }}@if (s.tema) { · {{ s.tema }} }
           <div>
             <span class="chip" [class.ok]="s.resolucion === 1" [class.mal]="s.resolucion === 2" [class.cond]="s.resolucion === 3">{{ s.resolucionNombre || 'PENDIENTE' }}</span>
+            @if (s.resolucion === 3) { <span class="chip" [class.ok]="s.confirmacion === 1" [class.mal]="s.confirmacion === 2" [class.cond]="s.confirmacion == null">{{ s.confirmacion === 1 ? 'Confirmada' : s.confirmacion === 2 ? 'No aceptada' : 'Condición abierta' }}</span> }
             @if (s.razon) { <span> — {{ s.razon }}</span> }
+            @if (s.montoMaximo) { <span> · Monto máximo {{ s.montoMaximo }}</span> }
+            @if (s.cuotaMaxima) { <span> · Cuota máxima {{ s.cuotaMaxima }}</span> }
           </div>
           @if (s.usuarioResolucion) { <small>{{ s.usuarioResolucion }} · {{ fecha(s.fechaResolucion) }}</small> }
         </div>

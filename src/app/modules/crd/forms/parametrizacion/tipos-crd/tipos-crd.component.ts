@@ -416,6 +416,7 @@ export class TiposCrdComponent implements OnInit {
       { column: 'valor', header: 'Valor', fWidth: '20%' },
       // Solo lectura: lo pone el script de crédito; no está en el formulario y el EDIT lo conserva (el body parte del registro).
       { column: 'codigoAlterno', header: 'Código alterno', fWidth: '25%' },
+      { column: 'vaAComite', header: 'Va a comité', fWidth: '10%', fType: ColumnaTipo.CHECK },
     ];
   }
 
@@ -439,7 +440,19 @@ export class TiposCrdComponent implements OnInit {
         validations: [
           { name: 'required', validator: Validators.required, message: 'El valor es requerido' }
         ]
-      }
+      },
+      {
+        type: 'radiobutton',
+        label: 'Va a comité',
+        name: 'vaAComite',
+        enLinea: true,
+        ayuda: 'Si se marca o se carga, la solicitud va a aprobación del comité sin importar el monto (cuando la función esté encendida)',
+        value: 0,
+        options: [
+          { value: 1, label: 'Sí' },
+          { value: 0, label: 'No' }
+        ]
+      } as RadioButtonFieldConfig
     ];
   }
 
@@ -573,6 +586,7 @@ export class TiposCrdComponent implements OnInit {
       { column: 'obligatorioNovacion', header: 'Oblig. Novación', fWidth: '10%', fType: ColumnaTipo.CHECK },
       { column: 'obligatorioReestructuracion', header: 'Oblig. Reestr.', fWidth: '10%', fType: ColumnaTipo.CHECK },
       { column: 'aplicacion', header: 'Aplica a', fWidth: '8%' },
+      { column: 'vaAComite', header: 'Va a comité', fWidth: '8%', fType: ColumnaTipo.CHECK },
     ];
   }
 
@@ -631,6 +645,18 @@ export class TiposCrdComponent implements OnInit {
           { value: 'A', label: 'Activos' },
           { value: 'J', label: 'Jubilados' },
           { value: 'T', label: 'Todos' }
+        ]
+      } as RadioButtonFieldConfig,
+      {
+        type: 'radiobutton',
+        label: 'Va a comité',
+        name: 'vaAComite',
+        enLinea: true,
+        ayuda: 'Si se marca o se carga, la solicitud va a aprobación del comité sin importar el monto (cuando la función esté encendida)',
+        value: 0,
+        options: [
+          { value: 1, label: 'Sí' },
+          { value: 0, label: 'No' }
         ]
       } as RadioButtonFieldConfig
     ];

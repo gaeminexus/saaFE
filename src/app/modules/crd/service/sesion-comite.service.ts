@@ -3,7 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, from, map, switchMap, throwError } from 'rxjs';
 import { mensajeDeError } from '../../../shared/utils/mensaje-error.util';
 import {
+  ConfirmarCondicion,
   DetalleSesionComite,
+  NoAceptadaCondicion,
   ResolverSesionComite,
   ResultadoResolucion,
   SesionComite,
@@ -60,6 +62,16 @@ export class SesionComiteService {
   /** Varias: responde 200 siempre, con un resultado (ok/mensaje) por solicitud. */
   resolverLote(id: number, cuerpo: ResolverSesionComite): Observable<ResultadoResolucion[]> {
     return this.http.post<ResultadoResolucion[]>(`${this.base}/${id}/resolverLote`, cuerpo).pipe(this.falla('No se pudo resolver el lote.'));
+  }
+
+  /** Ajuste 442: aprueba la solicitud con condición abierta, desde la sesión original (también si está cerrada). */
+  confirmar(id: number, idSolicitud: number, cuerpo: ConfirmarCondicion): Observable<unknown> {
+    return this.http.post<unknown>(`${this.base}/${id}/confirmar/${idSolicitud}`, cuerpo).pipe(this.falla('No se pudo confirmar la aprobación.'));
+  }
+
+  /** Ajuste 442: el cliente no acepta la condición (NEGAR o DESISTIR, con razón). Vale también con la sesión cerrada. */
+  noAceptada(id: number, idSolicitud: number, cuerpo: NoAceptadaCondicion): Observable<unknown> {
+    return this.http.post<unknown>(`${this.base}/${id}/noAceptada/${idSolicitud}`, cuerpo).pipe(this.falla('No se pudo registrar que el cliente no acepta.'));
   }
 
   cerrar(id: number, usuario: string): Observable<SesionComite> {
