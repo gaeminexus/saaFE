@@ -9,6 +9,7 @@ import { FuncionesDatosService, TipoFormatoFechaBackend } from '../../../../../s
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
+import { SelectorSustentoCentroComponent } from '../../../../../shared/components/selector-sustento-centro/selector-sustento-centro.component';
 import { SelectorCentroCostoComponent } from '../../../../../shared/components/selector-centro-costo/selector-centro-costo.component';
 import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { TitularSelectorDialogComponent } from '../../../../../shared/components/titular-selector-dialog/titular-selector-dialog.component';
@@ -56,7 +57,7 @@ const RUBRO_POR_CLASIFICAR = 3;
 @Component({
   selector: 'app-nota-venta-compra-manual',
   standalone: true,
-  imports: [CommonModule, FormsModule, MaterialFormModule, SelectorCentroCostoComponent],
+  imports: [CommonModule, FormsModule, MaterialFormModule, SelectorCentroCostoComponent, SelectorSustentoCentroComponent],
   templateUrl: './nota-venta-compra-manual.component.html',
   styleUrl: './nota-venta-compra-manual.component.scss',
 })
@@ -316,6 +317,7 @@ export class NotaVentaCompraManualComponent implements OnInit {
 
   private validar(): string | null {
     if (this.centroObligatorio && this.idCentroCosto == null) return 'Elija el centro de costo del documento';
+    if (this.sustentoExigido && !this.codigoSustento) return 'Elija el sustento tributario: el centro de costo lo exige';
     if (!this.titular()) return 'Seleccione el proveedor';
     if (!this.form.numEstablecimiento.trim() || !this.form.numPtoEmision.trim() || !this.form.secuencial.trim()) {
       return 'Complete establecimiento, punto de emisión y secuencial';
@@ -333,6 +335,8 @@ export class NotaVentaCompraManualComponent implements OnInit {
 
   /** N-8 (b2): centro de costo del documento (requerido). Se conserva entre registros seguidos. */
   idCentroCosto: number | null = null;
+  codigoSustento: string | null = null;
+  sustentoExigido = false;
   /** `saa.cxp.centroCostoObligatorio` (lo carga el selector). Sin la propiedad el centro es opcional, pero si se elige viaja. */
   centroObligatorio = false;
 
@@ -375,6 +379,7 @@ export class NotaVentaCompraManualComponent implements OnInit {
       fecha: this.funcionesDatos.formatearFechaParaBackend(this.fechaControl.value, TipoFormatoFechaBackend.FECHA_HORA_ISO)!,
       observacion: this.form.observacion.trim() || undefined,
       idCentroCosto: this.idCentroCosto ?? undefined,
+      codigoSustento: this.codigoSustento || undefined,
       subtotal: Number(this.form.subtotal) || 0,
       subcero: Number(this.form.subcero) || 0,
       descuento: Number(this.form.descuento) || 0,

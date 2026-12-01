@@ -101,6 +101,7 @@
       </mat-form-field>
 
       <app-selector-centro-costo class="nvcm-full" [(value)]="idCentroCosto" [requerido]="true" [(obligatorio)]="centroObligatorio" />
+      <app-selector-sustento-centro class="nvcm-full" [idCentroCosto]="idCentroCosto" [conIva]="(+form.vIVA || 0) > 0" [(value)]="codigoSustento" [(exigido)]="sustentoExigido" />
 
       <mat-form-field appearance="outline" class="nvcm-full">
         <mat-label>Observación</mat-label>

@@ -22,3 +22,15 @@ export interface ActivasCentroCosto {
   sustentoPorCentro: boolean;
   ivaPorCentro: boolean;
 }
+
+/** GET /ccsi/sustentosPermitidos/{idCentro}?conIva= */
+export interface SustentosPermitidosCentro {
+  idCentroCosto: number;
+  activa: boolean;
+  /** true = el centro tiene códigos: hay que escoger uno de la lista. */
+  restringe: boolean;
+  sustentos: { codigo: string; nombre: string }[];
+  automatico: string | null;
+  /** El automático si está dentro de la lista (preseleccionarlo); null si queda fuera. */
+  sugerido: string | null;
+}

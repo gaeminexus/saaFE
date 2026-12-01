@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MaterialFormModule } from '../../../../../../shared/modules/material-form.module';
 import { SelectorCentroCostoComponent } from '../../../../../../shared/components/selector-centro-costo/selector-centro-costo.component';
+import { SelectorSustentoCentroComponent } from '../../../../../../shared/components/selector-sustento-centro/selector-sustento-centro.component';
 import { DocumentoCxp } from '../../../../model/documento-cxp';
 import { ProductoPago } from '../../../../model/producto_pago';
 import { ProductoPagoService } from '../../../../service/producto-pago.service';
@@ -19,6 +20,8 @@ export interface RegistrarDocumentoDialogResult {
   observacionAdicional: string | null;
   /** N-8 (b2): va como `idCentroCosto` en POST /registrarBD/{id} si se eligió (obligatorio solo si el backend lo declara). */
   idCentroCosto: number | null;
+  /** Sustento tributario (ATS Tabla 5) escogido para el centro; null = automático. */
+  codigoSustento: string | null;
 }
 
 /**
@@ -31,7 +34,7 @@ export interface RegistrarDocumentoDialogResult {
 @Component({
   selector: 'app-registrar-documento-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MaterialFormModule, MatDialogModule, SelectorCentroCostoComponent],
+  imports: [CommonModule, FormsModule, MaterialFormModule, MatDialogModule, SelectorCentroCostoComponent, SelectorSustentoCentroComponent],
   templateUrl: './registrar-documento-dialog.component.html',
   styleUrl: './registrar-documento-dialog.component.scss',
 })
@@ -41,6 +44,9 @@ export class RegistrarDocumentoDialogComponent {
   /** N-8 (b2): centro de costo del documento; requerido solo si el backend lo declara obligatorio. */
   idCentroCosto: number | null = null;
   centroObligatorio = false;
+  /** Sustento del documento (solo si la propiedad del BE está encendida); `sustentoExigido` = el centro tiene códigos. */
+  codigoSustento: string | null = null;
+  sustentoExigido = false;
 
   // Observación adicional (docs/cxp/API-OBSERVACION-ADICIONAL-REGISTRO-CXP.md): bajo demanda,
   // igual que "Factura de intermediario". Al desmarcar la casilla el texto no se borra, por si
@@ -77,6 +83,7 @@ export class RegistrarDocumentoDialogComponent {
 
   get puedeConfirmar(): boolean {
     if (this.centroObligatorio && this.idCentroCosto == null) return false;
+    if (this.sustentoExigido && !this.codigoSustento) return false;
     if (this.esIntermediario && this.idProducto == null) return false;
     if (this.incluirObservacion && !this.observacionAdicional.trim()) return false;
     return true;
@@ -137,6 +144,7 @@ export class RegistrarDocumentoDialogComponent {
       idProductoIntermediario: this.esIntermediario ? this.idProducto : null,
       observacionAdicional: this.incluirObservacion ? this.observacionAdicional.trim() : null,
       idCentroCosto: this.idCentroCosto,
+      codigoSustento: this.codigoSustento,
     });
   }
 }
