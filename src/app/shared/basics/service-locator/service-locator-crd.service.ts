@@ -1444,7 +1444,8 @@ export class ServiceLocatorCrdService {
         return firstValueFrom(this.tipoAporteService.getAll());
       }
       case EntidadesCrd.TIPO_ADJUNTO: {
-        return firstValueFrom(this.tipoAdjuntoService.getAll());
+        // Una fila sin estado se muestra como activa en la grilla de Tipos.
+        return firstValueFrom(this.tipoAdjuntoService.getAll()).then((l) => (l ?? []).map((t) => (t.estado == null ? { ...t, estado: 1 } : t)));
       }
       case EntidadesCrd.TIPO_GENERO: {
         return firstValueFrom(this.tipoGeneroService.getAll());

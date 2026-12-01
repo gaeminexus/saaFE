@@ -103,7 +103,8 @@ export class TiposCrdComponent implements OnInit {
     this.tiposCesantia = data.tiposCesantia || [];
     this.tiposCalificacionCredito = data.tiposCalificacionCredito || [];
     this.tiposAporte = data.tiposAporte || [];
-    this.tiposAdjunto = data.tiposAdjunto || [];
+    // Una fila sin estado se trata como activa (así la ve la solicitud y así se muestra en la grilla).
+    this.tiposAdjunto = (data.tiposAdjunto || []).map((t) => (t.estado == null ? { ...t, estado: 1 } : t));
     this.tiposGenero = data.tiposGenero || [];
     this.tiposIdentificacion = data.tiposIdentificacion || [];
     this.tiposVivienda = data.tiposVivienda || [];
@@ -580,13 +581,15 @@ export class TiposCrdComponent implements OnInit {
   // ========== Tipo Adjunto ==========
   private getFieldsAdjunto(): FieldFormat[] {
     return [
-      { column: 'nombre', header: 'Nombre', fWidth: '34%' },
+      { column: 'nombre', header: 'Nombre', fWidth: '28%' },
       { column: 'codigoAlterno', header: 'Código alterno', fWidth: '18%' },
       { column: 'obligatorioNuevo', header: 'Oblig. Nuevo', fWidth: '10%', fType: ColumnaTipo.CHECK },
       { column: 'obligatorioNovacion', header: 'Oblig. Novación', fWidth: '10%', fType: ColumnaTipo.CHECK },
       { column: 'obligatorioReestructuracion', header: 'Oblig. Reestr.', fWidth: '10%', fType: ColumnaTipo.CHECK },
       { column: 'aplicacion', header: 'Aplica a', fWidth: '8%' },
       { column: 'vaAComite', header: 'Va a comité', fWidth: '8%', fType: ColumnaTipo.CHECK },
+      // ⬤ = activo; vacío = inactivo.
+      { column: 'estado', header: 'Estado', fWidth: '8%', fType: ColumnaTipo.CHECK },
     ];
   }
 
@@ -645,6 +648,17 @@ export class TiposCrdComponent implements OnInit {
           { value: 'A', label: 'Activos' },
           { value: 'J', label: 'Jubilados' },
           { value: 'T', label: 'Todos' }
+        ]
+      } as RadioButtonFieldConfig,
+      {
+        type: 'radiobutton',
+        label: 'Estado',
+        name: 'estado',
+        enLinea: true,
+        value: 1,
+        options: [
+          { value: 1, label: 'Activo' },
+          { value: 0, label: 'Inactivo' }
         ]
       } as RadioButtonFieldConfig,
       {
