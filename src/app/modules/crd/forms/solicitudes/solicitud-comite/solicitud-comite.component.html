@@ -13,7 +13,7 @@
       @if (cargandoAgenda()) {
         <div class="centro"><mat-spinner diameter="26"></mat-spinner></div>
       } @else if (!agenda().length) {
-        <p class="vacio">No hay solicitudes en aprobación.</p>
+        <p class="vacio">No hay solicitudes pendientes en el nivel comité.</p>
       }
       @for (a of agenda(); track a.codigo) {
         <button type="button" class="agenda-item" [class.activa]="a.codigo === idActual()" (click)="ir(a.codigo!)">

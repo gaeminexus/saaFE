@@ -123,9 +123,13 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
     // La agenda del día: las solicitudes EN_APROBACION.
     this.servicio.bandeja([2]).subscribe({
       next: (l) => {
-        this.agenda.set(l ?? []);
+        // Solo las que esperan el nivel de comité (null = no lo es). Si ninguna fila trae la propiedad (BE viejo), no se filtra.
+        // Abrir una solicitud por id no depende de la agenda: la vista la sigue mostrando.
+        const filas = l ?? [];
+        const beNuevo = filas.some((p) => 'nivelPendienteEsComite' in p);
+        this.agenda.set(beNuevo ? filas.filter((p) => p.nivelPendienteEsComite === true) : filas);
         this.cargandoAgenda.set(false);
-        if (!this.route.snapshot.paramMap.get('id') && l?.length) this.ir(l[0].codigo!);
+        if (!this.route.snapshot.paramMap.get('id') && this.agenda().length) this.ir(this.agenda()[0].codigo!);
       },
       error: (e) => {
         if (e instanceof ErrorSolicitud && e.moduloApagado) this.moduloApagado.set(true);
