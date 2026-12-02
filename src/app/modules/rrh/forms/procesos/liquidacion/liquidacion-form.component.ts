@@ -27,6 +27,7 @@ import { guardarArchivo, mensajeReporteFallido } from '../../../../../shared/ser
 import { DetalleRubroService } from '../../../../../shared/services/detalle-rubro.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
+import { empresaSesionCodigo } from '../../../../../shared/services/empresa-sesion';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { Liquidacion } from '../../../model/Liquidacion';
 import {
@@ -50,6 +51,7 @@ import { CuentaBancariaEmpleadoService } from '../../../service/cuenta-bancaria-
 import { DetalleLiquidacionService } from '../../../service/detalle-liquidacion.service';
 import { EmpleadoService } from '../../../service/empleado.service';
 import { LiquidacionService } from '../../../service/liquidacion.service';
+import { RubroFiniquitoDialogComponent, RubroFiniquitoResultado } from './rubro-finiquito-dialog.component';
 import { CampoFormularioComponent } from '../../comunes/campo-formulario/campo-formulario.component';
 import { mensajeDeError } from '../../comunes/mensajes';
 import { CampoFormulario } from '../../comunes/modelo-formulario';
@@ -100,6 +102,8 @@ export class LiquidacionFormComponent implements OnInit {
   readonly mostrarPagar = computed(() => mostrarPagarLiquidacion(this.liquidacion()));
   readonly puedePagar = computed(() => puedePagarLiquidacion(this.liquidacion()));
   readonly anulada = computed(() => estadoEn(this.liquidacion(), [EstadoLiquidacion.ANULADA]));
+  /** Agregar, ajustar y quitar rubros: solo con el finiquito CALCULADO. */
+  readonly editaRubros = computed(() => estadoEn(this.liquidacion(), [EstadoLiquidacion.CALCULADA]));
   readonly pagada = computed(() => estadoEn(this.liquidacion(), [EstadoLiquidacion.PAGADA]));
 
   private readonly destroyRef = inject(DestroyRef);
@@ -318,6 +322,127 @@ export class LiquidacionFormComponent implements OnInit {
       error: (err) => {
         this.ocupado.set(false);
         this.avisar(mensajeDeError(err, 'El proceso no se pudo completar.'), true);
+      },
+    });
+  }
+
+  agregarRubro(): void {
+    const l = this.liquidacion();
+    if (!l || !this.editaRubros() || this.ocupado()) return;
+
+    const idEmpresa = empresaSesionCodigo();
+    if (idEmpresa == null) {
+      this.avisar('No se pudo determinar la empresa de la sesión.', true);
+      return;
+    }
+
+    this.ocupado.set(true);
+    this.liquidacionService.conceptosManuales(idEmpresa).subscribe({
+      next: (conceptos) => {
+        this.ocupado.set(false);
+        if (!conceptos?.length) {
+          this.avisar('No hay conceptos habilitados para agregar a mano en el finiquito.', true);
+          return;
+        }
+        this.dialog
+          .open(RubroFiniquitoDialogComponent, { width: '520px', data: { titulo: 'Agregar rubro', conceptos } })
+          .afterClosed()
+          .subscribe((r: RubroFiniquitoResultado | null) => {
+            if (!r) return;
+            this.aplicarCambioDeRubro(
+              this.liquidacionService.agregarRubro(l.codigo, {
+                idConcepto: r.idConcepto!,
+                descripcion: r.descripcion!,
+                valor: r.valor,
+                motivo: r.motivo,
+              }),
+              'Rubro agregado.',
+              'No se pudo agregar el rubro.',
+            );
+          });
+      },
+      error: (err) => {
+        this.ocupado.set(false);
+        this.avisar(mensajeDeError(err, 'No se pudieron cargar los conceptos.'), true);
+      },
+    });
+  }
+
+  ajustarRubro(fila: any): void {
+    const l = this.liquidacion();
+    if (!l || !this.editaRubros() || this.ocupado()) return;
+
+    this.dialog
+      .open(RubroFiniquitoDialogComponent, {
+        width: '520px',
+        data: { titulo: `Ajustar: ${this.nombreRubro(fila)}`, valorActual: Number(fila.valor) },
+      })
+      .afterClosed()
+      .subscribe((r: RubroFiniquitoResultado | null) => {
+        if (!r) return;
+        this.aplicarCambioDeRubro(
+          this.liquidacionService.ajustarRubro(l.codigo, fila.codigo, { valor: r.valor, motivo: r.motivo }),
+          'Rubro ajustado.',
+          'No se pudo ajustar el rubro.',
+        );
+      });
+  }
+
+  quitarRubro(fila: any): void {
+    const l = this.liquidacion();
+    if (!l || !this.editaRubros() || this.ocupado()) return;
+
+    const data: ConfirmDialogData = {
+      title: 'Quitar rubro',
+      message: `Se quitará «${this.nombreRubro(fila)}» del finiquito y se recalculan los totales.`,
+      type: 'warning',
+      confirmText: 'Sí, quitar',
+    };
+    this.dialog
+      .open(ConfirmDialogComponent, { width: '440px', data })
+      .afterClosed()
+      .subscribe((confirmado: boolean) => {
+        if (!confirmado) return;
+        this.aplicarCambioDeRubro(
+          this.liquidacionService.quitarRubro(l.codigo, fila.codigo),
+          'Rubro quitado.',
+          'No se pudo quitar el rubro.',
+        );
+      });
+  }
+
+  nombreRubro(fila: any): string {
+    return fila.descripcion || fila.conceptoNomina?.nombre || '';
+  }
+
+  /** Tipo de concepto 2 (EGRESO): se resta del neto. */
+  esDescuento(fila: any): boolean {
+    return Number(fila.tipoConcepto) === 2;
+  }
+
+  /** Tipo de concepto 5 (informativo, p. ej. fondo de reserva acumulado en el IESS): no suma al neto. */
+  esInformativo(fila: any): boolean {
+    return Number(fila.tipoConcepto) === 5;
+  }
+
+  /** Ajustado = el backend guardó el valor calculado y no es un rubro manual. */
+  esAjustado(fila: any): boolean {
+    return fila.manual !== 'S' && fila.valorCalculado != null;
+  }
+
+  private aplicarCambioDeRubro(llamada: Observable<unknown>, exito: string, fallo: string): void {
+    const l = this.liquidacion();
+    if (!l) return;
+    this.ocupado.set(true);
+    llamada.subscribe({
+      next: () => {
+        this.ocupado.set(false);
+        this.avisar(exito);
+        this.recargar(l.codigo);
+      },
+      error: (err) => {
+        this.ocupado.set(false);
+        this.avisar(mensajeDeError(err, fallo), true);
       },
     });
   }

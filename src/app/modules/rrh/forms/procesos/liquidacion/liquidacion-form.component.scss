@@ -196,3 +196,35 @@
   color: $text-muted;
   font-size: $font-size-sm;
 }
+
+.valor-calculado {
+  opacity: 0.6;
+  margin-right: 6px;
+}
+
+.marca-manual {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
+.marca-informativo {
+  opacity: 0.7;
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.pastilla-descuento {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  background: #fdecea;
+  color: #b3261e;
+}
+
+.resta {
+  color: #b3261e;
+}
