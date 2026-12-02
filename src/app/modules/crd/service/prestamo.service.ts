@@ -175,8 +175,10 @@ export class PrestamoService {
     return this.http.get<ResumenSolicitudes>(`${ServiciosCrd.RS_PRST}/resumenSolicitudes`, { params });
   }
 
-  sustituibles(idEntidad: number, tipo: Exclude<TipoOperacionPrestamo, 'NUEVO'>): Observable<PrestamoSustituible[] | null> {
-    const url = `${ServiciosCrd.RS_PRST}/sustituibles/${idEntidad}?tipo=${tipo}`;
+  /** `idSolicitud` (opcional): el BE excluye a esa solicitud de la regla «ya tiene una solicitud que lo cancela». Solo se manda si viene. */
+  sustituibles(idEntidad: number, tipo: Exclude<TipoOperacionPrestamo, 'NUEVO'>, idSolicitud?: number | null): Observable<PrestamoSustituible[] | null> {
+    const sol = idSolicitud ? `&idSolicitud=${idSolicitud}` : '';
+    const url = `${ServiciosCrd.RS_PRST}/sustituibles/${idEntidad}?tipo=${tipo}${sol}`;
     return this.http.get<PrestamoSustituible[]>(url).pipe(catchError(this.handleError));
   }
 

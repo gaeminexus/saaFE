@@ -329,7 +329,7 @@ export class SolicitudEditComponent implements OnInit {
     if (tipo === 'NUEVO' || !entidad) return;
     this.cargandoSustituibles.set(true);
     this.prestamoService
-      .sustituibles(entidad, tipo)
+      .sustituibles(entidad, tipo, this.solicitud()?.codigo)
       .pipe(finalize(() => this.cargandoSustituibles.set(false)))
       .subscribe({
         next: (l) => {
