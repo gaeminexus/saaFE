@@ -68,7 +68,9 @@ Reglas, en este orden y todas en una sola transacción (`REQUIRED`):
 7. Los `RHH.VNPG` con `VNPGLQDC = id` y estado FINIQUITADO (5) vuelven a RETENIDO (2) con `VNPGLQDC = NULL`. Es el inverso del enganche de `calcular`, en `LiquidacionHaberesServiceImpl`, alrededor de la línea 855.
 8. `LQDCESTD = 6` (ANULADA), con `LQDCUSAN`, `LQDCFCAN` (hora del servidor) y `LQDCMTAN`. No se borran los rubros (`TMLQ`).
 
-Un finiquito ANULADO no se aprueba, no se contabiliza, no se ejecuta su salida y no se paga: los controles de estado ya existentes lo cubren. Si se vuelve a «Calcular» con el mismo contrato y la misma fecha de salida, `localizaLiquidacion` reutiliza la fila y la deja en CALCULADA: es el camino para «des-anular». Al recalcular hay que **limpiar** `LQDCUSAN`, `LQDCFCAN` y `LQDCMTAN`.
+Un finiquito ANULADO no se aprueba, no se contabiliza, no se ejecuta su salida y no se paga: los controles de estado ya existentes lo cubren. Si se vuelve a «Calcular» con el mismo contrato y la misma fecha de salida, `localizaLiquidacion` reutiliza la fila y la deja en CALCULADA: es el camino para «des-anular». Al recalcular una fila ANULADA se limpian `LQDCUSAN`, `LQDCFCAN`, `LQDCMTAN`, `ASNTCDGO`, `LQDCPGTR`, `LQDCFCPG`, `LQDCFCAP` y `LQDCUSAP`. Sin eso, la contabilización rechazaría el finiquito porque «ya tiene asiento», y el pago tomaría como pasivo un asiento anulado. La pista del asiento se conserva en el propio asiento anulado, cuyo motivo cita el número del finiquito, y en el log del servidor.
+
+`calcular` rechaza, igual que APROBADA, un finiquito REGISTRADA_EN_SUT (4) o PAGADA (5) del mismo contrato y fecha. Si no, se recalcularía a CALCULADA encima del pago. Este ajuste y el anterior los aprobó el árbitro el 2026-12-02, a propuesta del BE.
 
 ### 4.2. `POST /rest/lqdc/pagar/{id}?usuarioRegistro={usuario}&idUsuario={idPjrq}`
 
