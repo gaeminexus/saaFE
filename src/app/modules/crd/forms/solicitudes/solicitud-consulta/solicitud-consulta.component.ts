@@ -26,6 +26,7 @@ import { ParticipeService } from '../../../service/participe.service';
 import { ProductoService } from '../../../service/producto.service';
 import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { OpcionParticipe, ParticipeBuscadorComponent, opcionesParticipe } from '../participe-buscador/participe-buscador.component';
+import { normalizar } from '../texto-busqueda';
 
 /**
  * Consulta de solicitudes con filtros: estado, rango de fechas de registro, producto, operación, canal y partícipe. Arma los
@@ -67,6 +68,11 @@ import { OpcionParticipe, ParticipeBuscadorComponent, opcionesParticipe } from '
         <mat-card>
           <mat-card-content>
             <div class="filtros">
+              <mat-form-field appearance="outline">
+                <mat-label>N.° de solicitud</mat-label>
+                <input matInput type="number" min="1" step="1" [ngModel]="numero()" (ngModelChange)="numero.set($event)" (keydown.enter)="buscar()" name="fNumero" autocomplete="off" />
+                @if (porNumero()) { <mat-hint>Buscando solo por número</mat-hint> }
+              </mat-form-field>
               <mat-form-field appearance="outline">
                 <mat-label>Estado</mat-label>
                 <mat-select [ngModel]="estado()" (ngModelChange)="estado.set($event)" name="fEstado">
@@ -118,17 +124,26 @@ import { OpcionParticipe, ParticipeBuscadorComponent, opcionesParticipe } from '
         @if (buscado() && !buscando()) {
           <mat-card>
             <mat-card-content>
-              <p class="contador">{{ resultados().length }} solicitud(es)</p>
+              <p class="contador">{{ hayFiltro() ? filtrados().length + ' de ' + resultados().length : resultados().length }} solicitud(es)</p>
               @if (resultados().length) {
+                <mat-form-field appearance="outline" class="filtrar">
+                  <mat-label>Filtrar resultados (n.°, cédula, nombre, producto, monto)</mat-label>
+                  <input matInput [ngModel]="texto()" (ngModelChange)="cambiarTexto($event)" name="fFiltrar" autocomplete="off" />
+                  @if (texto()) { <button mat-icon-button matSuffix type="button" aria-label="Limpiar filtro" (click)="cambiarTexto('')"><mat-icon>close</mat-icon></button> }
+                </mat-form-field>
+              }
+              @if (resultados().length && !filtrados().length) { <p class="contador">Ninguna solicitud coincide con el filtro.</p> }
+              @if (filtrados().length) {
                 <div class="tabla">
                   <table>
                     <thead>
-                      <tr><th>N.º</th><th>Partícipe</th><th>Producto</th><th>Operación</th><th class="n">Monto</th><th class="n">Plazo</th><th>Estado</th><th>Canal</th><th>Registro</th><th></th></tr>
+                      <tr><th>N.º</th><th>Cédula</th><th>Partícipe</th><th>Producto</th><th>Operación</th><th class="n">Monto</th><th class="n">Plazo</th><th>Estado</th><th>Canal</th><th>Registro</th><th></th></tr>
                     </thead>
                     <tbody>
                       @for (s of pagina(); track s.codigo) {
                         <tr (dblclick)="abrir(s)">
                           <td><b>{{ s.codigo }}</b></td>
+                          <td>{{ cedulaParticipe(s.idEntidad) }}</td>
                           <td>{{ nombreParticipe(s.idEntidad) }}</td>
                           <td>{{ nombreProducto(s.idProducto) }}</td>
                           <td>{{ operaciones_[s.operacion ?? 1] }}</td>
@@ -143,7 +158,7 @@ import { OpcionParticipe, ParticipeBuscadorComponent, opcionesParticipe } from '
                     </tbody>
                   </table>
                 </div>
-                <mat-paginator [length]="resultados().length" [pageSize]="tamano()" [pageSizeOptions]="[10, 25, 50, 100]" [pageIndex]="indice()" (page)="cambiarPagina($event)"></mat-paginator>
+                <mat-paginator [length]="filtrados().length" [pageSize]="tamano()" [pageSizeOptions]="[10, 25, 50, 100]" [pageIndex]="indice()" (page)="cambiarPagina($event)"></mat-paginator>
               }
             </mat-card-content>
           </mat-card>
@@ -158,6 +173,7 @@ import { OpcionParticipe, ParticipeBuscadorComponent, opcionesParticipe } from '
       .titulo h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1.3rem; }
       .espacio { flex: 1; }
       .filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 14px; }
+      .filtrar { width: 100%; max-width: 480px; }
       .centro { display: flex; justify-content: center; padding: 2rem; }
       .error { display: flex; gap: 8px; align-items: center; color: #b71c1c; background: #fee2e2; padding: 8px 12px; border-radius: 8px; margin: 0; }
       .aviso-modulo mat-card-content { display: flex; gap: 12px; }
@@ -193,6 +209,10 @@ export class SolicitudConsultaComponent implements OnInit {
   readonly canales_ = NOMBRE_CANAL_SOLICITUD;
   readonly claseEstado = CLASE_ESTADO_SOLICITUD;
 
+  /** N.° de solicitud: si viene lleno, la búsqueda es solo por `codigo` y se ignoran los demás filtros. */
+  numero = signal<number | null>(null);
+  porNumero = computed(() => this.numeroValido() != null);
+  texto = signal('');
   estado = signal<number | null>(null);
   operacion = signal<number | null>(null);
   canal = signal<number | null>(null);
@@ -204,6 +224,7 @@ export class SolicitudConsultaComponent implements OnInit {
 
   productos = signal<Producto[]>([]);
   private nombresParticipe = signal<Map<number, string>>(new Map());
+  private identificaciones = signal<Map<number, string>>(new Map());
 
   buscando = signal(false);
   buscado = signal(false);
@@ -213,7 +234,34 @@ export class SolicitudConsultaComponent implements OnInit {
   indice = signal(0);
   tamano = signal(25);
 
-  pagina = computed(() => this.resultados().slice(this.indice() * this.tamano(), (this.indice() + 1) * this.tamano()));
+  hayFiltro = computed(() => !!normalizar(this.texto()));
+  /** Filtro en el cliente (sin tildes ni mayúsculas) por n.° de solicitud, cédula, partícipe, producto y monto. */
+  filtrados = computed(() => {
+    const q = normalizar(this.texto());
+    const todas = this.resultados();
+    if (!q) return todas;
+    return todas.filter((s) => {
+      const m = Number(s.montoSolicitado ?? 0);
+      const montos = [String(s.montoSolicitado ?? ''), m.toFixed(2), m.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')];
+      const pajar = normalizar(
+        [String(s.codigo ?? ''), this.cedulaParticipe(s.idEntidad), this.nombreParticipe(s.idEntidad), this.nombreProducto(s.idProducto), ...montos].join(' | '),
+      );
+      return pajar.includes(q);
+    });
+  });
+
+  pagina = computed(() => this.filtrados().slice(this.indice() * this.tamano(), (this.indice() + 1) * this.tamano()));
+
+  cambiarTexto(v: string): void {
+    this.texto.set(v ?? '');
+    this.indice.set(0);
+  }
+
+  /** Entero positivo, o null si el campo está vacío o no es un número válido. */
+  private numeroValido(): number | null {
+    const n = this.numero();
+    return n != null && Number.isInteger(Number(n)) && Number(n) > 0 ? Number(n) : null;
+  }
 
   productosFiltrados = computed(() => {
     const q = this.productoTexto().trim().toLowerCase();
@@ -227,7 +275,10 @@ export class SolicitudConsultaComponent implements OnInit {
   ngOnInit(): void {
     this.productoService.getAll().subscribe({ next: (l) => this.productos.set(l ?? []), error: () => undefined });
     opcionesParticipe(this.participeService).subscribe({
-      next: (l) => this.nombresParticipe.set(new Map(l.map((o) => [o.idEntidad, o.nombre]))),
+      next: (l) => {
+        this.nombresParticipe.set(new Map(l.map((o) => [o.idEntidad, o.nombre])));
+        this.identificaciones.set(new Map(l.map((o) => [o.idEntidad, o.identificacion])));
+      },
       error: () => undefined,
     });
   }
@@ -243,6 +294,8 @@ export class SolicitudConsultaComponent implements OnInit {
   }
 
   limpiar(): void {
+    this.numero.set(null);
+    this.texto.set('');
     this.estado.set(null);
     this.operacion.set(null);
     this.canal.set(null);
@@ -257,6 +310,13 @@ export class SolicitudConsultaComponent implements OnInit {
   private criterios(): CriterioSolicitud[] {
     const c: CriterioSolicitud[] = [];
     const igual = (campo: string, valor: number) => c.push({ tipoDato: 2, campo, valor: String(valor), tipoComparacion: 1 });
+    // Por número: solo `codigo = N`; los demás filtros (incluido el rango de fechas) se ignoran.
+    const n = this.numeroValido();
+    if (n != null) {
+      igual('codigo', n);
+      c.push({ campo: 'codigo', campoOrderBy: 2, tipoOrden: 2 });
+      return c;
+    }
     if (this.estado() != null) igual('estado', this.estado()!);
     if (this.operacion() != null) igual('operacion', this.operacion()!);
     if (this.canal() != null) igual('canal', this.canal()!);
@@ -277,7 +337,11 @@ export class SolicitudConsultaComponent implements OnInit {
   }
 
   buscar(): void {
-    if (this.desde() && this.hasta() && this.desde() > this.hasta()) {
+    if (this.numero() != null && this.numeroValido() == null) {
+      this.error.set('El número de solicitud debe ser un entero mayor a cero.');
+      return;
+    }
+    if (!this.porNumero() && this.desde() && this.hasta() && this.desde() > this.hasta()) {
       this.error.set('La fecha «desde» no puede ser posterior a «hasta».');
       return;
     }
@@ -286,6 +350,7 @@ export class SolicitudConsultaComponent implements OnInit {
     this.servicio.selectByCriteria(this.criterios()).subscribe({
       next: (l) => {
         this.resultados.set(l ?? []);
+        this.texto.set('');
         this.indice.set(0);
         this.buscado.set(true);
         this.buscando.set(false);
@@ -305,6 +370,10 @@ export class SolicitudConsultaComponent implements OnInit {
 
   nombreParticipe(id: number): string {
     return this.nombresParticipe().get(id) ?? `Entidad ${id}`;
+  }
+
+  cedulaParticipe(id: number): string {
+    return this.identificaciones().get(id) ?? '';
   }
 
   nombreProducto(id: number): string {

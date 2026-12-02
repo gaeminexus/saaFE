@@ -34,13 +34,10 @@ import { ParticipeService } from '../../../service/participe.service';
 import { ProductoService } from '../../../service/producto.service';
 import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { opcionesParticipe } from '../participe-buscador/participe-buscador.component';
+import { normalizar } from '../texto-busqueda';
 import { SolicitudDocumentosComponent } from '../solicitud-documentos/solicitud-documentos.component';
 
 const CLAVE_BUSQUEDA = 'saa.bandejaSolicitudes.busqueda';
-
-function normalizar(s: string): string {
-  return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-}
 
 function leerBusqueda(): string {
   try {
