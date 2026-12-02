@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular
 import { Injectable } from '@angular/core';
 import { Observable, catchError, of, throwError } from 'rxjs';
 import { usuarioSesion } from '../../../shared/services/usuario-sesion';
+import { ConceptoNomina } from '../model/concepto-nomina';
 import { Liquidacion } from '../model/Liquidacion';
 import { ResultadoLiquidacion } from '../model/resultados-nomina';
 import { ServiciosRhh } from './ws-rrh';
@@ -151,6 +152,40 @@ export class LiquidacionService {
     return this.http
       .post(`${ServiciosRhh.RS_LQDC}/sincronizarPago/${idLiquidacion}`, null, { ...this.httpOptions, params })
       .pipe(catchError((error) => throwError(() => error.error || error)));
+  }
+
+  // ─── Rubros manuales y ajustes (solo en CALCULADA) ─────────────────────────
+
+  /** Conceptos que se pueden agregar a mano al finiquito. */
+  conceptosManuales(idEmpresa: number): Observable<ConceptoNomina[]> {
+    return this.http
+      .get<ConceptoNomina[]>(`${ServiciosRhh.RS_LQDC}/conceptosManuales`, { params: { idEmpresa } })
+      .pipe(catchError((error) => throwError(() => error.error || error)));
+  }
+
+  agregarRubro(
+    idLiquidacion: number,
+    rubro: { idConcepto: number; descripcion: string; valor: number; motivo: string },
+  ): Observable<unknown> {
+    return this.http
+      .post(`${ServiciosRhh.RS_LQDC}/${idLiquidacion}/rubro`, rubro, this.opcionesUsuario())
+      .pipe(catchError((error) => throwError(() => error.error || error)));
+  }
+
+  ajustarRubro(idLiquidacion: number, idDetalle: number, cambio: { valor: number; motivo: string }): Observable<unknown> {
+    return this.http
+      .put(`${ServiciosRhh.RS_LQDC}/${idLiquidacion}/rubro/${idDetalle}`, cambio, this.opcionesUsuario())
+      .pipe(catchError((error) => throwError(() => error.error || error)));
+  }
+
+  quitarRubro(idLiquidacion: number, idDetalle: number): Observable<unknown> {
+    return this.http
+      .delete(`${ServiciosRhh.RS_LQDC}/${idLiquidacion}/rubro/${idDetalle}`, this.opcionesUsuario())
+      .pipe(catchError((error) => throwError(() => error.error || error)));
+  }
+
+  private opcionesUsuario() {
+    return { ...this.httpOptions, params: new HttpParams().set('usuarioRegistro', usuarioSesion()) };
   }
 
   private proceso<T>(ruta: string): Observable<T> {

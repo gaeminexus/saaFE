@@ -99,13 +99,21 @@
           </div>
           <p class="nota">
             Simulación: todavía no se ha guardado nada. Calcular es lo que persiste el finiquito.
+            Si ya existe uno para este contrato y fecha de salida, al recalcularlo los ajustes se descartan; los rubros
+            manuales se conservan.
           </p>
         </section>
       }
 
-      @if (detalle().length > 0) {
+      @if (detalle().length > 0 || editaRubros()) {
         <section class="grupo">
           <h2>Rubros del finiquito</h2>
+          @if (editaRubros()) {
+            <button mat-stroked-button type="button" (click)="agregarRubro()" [disabled]="ocupado()">
+              <mat-icon>add</mat-icon>
+              Agregar rubro
+            </button>
+          }
           <table class="desglose">
             <thead>
               <tr>
@@ -113,15 +121,53 @@
                 <th class="a-la-derecha">Días</th>
                 <th class="a-la-derecha">Base</th>
                 <th class="a-la-derecha">Valor</th>
+                @if (editaRubros()) {
+                  <th></th>
+                }
               </tr>
             </thead>
             <tbody>
               @for (fila of detalle(); track fila.codigo) {
                 <tr>
-                  <td>{{ fila.descripcion || fila.conceptoNomina?.nombre }}</td>
+                  <td>
+                    {{ nombreRubro(fila) }}
+                    @if (esDescuento(fila)) {
+                      <span class="pastilla-descuento">Descuento</span>
+                    }
+                    @if (esInformativo(fila)) {
+                      <em class="marca-informativo">(informativo, no suma al neto)</em>
+                    }
+                    @if (fila.manual === 'S') {
+                      <mat-icon class="marca-manual" [matTooltip]="'Rubro manual: ' + (fila.motivoAjuste || '')">edit_note</mat-icon>
+                    }
+                  </td>
                   <td class="a-la-derecha">{{ fila.dias | number: '1.0-2' }}</td>
                   <td class="a-la-derecha">{{ fila.baseCalculo | number: '1.2-2' }}</td>
-                  <td class="a-la-derecha">{{ fila.valor | number: '1.2-2' }}</td>
+                  <td class="a-la-derecha" [class.resta]="esDescuento(fila)">
+                    @if (esDescuento(fila)) {
+                      <span aria-hidden="true">−</span>
+                    }
+                    @if (esAjustado(fila)) {
+                      <span [matTooltip]="'Ajustado: ' + (fila.motivoAjuste || '')">
+                        <s class="valor-calculado">{{ fila.valorCalculado | number: '1.2-2' }}</s>
+                        {{ fila.valor | number: '1.2-2' }}
+                      </span>
+                    } @else {
+                      {{ fila.valor | number: '1.2-2' }}
+                    }
+                  </td>
+                  @if (editaRubros()) {
+                    <td class="a-la-derecha">
+                      <button mat-icon-button type="button" matTooltip="Ajustar" (click)="ajustarRubro(fila)" [disabled]="ocupado()">
+                        <mat-icon>edit</mat-icon>
+                      </button>
+                      @if (fila.manual === 'S') {
+                        <button mat-icon-button type="button" matTooltip="Quitar" (click)="quitarRubro(fila)" [disabled]="ocupado()">
+                          <mat-icon>delete</mat-icon>
+                        </button>
+                      }
+                    </td>
+                  }
                 </tr>
               }
             </tbody>
@@ -132,6 +178,9 @@
               <span>Descuentos <strong>{{ l.totalDescuentos | number: '1.2-2' }}</strong></span>
               <span class="neto">Neto <strong>{{ l.neto | number: '1.2-2' }}</strong></span>
             </div>
+          }
+          @if (editaRubros()) {
+            <p class="nota">Si vuelve a calcular este finiquito: los ajustes se descartan; los rubros manuales se conservan.</p>
           }
         </section>
       }
