@@ -146,3 +146,12 @@ Después de correr e2-129 y e2-130, y con S1 a S4:
   - las líneas 5, 12, 19, la de retención judicial y la del aporte personal en la plantilla de liquidación;
   - el PDTR 40 y el concepto «Bonificación voluntaria».
   - Las cuentas las da el contador.
+
+### Contrato fijado para S4 (2026-12-02)
+
+- `DetalleLiquidacion` en el JSON:
+  - `manual`: "S" o "N", desde `TMLQMNAL`;
+  - `valorCalculado`: null si el rubro no se ajustó, desde `TMLQVLCL`;
+  - `motivoAjuste`: desde `TMLQMTAJ`.
+- `GET /rest/lqdc/conceptosManuales?idEmpresa=` devuelve `List<ConceptoNomina>` con los conceptos permitidos. Si el BE lo saca de la empresa del finiquito, la variante es `GET /rest/lqdc/{id}/conceptosManuales`.
+- En la pantalla, los EGRESO llevan una marca visible de descuento.
