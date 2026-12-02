@@ -12,6 +12,7 @@ import { empresaSesionCodigo } from '../../../../../shared/services/empresa-sesi
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { idUsuarioSesion, usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import {
+  AsistenteSesion,
   DetalleSesionComite,
   ESTADO_SESION_ABIERTA,
   ESTADO_SESION_CERRADA,
@@ -56,7 +57,13 @@ const NUEVA: SesionComite = {
   horaInicio: '',
   horaFin: '',
   asuntosVarios: '',
+  compromisos: '',
+  asistentes: [],
 };
+
+const MAX_ASISTENTES = 30;
+const MAX_COMPROMISOS = 4000;
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Sesión de comité y acta: se crea la sesión (número de referencia, fecha, tema, tipo, modalidad, horas, asuntos varios), se le
@@ -119,7 +126,31 @@ const NUEVA: SesionComite = {
             <input matInput type="time" [ngModel]="form().horaFin" (ngModelChange)="campo('horaFin', $event)" [disabled]="cerrada()" name="scHf" /></mat-form-field>
           <mat-form-field appearance="outline" class="completo"><mat-label>Asuntos varios</mat-label>
             <textarea matInput rows="2" [ngModel]="form().asuntosVarios" (ngModelChange)="campo('asuntosVarios', $event)" [disabled]="cerrada()" name="scAsuntos"></textarea></mat-form-field>
+          <mat-form-field appearance="outline" class="completo"><mat-label>Compromisos</mat-label>
+            <textarea matInput rows="3" maxlength="4000" [ngModel]="form().compromisos" (ngModelChange)="campo('compromisos', $event)" [disabled]="cerrada()" name="scCompromisos"></textarea>
+            <mat-hint align="end">{{ (form().compromisos ?? '').length }} / 4000</mat-hint></mat-form-field>
         </div>
+
+        <h4>Asistentes <small class="ayuda">(se imprimen en el acta para firmar)</small></h4>
+        <table class="tabla asistentes">
+          <thead><tr><th>No</th><th>Nombre y apellido</th><th>Cargo</th><th>Correo</th><th></th></tr></thead>
+          <tbody>
+            @for (a of form().asistentes ?? []; track $index; let i = $index) {
+              <tr>
+                <td>{{ i + 1 }}</td>
+                <td><input class="razon" maxlength="200" [ngModel]="a.nombre" (ngModelChange)="cambiarAsistente(i, 'nombre', $event)" [disabled]="cerrada()" [name]="'asNom' + i" /></td>
+                <td><input class="razon" maxlength="200" [ngModel]="a.cargo" (ngModelChange)="cambiarAsistente(i, 'cargo', $event)" [disabled]="cerrada()" [name]="'asCar' + i" /></td>
+                <td><input class="razon" type="email" maxlength="200" [ngModel]="a.correo" (ngModelChange)="cambiarAsistente(i, 'correo', $event)" [disabled]="cerrada()" [name]="'asCor' + i" /></td>
+                <td class="mov">
+                  <button mat-icon-button type="button" title="Subir" [disabled]="cerrada() || i === 0" (click)="moverAsistente(i, -1)"><mat-icon>arrow_upward</mat-icon></button>
+                  <button mat-icon-button type="button" title="Bajar" [disabled]="cerrada() || i === (form().asistentes?.length ?? 0) - 1" (click)="moverAsistente(i, 1)"><mat-icon>arrow_downward</mat-icon></button>
+                  <button mat-icon-button type="button" title="Quitar asistente" [disabled]="cerrada()" (click)="quitarAsistente(i)"><mat-icon>remove_circle_outline</mat-icon></button>
+                </td>
+              </tr>
+            } @empty { <tr><td colspan="5" class="ayuda">Sin asistentes: el acta deja las filas de firma en blanco.</td></tr> }
+          </tbody>
+        </table>
+        <button mat-stroked-button type="button" [disabled]="cerrada() || (form().asistentes?.length ?? 0) >= 30" (click)="agregarAsistente()"><mat-icon>person_add</mat-icon> Agregar asistente</button>
         <div class="acciones">
           <button mat-flat-button color="primary" type="button" [disabled]="cerrada() || guardando() || !puedeGuardar()" (click)="guardar()"><mat-icon>save</mat-icon> {{ idActual() ? 'Guardar cambios' : 'Crear sesión' }}</button>
           @if (idActual()) {
@@ -284,6 +315,7 @@ const NUEVA: SesionComite = {
       .chip.cond { background: #fff4e0; color: #8a5a00; }
       .resultados p.ok { color: #1b5e20; margin: 0.1rem 0; }
       .resultados p.mal { color: #b71c1c; margin: 0.1rem 0; }
+      .asistentes .mov { white-space: nowrap; }
       .topes { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
       .topes input { width: 100%; min-width: 120px; padding: 0.3rem; border: 1px solid #cbd5e1; border-radius: 6px; }
       .picker { border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.7rem; margin-top: 0.8rem; }
@@ -501,18 +533,90 @@ export class SesionComiteComponent implements OnInit {
       horaInicio: d.sesion.horaInicio ?? '',
       horaFin: d.sesion.horaFin ?? '',
       asuntosVarios: d.sesion.asuntosVarios ?? '',
+      compromisos: d.sesion.compromisos ?? '',
+      asistentes: [...(d.asistentes ?? [])]
+        .sort((x, y) => (x.orden ?? 0) - (y.orden ?? 0))
+        .map((a) => ({ nombre: a.nombre ?? '', cargo: a.cargo ?? '', correo: a.correo ?? '' })),
     });
+    this.base.set(JSON.stringify(this.cuerpo()));
   }
 
   private cuerpo(): SesionComite {
     const f = this.form();
     const t = (v: string | null) => (v && v.trim() ? v.trim() : null);
-    return { ...f, numero: f.numero.trim(), tema: t(f.tema), modalidad: t(f.modalidad), horaInicio: t(f.horaInicio), horaFin: t(f.horaFin), asuntosVarios: t(f.asuntosVarios) };
+    // `compromisos` se manda siempre (si no viene, el BE lo vacía); `asistentes` siempre la lista actual, sin filas vacías ni codigo/orden.
+    const asistentes: AsistenteSesion[] = (f.asistentes ?? [])
+      .map((a) => ({ nombre: (a.nombre ?? '').trim(), cargo: (a.cargo ?? '').trim(), correo: (a.correo ?? '').trim() }))
+      .filter((a) => a.nombre || a.cargo || a.correo);
+    return {
+      ...f,
+      numero: f.numero.trim(),
+      tema: t(f.tema),
+      modalidad: t(f.modalidad),
+      horaInicio: t(f.horaInicio),
+      horaFin: t(f.horaFin),
+      asuntosVarios: t(f.asuntosVarios),
+      compromisos: (f.compromisos ?? '').trim(),
+      asistentes,
+    };
+  }
+
+  /** Foto del cuerpo al cargar/guardar: sirve para saber si hay cambios sin guardar. */
+  private base = signal('');
+  sinGuardar = computed(() => !!this.idActual() && JSON.stringify(this.cuerpo()) !== this.base());
+
+  agregarAsistente(): void {
+    const l = this.form().asistentes ?? [];
+    if (l.length >= MAX_ASISTENTES) return;
+    this.form.set({ ...this.form(), asistentes: [...l, { nombre: '', cargo: '', correo: '' }] });
+  }
+
+  cambiarAsistente(i: number, k: 'nombre' | 'cargo' | 'correo', v: string): void {
+    const l = [...(this.form().asistentes ?? [])];
+    if (!l[i]) return;
+    l[i] = { ...l[i], [k]: v };
+    this.form.set({ ...this.form(), asistentes: l });
+  }
+
+  quitarAsistente(i: number): void {
+    const l = [...(this.form().asistentes ?? [])];
+    l.splice(i, 1);
+    this.form.set({ ...this.form(), asistentes: l });
+  }
+
+  moverAsistente(i: number, d: -1 | 1): void {
+    const l = [...(this.form().asistentes ?? [])];
+    const j = i + d;
+    if (j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+    this.form.set({ ...this.form(), asistentes: l });
+  }
+
+  /** Mismas reglas que el BE (SESION_COMITE): se avisa antes de guardar. */
+  private validarAsistentes(): string {
+    const f = this.form();
+    if ((f.compromisos ?? '').length > MAX_COMPROMISOS) return `SESION_COMITE: los compromisos no pueden pasar de ${MAX_COMPROMISOS} caracteres.`;
+    const l = f.asistentes ?? [];
+    if (l.length > MAX_ASISTENTES) return `SESION_COMITE: no puede haber más de ${MAX_ASISTENTES} asistentes.`;
+    for (let i = 0; i < l.length; i++) {
+      const n = (l[i].nombre ?? '').trim();
+      const c = (l[i].cargo ?? '').trim();
+      const m = (l[i].correo ?? '').trim();
+      if (!n && !c && !m) continue;
+      if (!n) return `SESION_COMITE: el asistente ${i + 1} no tiene nombre.`;
+      if (m && !CORREO.test(m)) return `SESION_COMITE: el asistente ${i + 1} tiene un correo inválido (use algo@dominio.tld).`;
+    }
+    return '';
   }
 
   guardar(): void {
     this.error.set('');
     this.aviso.set('');
+    const invalido = this.validarAsistentes();
+    if (invalido) {
+      this.error.set(textoErrorSolicitud(invalido));
+      return;
+    }
     this.guardando.set(true);
     const id = this.idActual();
     const llamada = id ? this.servicio.actualizar(id, this.cuerpo()) : this.servicio.crear(this.cuerpo(), usuarioSesion());
@@ -657,6 +761,10 @@ export class SesionComiteComponent implements OnInit {
     const id = this.idActual();
     if (!id) return;
     this.error.set('');
+    if (this.sinGuardar() && !this.cerrada()) {
+      this.error.set('Guarde los cambios antes de generar el acta.');
+      return;
+    }
     this.descargando.set(true);
     this.servicio.acta(id).subscribe({
       next: (blob) => {

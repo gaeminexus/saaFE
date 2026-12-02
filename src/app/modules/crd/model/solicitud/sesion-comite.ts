@@ -9,6 +9,15 @@ export const RESOLUCION_APROBADO = 1;
 export const RESOLUCION_NEGADO = 2;
 export const RESOLUCION_CON_CONDICIONES = 3;
 
+/** Asistente de la sesión (solo para las firmas del acta). En el PUT va la lista completa; `codigo` y `orden` los asigna el servidor. */
+export interface AsistenteSesion {
+  codigo?: number | null;
+  orden?: number | null;
+  nombre: string;
+  cargo?: string | null;
+  correo?: string | null;
+}
+
 export interface SesionComite {
   codigo?: number | null;
   numero: string;
@@ -22,6 +31,10 @@ export interface SesionComite {
   horaFin: string | null;
   asuntosVarios: string | null;
   estado?: number | null;
+  /** Texto libre, hasta 4000; el PUT lo deja vacío si no se manda: mandarlo siempre. */
+  compromisos?: string | null;
+  /** Solo de entrada (PUT/POST): lista completa que reemplaza a la anterior. En la lectura viaja null; la lista está en `DetalleSesionComite.asistentes`. */
+  asistentes?: AsistenteSesion[] | null;
 }
 
 export interface SolicitudDeSesion {
@@ -63,6 +76,7 @@ export interface DetalleSesionComite {
   resueltas: number;
   montoTotal: number | null;
   solicitudes: SolicitudDeSesion[] | null;
+  asistentes?: AsistenteSesion[] | null;
 }
 
 export interface ItemResolucion {
