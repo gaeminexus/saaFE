@@ -6,6 +6,7 @@ import { CargaArchivo } from '../../crd/model/carga-archivo';
 import { ParticipeXCargaArchivo } from '../../crd/model/participe-x-carga-archivo';
 import { TopeAfectacionManual } from '../../crd/model/tope-afectacion-manual';
 import { PrevueloAfectacionCarga } from '../../crd/model/prevuelo-afectacion';
+import { AvanceAplicacionPetro } from '../../crd/model/avance-aplicacion-petro';
 import { ResumenRevalidacionCarga } from '../../crd/model/revalidacion-carga';
 import { environment } from '../../../../environments/environment';
 import {
@@ -111,6 +112,14 @@ export class ServiciosAsoprepService {
     const wsEndpoint = `/aplicarPagosArchivoPetro/${idCargaArchivo}?usuario=${encodeURIComponent(usuario)}${motivo}`;
     const url = `${ServiciosAsoprep.RS_ASGN}${wsEndpoint}`;
     return this.http.post<any>(url, {}).pipe(catchError(this.handleError));
+  }
+
+  /**
+   * Avance en vivo de «Procesar archivo». Devuelve el error HTTP tal cual (sin `handleError`) porque quien llama
+   * distingue el 404 (BE sin este servicio) de un fallo de red.
+   */
+  avanceAplicacionPetro(idCarga: number): Observable<AvanceAplicacionPetro | null> {
+    return this.http.get<AvanceAplicacionPetro>(`${ServiciosAsoprep.RS_ASGN}/avanceAplicacionPetro/${idCarga}`);
   }
 
   /**

@@ -63,7 +63,13 @@ import { DestinoSobranteService } from '../../../../service/destino-sobrante.ser
 import { criterioEntidadPorCodigoPetro, entidadCorrespondeACodigoPetro } from '../../../../util/rol-participe';
 import { ProcesoArchivoErrorDialogComponent } from '../../../../dialog/archivos-petro/proceso-archivo-error-dialog/proceso-archivo-error-dialog.component';
 import { usuarioSesion } from '../../../../../../shared/services/usuario-sesion';
-import { ejecutarConExcepcionDeAlerta } from '../../../../util/alerta-cuadre-carga';
+import { alertaDeError, ejecutarConExcepcionDeAlerta } from '../../../../util/alerta-cuadre-carga';
+import {
+  AvanceProcesoDialogComponent,
+  AvanceProcesoResultado,
+} from '../../../../dialog/archivos-petro/avance-proceso-dialog/avance-proceso-dialog.component';
+import { MatDialogRef } from '@angular/material/dialog';
+import { tap } from 'rxjs';
 import { AlertaCuadreBannerComponent } from '../../alerta-cuadre-banner/alerta-cuadre-banner.component';
 import { DescuentoIndebidoSeccionComponent } from '../../descuento-indebido-seccion/descuento-indebido-seccion.component';
 
@@ -225,6 +231,10 @@ export class DetalleConsultaCargaComponent implements OnInit, AfterViewInit {
   mostrarNovedades = signal<boolean>(false);
   mostrarProcesar = signal<boolean>(false);
   archivoYaProcesado = signal<boolean>(false);
+  /** El proceso está corriendo (no terminado): bloquea el botón y la edición. `archivoYaProcesado` solo se marca al terminar bien. */
+  procesando = signal<boolean>(false);
+  private procesadoEnSesion = false;
+  private avanceRef: MatDialogRef<AvanceProcesoDialogComponent, AvanceProcesoResultado> | null = null;
 
   // Signals para novedades de descuentos
   novedadesDescuentos = signal<NovedadParticipeCarga[]>([]);
@@ -394,6 +404,7 @@ export class DetalleConsultaCargaComponent implements OnInit, AfterViewInit {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.cargarDatos(parseInt(id, 10));
+      this.revisarProcesoEnCurso(parseInt(id, 10));
     } else {
       this.snackBar.open('No se proporcionó ID de carga', 'Cerrar', { duration: 3000 });
       this.volverAtras();
@@ -670,14 +681,14 @@ export class DetalleConsultaCargaComponent implements OnInit, AfterViewInit {
       this.mostrarResumen.set(true);
       this.mostrarNovedades.set(true);
       this.mostrarProcesar.set(true);
-      this.archivoYaProcesado.set(false);
+      this.archivoYaProcesado.set(this.procesadoEnSesion);
     } else {
       // Por ahora, otros estados también muestran todo
       // TODO: Implementar lógica específica para otros estados
       this.mostrarResumen.set(true);
       this.mostrarNovedades.set(true);
       this.mostrarProcesar.set(true);
-      this.archivoYaProcesado.set(false);
+      this.archivoYaProcesado.set(this.procesadoEnSesion);
     }
   }
 
@@ -1079,33 +1090,127 @@ export class DetalleConsultaCargaComponent implements OnInit, AfterViewInit {
       if (result) {
         // Quien pulsa «Procesar»; se lee antes de marcar el archivo como procesado.
         const usuario = usuarioSesion();
-        this.archivoYaProcesado.set(true);
+        const idCarga = this.cargaArchivo!.codigo!;
+        this.procesando.set(true);
         ejecutarConExcepcionDeAlerta(
           this.dialog,
           this.cargaArchivo!.alertaCuadre,
-          (motivo) => this.serviciosAsoprepService.aplicarPagosArchivoPetro(this.cargaArchivo!.codigo!, usuario, motivo),
-          () => this.archivoYaProcesado.set(false),
+          (motivo) =>
+            // Antes de lanzar el POST se sabe si el BE tiene el avance (404 = BE viejo: sin diálogo, solo «Procesando…»).
+            this.serviciosAsoprepService.avanceAplicacionPetro(idCarga).pipe(
+              map(() => true),
+              catchError(() => of(false)),
+              tap((hayAvance) => {
+                if (hayAvance) this.abrirAvance(idCarga, false);
+              }),
+              switchMap(() => this.serviciosAsoprepService.aplicarPagosArchivoPetro(idCarga, usuario, motivo)),
+              // Si el BE pide excepción por alerta de cuadre, el diálogo de avance estorba: se cierra y el motivo se pide aparte.
+              tap({ error: (err) => { if (alertaDeError(err) !== null) this.avanceRef?.componentInstance.cerrarSinResultado(); } }),
+            ),
+          () => this.procesando.set(false),
           'aplicar los pagos de la carga',
         ).subscribe({
           next: () => {
-            this.snackBar.open('Archivo procesado exitosamente. Los registros han sido generados en el sistema.', 'Cerrar', { duration: 5000 });
+            if (this.avanceRef) {
+              // El POST terminó bien: último GET; el diálogo muestra el resumen y al cerrarlo se refresca la pantalla.
+              this.avanceRef.componentInstance.refrescarYa(true);
+            } else {
+              this.alTerminarBien();
+            }
           },
-          error: (err) => {
-            this.archivoYaProcesado.set(false);
-            const mensaje = mensajeDeError(err, 'Error al procesar el archivo');
-            // No se verifica: muestra el resultado (el error) de un proceso que ya se autorizó al
-            // entrar a esta pantalla, no abre una funcionalidad nueva — mismo criterio que los
-            // diálogos de error de cxp/gestion-documentos.component.ts.
-            this.dialog.open(ProcesoArchivoErrorDialogComponent, {
-              width: '760px',
-              maxWidth: '95vw',
-              maxHeight: '90vh',
-              autoFocus: false,
-              data: { idCarga: this.cargaArchivo!.codigo!, mensaje },
-            });
-          }
+          error: (err) => this.alFallarPost(idCarga, err),
+          complete: () => {
+            // Cancelado el motivo (EMPTY): ya se llamó a alCancelar. Nada más.
+          },
         });
       }
+    });
+  }
+
+  /** Abre el diálogo de avance en vivo (si ya hay uno abierto, no abre otro). */
+  private abrirAvance(idCarga: number, reconexion: boolean): void {
+    if (this.avanceRef) return;
+    const ref = this.dialog.open(AvanceProcesoDialogComponent, {
+      width: '720px',
+      maxWidth: '95vw',
+      maxHeight: '90vh',
+      disableClose: true,
+      autoFocus: false,
+      data: { idCarga, reconexion },
+    });
+    this.avanceRef = ref;
+    ref.afterClosed().subscribe((r) => {
+      this.avanceRef = null;
+      if (r?.estado === 'TERMINADO') {
+        this.alTerminarBien();
+      } else if (r?.estado === 'ERROR') {
+        this.procesando.set(false);
+        this.mostrarErrorProceso(idCarga, r.mensaje || 'Error al procesar el archivo');
+      }
+    });
+  }
+
+  private alTerminarBien(): void {
+    this.procesadoEnSesion = true;
+    this.procesando.set(false);
+    this.archivoYaProcesado.set(true);
+    this.snackBar.open('Archivo procesado exitosamente. Los registros han sido generados en el sistema.', 'Cerrar', { duration: 5000 });
+    if (this.cargaArchivo?.codigo) this.cargarDatos(this.cargaArchivo.codigo);
+  }
+
+  private mostrarErrorProceso(idCarga: number, mensaje: string): void {
+    // No se verifica: muestra el resultado (el error) de un proceso que ya se autorizó al
+    // entrar a esta pantalla, no abre una funcionalidad nueva — mismo criterio que los
+    // diálogos de error de cxp/gestion-documentos.component.ts.
+    this.dialog.open(ProcesoArchivoErrorDialogComponent, {
+      width: '760px',
+      maxWidth: '95vw',
+      maxHeight: '90vh',
+      autoFocus: false,
+      data: { idCarga, mensaje },
+    });
+  }
+
+  /**
+   * El POST falló. Con el avance disponible NO se da por perdido el proceso: se consulta el avance.
+   * Cubre el 409 «ya se está procesando» y el corte de conexión del POST con el proceso corriendo en el servidor.
+   */
+  private alFallarPost(idCarga: number, err: unknown): void {
+    const mensaje = mensajeDeError(err, 'Error al procesar el archivo');
+    const sinAvance = () => {
+      this.procesando.set(false);
+      this.avanceRef?.componentInstance.cerrarSinResultado();
+      this.mostrarErrorProceso(idCarga, mensaje);
+    };
+    this.serviciosAsoprepService.avanceAplicacionPetro(idCarga).subscribe({
+      next: (a) => {
+        const estado = a?.estado;
+        if (estado === 'EN_CURSO') {
+          // Reconexión: el diálogo sigue (o se abre) y el resultado lo da el avance.
+          this.abrirAvance(idCarga, true);
+        } else if (this.avanceRef && (estado === 'TERMINADO' || estado === 'ERROR') && a?.mensaje !== undefined) {
+          // El proceso ya acabó en el servidor: que el diálogo lo muestre.
+          this.avanceRef.componentInstance.refrescarYa(false);
+        } else {
+          sinAvance();
+        }
+      },
+      error: () => sinAvance(),
+    });
+  }
+
+  /** Al entrar: si el servidor dice que la carga se está procesando (otra persona, o se recargó la página), abre el avance. */
+  private revisarProcesoEnCurso(idCarga: number): void {
+    this.serviciosAsoprepService.avanceAplicacionPetro(idCarga).subscribe({
+      next: (a) => {
+        if (a?.estado === 'EN_CURSO') {
+          this.procesando.set(true);
+          this.abrirAvance(idCarga, true);
+        }
+      },
+      error: () => {
+        /* 404 (BE viejo) o sin conexión: no se abre nada */
+      },
     });
   }
 
@@ -1819,7 +1924,7 @@ export class DetalleConsultaCargaComponent implements OnInit, AfterViewInit {
 
   /** Carga PROCESADA (estado 3, como en la consulta) o procesada en esta sesión: la columna pasa a solo lectura. */
   get cargaProcesada(): boolean {
-    return Number((this.cargaArchivo as any)?.codigoEstado ?? 0) === 3 || this.archivoYaProcesado();
+    return Number((this.cargaArchivo as any)?.codigoEstado ?? 0) === 3 || this.archivoYaProcesado() || this.procesando();
   }
 
   /** Destino vigente del partícipe (el DSSB cuelga de la entidad): por código si el rol es el técnico de ARCH, por rol Petro si no. */
