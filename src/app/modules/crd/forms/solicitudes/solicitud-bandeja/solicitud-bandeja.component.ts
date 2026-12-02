@@ -5,8 +5,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -32,6 +34,29 @@ import { ParticipeService } from '../../../service/participe.service';
 import { ProductoService } from '../../../service/producto.service';
 import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { opcionesParticipe } from '../participe-buscador/participe-buscador.component';
+import { SolicitudDocumentosComponent } from '../solicitud-documentos/solicitud-documentos.component';
+
+const CLAVE_BUSQUEDA = 'saa.bandejaSolicitudes.busqueda';
+
+function normalizar(s: string): string {
+  return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function leerBusqueda(): string {
+  try {
+    return localStorage.getItem(CLAVE_BUSQUEDA) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function guardarBusqueda(v: string): void {
+  try {
+    localStorage.setItem(CLAVE_BUSQUEDA, v);
+  } catch {
+    /* sin almacenamiento: el texto no se recuerda */
+  }
+}
 
 /**
  * Bandeja de aprobación por nivel: las solicitudes EN_APROBACION (y, si se quiere, DEVUELTAS) con el nivel que falta decidir.
@@ -47,10 +72,13 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
     MatButtonModule,
     MatCardModule,
     MatCheckboxModule,
+    MatExpansionModule,
     MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    SolicitudDocumentosComponent,
   ],
   template: `
     <div class="sb">
@@ -76,7 +104,12 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
                 @for (n of nivelesConocidos(); track n.orden) { <mat-option [value]="n.orden">Nivel {{ n.orden }} · {{ n.nombre }}</mat-option> }
               </mat-select>
             </mat-form-field>
-            <span class="total">{{ filas().length }} pendiente(s)</span>
+            <mat-form-field appearance="outline" class="buscar">
+              <mat-label>Buscar (solicitud, cédula, nombre…)</mat-label>
+              <input matInput [ngModel]="texto()" (ngModelChange)="cambiarTexto($event)" name="bBuscar" autocomplete="off" />
+              @if (texto()) { <button mat-icon-button matSuffix type="button" aria-label="Limpiar búsqueda" (click)="cambiarTexto('')"><mat-icon>close</mat-icon></button> }
+            </mat-form-field>
+            <span class="total">{{ hayFiltro() ? filasFiltradas().length + ' de ' + filas().length : filas().length }} pendiente(s)</span>
           </mat-card-content>
         </mat-card>
 
@@ -91,7 +124,7 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
           <div class="split">
             <mat-card class="lista">
               <mat-card-content>
-                @for (s of filas(); track s.codigo) {
+                @for (s of filasFiltradas(); track s.codigo) {
                   <button type="button" class="item" [class.activa]="seleccionada()?.codigo === s.codigo" (click)="seleccionar(s)">
                     <span class="n">{{ s.codigo }}</span>
                     <span class="desc">{{ nombreParticipe(s.idEntidad) }}<small>{{ operaciones[s.operacion ?? 1] }} · {{ nombreProducto(s.idProducto) }}</small></span>
@@ -102,6 +135,8 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
                       <small>{{ dias(s) }} d</small>
                     </span>
                   </button>
+                } @empty {
+                  <p class="nota">Ninguna solicitud coincide con la búsqueda.</p>
                 }
               </mat-card-content>
             </mat-card>
@@ -148,6 +183,13 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
                     </ol>
                   }
 
+                  <mat-expansion-panel class="docs" [expanded]="true">
+                    <mat-expansion-panel-header><mat-panel-title>Requisitos y documentos</mat-panel-title></mat-expansion-panel-header>
+                    <ng-template matExpansionPanelContent>
+                      <app-solicitud-documentos [solicitud]="s" [editable]="false" [soloLectura]="true"></app-solicitud-documentos>
+                    </ng-template>
+                  </mat-expansion-panel>
+
                   @if (errorAccion()) { <p class="error" role="alert">{{ errorAccion() }}</p> }
 
                   <div class="acciones">
@@ -185,6 +227,8 @@ import { opcionesParticipe } from '../participe-buscador/participe-buscador.comp
       .espacio { flex: 1; }
       .filtros { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
       .total { margin-left: auto; color: #64748b; }
+      .buscar { min-width: 280px; flex: 1 1 280px; max-width: 440px; }
+      .docs { margin-top: 14px; box-shadow: none; border: 1px solid #e2e8f0; }
       .centro { display: flex; justify-content: center; padding: 2rem; }
       .error { display: flex; gap: 8px; align-items: center; color: #b71c1c; background: #fee2e2; padding: 8px 12px; border-radius: 8px; margin: 6px 0; }
       .aviso-modulo mat-card-content { display: flex; gap: 12px; }
@@ -253,6 +297,37 @@ export class SolicitudBandejaComponent implements OnInit {
   errorAccion = signal('');
 
   private nombresParticipe = signal<Map<number, string>>(new Map());
+  private identificaciones = signal<Map<number, string>>(new Map());
+
+  texto = signal(leerBusqueda());
+  hayFiltro = computed(() => !!normalizar(this.texto()));
+  /** Filtro en el cliente (sin tildes ni mayúsculas) por solicitud, partícipe (nombre y cédula), producto, operación, nivel pendiente y monto. */
+  filasFiltradas = computed(() => {
+    const q = normalizar(this.texto());
+    const todas = this.filas();
+    if (!q) return todas;
+    return todas.filter((s) => {
+      const m = Number(s.montoSolicitado ?? 0);
+      const montos = [String(s.montoSolicitado ?? ''), m.toFixed(2), m.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')];
+      const pajar = normalizar(
+        [
+          String(s.codigo ?? ''),
+          this.nombreParticipe(s.idEntidad),
+          this.identificaciones().get(s.idEntidad) ?? '',
+          this.nombreProducto(s.idProducto),
+          this.operaciones[s.operacion ?? 1] ?? '',
+          s.nombreNivelPendiente ?? '',
+          ...montos,
+        ].join(' | '),
+      );
+      return pajar.includes(q);
+    });
+  });
+
+  cambiarTexto(v: string): void {
+    this.texto.set(v ?? '');
+    guardarBusqueda(v ?? '');
+  }
   private productos = signal<Map<number, string>>(new Map());
 
   /** Con niveles, solo aprueba quien el servidor dice; sin ninguna regla activa, se aprueba en un solo paso. */
@@ -277,7 +352,10 @@ export class SolicitudBandejaComponent implements OnInit {
       error: () => undefined,
     });
     opcionesParticipe(this.participeService).subscribe({
-      next: (l) => this.nombresParticipe.set(new Map(l.map((o) => [o.idEntidad, o.nombre]))),
+      next: (l) => {
+        this.nombresParticipe.set(new Map(l.map((o) => [o.idEntidad, o.nombre])));
+        this.identificaciones.set(new Map(l.map((o) => [o.idEntidad, o.identificacion])));
+      },
       error: () => undefined,
     });
     this.cargar();

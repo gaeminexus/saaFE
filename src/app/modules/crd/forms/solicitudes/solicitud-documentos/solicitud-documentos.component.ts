@@ -188,6 +188,8 @@ export class SolicitudDocumentosComponent {
 
   solicitud = input.required<SolicitudPrestamo>();
   editable = input(false);
+  /** true = consulta pura (p. ej. la bandeja de aprobación): tampoco se pueden guardar las marcas del informe legal. */
+  soloLectura = input(false);
   /** La solicitud cambió (por las marcas del informe legal). */
   actualizada = output<SolicitudPrestamo>();
 
@@ -241,7 +243,7 @@ export class SolicitudDocumentosComponent {
   cubre = signal(false);
 
   /** Las marcas del informe legal se pueden guardar en INGRESADA, EN_APROBACION y DEVUELTA. */
-  permiteInforme = computed(() => [1, 2, 3].includes(this.solicitud().estado ?? 0));
+  permiteInforme = computed(() => !this.soloLectura() && [1, 2, 3].includes(this.solicitud().estado ?? 0));
 
   constructor() {
     effect(() => {
