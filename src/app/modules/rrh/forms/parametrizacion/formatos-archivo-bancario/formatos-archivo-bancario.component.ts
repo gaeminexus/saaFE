@@ -33,6 +33,7 @@ import {
   camposFormatoBancario,
 } from './formatos-archivo-bancario.campos';
 import { opcionesAviso } from '../../comunes/avisos';
+import { sinAdornos } from '../../comunes/cuerpo-entidad';
 
 /** Lado del relleno en los formatos de ancho fijo. */
 const OPCIONES_LADO = [
@@ -140,7 +141,7 @@ export class FormatosArchivoBancarioComponent implements OnInit {
       fSize: 'em-1',
       row_size: 's08',
       onBeforeSave: (datos: any) => ({
-        ...datos,
+        ...sinAdornos<any>(datos),
         empresa: referenciaEmpresa(),
         tipoFormato: extraerCodigo(datos.tipoFormato),
         estado: extraerCodigo(datos.estado),
@@ -199,7 +200,7 @@ export class FormatosArchivoBancarioComponent implements OnInit {
       fSize: 'em-1',
       row_size: 's08',
       onBeforeSave: (datos: any) => ({
-        ...datos,
+        ...sinAdornos<any>(datos),
         formato: { codigo: formato.codigo },
         campo: extraerCodigo(datos.campo),
         ladoRelleno: extraerCodigo(datos.ladoRelleno),

@@ -22,6 +22,7 @@ import {
   referenciaEmpresa,
 } from '../utiles-parametrizacion';
 import { opcionesAviso } from '../../comunes/avisos';
+import { sinAdornos } from '../../comunes/cuerpo-entidad';
 
 /** Banderas de efecto de la causal: determinan qué rubros entran en el finiquito. */
 const BANDERAS = [
@@ -138,7 +139,8 @@ export class CausalesTerminacionComponent implements OnInit {
       row_size: 's08',
       onBeforeSave: (datos: any) => {
         const preparado: any = {
-          ...datos,
+          // Sin las etiquetas de la tabla (`…Label`): no existen en la entidad y el backend rechaza el PUT entero.
+          ...sinAdornos<any>(datos),
           empresa: referenciaEmpresa(),
           usuarioRegistro: usuarioSesion(),
           codigoAlterno: extraerCodigo(datos.codigoAlterno),

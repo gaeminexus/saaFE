@@ -28,6 +28,7 @@ import {
 } from '../utiles-parametrizacion';
 import { camposConceptoNomina } from './conceptos-nomina.campos';
 import { opcionesAviso } from '../../comunes/avisos';
+import { sinAdornos } from '../../comunes/cuerpo-entidad';
 
 /**
  * Catálogo de conceptos de nómina (RHH.CPNM).
@@ -156,7 +157,7 @@ export class ConceptosNominaComponent implements OnInit {
       'tipoRelacionLaboral',
       'estado',
     ];
-    const preparado: any = { ...datos, empresa: referenciaEmpresa(), usuarioRegistro: usuarioSesion() };
+    const preparado: any = { ...sinAdornos<any>(datos), empresa: referenciaEmpresa(), usuarioRegistro: usuarioSesion() };
 
     for (const campo of rubros) {
       preparado[campo] = extraerCodigo(datos[campo]);
