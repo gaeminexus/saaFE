@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
@@ -23,6 +24,8 @@ import { opcionesAviso } from '../../comunes/avisos';
 
 const CLAVE_LISTA = 'procesos:liquidacion';
 
+export type VistaFiniquitos = 'activos' | 'anulados' | 'todos';
+
 /**
  * Bandeja de finiquitos. La lista y el finiquito son dos vistas con su ruta.
  *
@@ -32,13 +35,22 @@ const CLAVE_LISTA = 'procesos:liquidacion';
 @Component({
   selector: 'app-liquidacion-list',
   standalone: true,
-  imports: [CommonModule, MatButtonModule, MatIconModule, TablaRrhComponent],
+  imports: [CommonModule, MatButtonModule, MatButtonToggleModule, MatIconModule, TablaRrhComponent],
   templateUrl: './liquidacion-list.component.html',
   styleUrls: ['./liquidacion-list.component.scss'],
 })
 export class LiquidacionListComponent implements OnInit {
   readonly filas = signal<any[]>([]);
   readonly cargando = signal<boolean>(true);
+  readonly vista = signal<VistaFiniquitos>('activos');
+  /** «Activos» es todo estado distinto de ANULADA. */
+  readonly filasVisibles = computed(() => {
+    const vista = this.vista();
+    if (vista === 'todos') return this.filas();
+    return this.filas().filter(
+      (f) => (Number(f.estado) === EstadoLiquidacion.ANULADA) === (vista === 'anulados'),
+    );
+  });
 
   estadoLista: EstadoLista = { filtro: '', ordenPor: null, ascendente: true, scroll: 0, destacado: null };
 
@@ -69,6 +81,7 @@ export class LiquidacionListComponent implements OnInit {
 
   ngOnInit(): void {
     this.estadoLista = this.estadoListaService.recuperar(CLAVE_LISTA);
+    this.vista.set((this.estadoLista.vista as VistaFiniquitos) ?? 'activos');
     this.cargar();
   }
 
@@ -147,6 +160,12 @@ export class LiquidacionListComponent implements OnInit {
 
   recordarEstado(estado: Partial<EstadoLista>): void {
     this.estadoListaService.guardar(CLAVE_LISTA, estado);
+  }
+
+  cambiarVista(vista: VistaFiniquitos): void {
+    this.vista.set(vista);
+    this.estadoListaService.guardar(CLAVE_LISTA, { vista });
+    this.estadoLista = this.estadoListaService.recuperar(CLAVE_LISTA);
   }
 
   private avisar(mensaje: string, esError = false): void {

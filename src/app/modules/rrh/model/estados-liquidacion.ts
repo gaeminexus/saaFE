@@ -122,6 +122,39 @@ export function etiquetaEstadoLiquidacion(liquidacion: any, etiquetaRubro: strin
   }
 }
 
+/**
+ * Si se ofrece «Anular» (docs/rrh/API-FINIQUITO-ANULAR-PAGAR.md §4.1): borrador, calculado o aprobado, sin pago en
+ * Tesorería. En BORRADOR/CALCULADA no se mira el contrato (si está cerrado lo cerró OTRO finiquito y este es un
+ * duplicado); en APROBADA se oculta si la salida consta ejecutada. El backend revalida y manda.
+ */
+export function puedeAnularLiquidacion(liquidacion: Liquidacion | null): boolean {
+  if (!liquidacion || liquidacion.idPago) return false;
+  const anulables = [EstadoLiquidacion.BORRADOR, EstadoLiquidacion.CALCULADA, EstadoLiquidacion.APROBADA];
+  if (!estadoEn(liquidacion, anulables)) return false;
+  return !(estadoEn(liquidacion, [EstadoLiquidacion.APROBADA]) && salidaEjecutada(liquidacion) === 'si');
+}
+
+/**
+ * Si se MUESTRA «Pagar finiquito»: aprobado, contabilizado, neto mayor que 0, sin pago en Tesorería y con la salida
+ * no descartada. Pagar exige la salida ejecutada (si no, el finiquito pasaría a PAGADA y ya no se podría ejecutar).
+ * Con la salida `desconocido` se muestra, pero deshabilitado (ver `puedePagarLiquidacion`).
+ */
+export function mostrarPagarLiquidacion(liquidacion: Liquidacion | null): boolean {
+  return (
+    !!liquidacion &&
+    salidaEjecutada(liquidacion) !== 'no' &&
+    estadoEn(liquidacion, [EstadoLiquidacion.APROBADA]) &&
+    !!liquidacion.asiento &&
+    Number(liquidacion.neto) > 0 &&
+    !liquidacion.idPago
+  );
+}
+
+/** Si «Pagar finiquito» está habilitado: se muestra y la salida consta ejecutada. */
+export function puedePagarLiquidacion(liquidacion: Liquidacion | null): boolean {
+  return mostrarPagarLiquidacion(liquidacion) && salidaEjecutada(liquidacion) === 'si';
+}
+
 /** Qué acciones admite el finiquito en su estado actual. */
 export function accionesDisponibles(liquidacion: Liquidacion | null): Set<AccionLiquidacion> {
   const acciones = new Set<AccionLiquidacion>();
