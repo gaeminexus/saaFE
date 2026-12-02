@@ -10,7 +10,7 @@ import {
   GRUPOS_CAMPOS_PRESTAMO_CANCELADO,
 } from '../../../model/prestamo-cancelado-campos';
 
-/** «Ver detalle»: los 56 campos de la fila agrupados como pide el §8 del contrato. */
+/** «Ver detalle»: los 57 campos de la fila agrupados como pide el §8 del contrato. */
 @Component({
   selector: 'app-detalle-prestamo-cancelado-dialog',
   standalone: true,

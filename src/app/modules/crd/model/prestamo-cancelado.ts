@@ -20,7 +20,7 @@ export interface FiltroPrestamosCancelados {
   usuario?: string | null;
 }
 
-/** Una fila del reporte: los 56 campos de §5, en el orden del contrato. */
+/** Una fila del reporte: los 57 campos de §5, en el orden del contrato. */
 export interface PrestamoCanceladoFila {
   idPrestamo: number | null;
   numeroOperacion: number | null;
@@ -80,6 +80,8 @@ export interface PrestamoCanceladoFila {
   valorSustitucion: number | null;
   observacionOperacionFinal: string | null;
   observacionReporte: string | null;
+  /** Columna 57: capital que cobró la operación que canceló el préstamo; null = sin dato (no es 0). */
+  capitalOperacionFinal?: number | null;
 }
 
 /** Totales comunes de `resumenPorForma` y `totales` (§2.3). */
@@ -91,6 +93,8 @@ export interface TotalesPrestamosCancelados {
   totalInteresPagado: number;
   totalMoraPagada: number;
   totalCondonado: number;
+  /** Suma de `capitalOperacionFinal` de los no nulos. Ausente con un BE anterior. */
+  totalCapitalOperacionFinal?: number | null;
 }
 
 /** Una entrada de `resumenPorForma`: una por forma con al menos una fila. */
