@@ -127,3 +127,22 @@ Después de correr e2-129 y e2-130, y con S1 a S4:
 | **Total descuentos** | **707.26** |
 
 **Neto: 1,567.76**, igual que el acta.
+
+## Decisiones tras verificar el código (2026-12-02, BE + árbitro)
+
+- **S1.** El corte de la acreditación está en `RHH.CRVC.CRVCFCCR`, por empresa y año, no en `SLDV`.
+  - Se toma la última corrida OK del año de la salida, solo si es de modalidad DEVENGO_MENSUAL y el colaborador tiene `SLDV` de ese año. Así no cuenta una corrida revertida.
+  - El corte efectivo es el menor entre el corte y el fin del contrato.
+  - En modalidad ANIVERSARIO, o sin corrida, se calcula como hasta hoy.
+- **S2.** Se usa el rol del motor que ya existe, **26 = FINIQUITO_FONDOS_DE_RESERVA**.
+  - Si el fondo se acumula en el IESS, el rubro es INFORMATIVO, queda fuera del neto y fuera del asiento del finiquito, porque se paga por la planilla del IESS.
+  - Si se mensualiza, va a la línea 5 (GASTO_FONDOS_DE_RESERVA), la misma del rol.
+- **S3.** Hoy `comprobarCuadre` **falla** siempre que hay saldo de descuentos.
+  - Cada EGRESO va a la línea del rol según su concepto (`lineaDeDescuento`): quirografario a la 12, hipotecario a la 19, retención judicial a la suya y el resto a CxC empleados (14).
+  - **Se corrige además el aporte personal**: iba a CxC empleados y pasa a la línea de IESS por pagar del rol.
+- **S4.** Rol del motor nuevo **40 = FINIQUITO_MANUAL**, para el concepto «Bonificación voluntaria». El PDTR lo siembra el árbitro, con un control de que esté libre.
+  - Conceptos permitidos: INGRESO o EGRESO con roles 23 a 31, 39 o 40, o con los roles de descuento del rol: 12, 13, 14, 15 y 16.
+- **Semillas, a cargo del árbitro:**
+  - las líneas 5, 12, 19, la de retención judicial y la del aporte personal en la plantilla de liquidación;
+  - el PDTR 40 y el concepto «Bonificación voluntaria».
+  - Las cuentas las da el contador.
