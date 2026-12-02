@@ -710,7 +710,9 @@ export class PrestamoEditComponent implements OnInit {
 
   /** Etiqueta de una fila de la lista de originales. */
   etiquetaSustituible(s: PrestamoSustituible): string {
-    return `N° ${s.idAsoprep ?? s.idPrestamo} · ${s.producto} · VS $${s.valorSustitucion.toFixed(2)}`;
+    const base = `N° ${s.idAsoprep ?? s.idPrestamo} · ${s.producto}`;
+    // Sin valor (préstamo que no se pudo evaluar) no se inventa un VS.
+    return s.valorSustitucion == null ? base : `${base} · VS $${Number(s.valorSustitucion).toFixed(2)}`;
   }
 
   /**
@@ -750,7 +752,7 @@ export class PrestamoEditComponent implements OnInit {
       error: () => {},
     });
     if (this.tipoOperacion() === 'REESTRUCTURACION') {
-      monto.setValue(elegido.valorSustitucion);
+      monto.setValue(elegido.valorSustitucion ?? null);
       monto.disable();
     }
   }

@@ -65,7 +65,7 @@ export class SimuladorNovacionComponent {
 
   get montoInvalido(): boolean {
     const o = this.original;
-    return !!o && this.monto != null && this.monto > 0 && this.monto <= o.valorSustitucion;
+    return !!o && this.monto != null && this.monto > 0 && o.valorSustitucion != null && this.monto <= o.valorSustitucion;
   }
 
   get puedeSimular(): boolean {

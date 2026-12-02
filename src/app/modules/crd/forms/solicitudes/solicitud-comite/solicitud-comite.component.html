@@ -202,10 +202,10 @@
           <!-- Garantes -->
           <section class="card c6">
             <h3><span class="ico">🤝</span> Garantes</h3>
-            @for (g of d.garantes ?? []; track g.garante.codigo) {
+            @for (g of d.garantes ?? []; track $index) {
               <div class="garante">
-                <b>{{ g.garante.nombre }}</b> · cédula {{ cedula(g.garante.cedula) }}<br />
-                <small>{{ g.garante.telefono || 'Sin teléfono' }} · {{ g.garante.correo || 'Sin correo' }}</small>
+                <b>{{ g.garante?.nombre }}</b> · cédula {{ cedula(g.garante?.cedula) }}<br />
+                <small>{{ g.garante?.telefono || 'Sin teléfono' }} · {{ g.garante?.correo || 'Sin correo' }}</small>
                 @if (g.evaluacion; as ge) {
                   <div class="fila-barra">
                     <div class="et"><span>Capacidad del garante</span><b>{{ ge.capacidadPago ? ((((ge.cuotasVigentes ?? 0) + (ge.cuotaNueva ?? 0)) / ge.capacidadPago) * 100 | number: '1.0-0') + ' %' : '—' }}</b></div>

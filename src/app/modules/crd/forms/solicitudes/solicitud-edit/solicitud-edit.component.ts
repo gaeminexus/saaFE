@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
@@ -111,6 +111,16 @@ export class SolicitudEditComponent implements OnInit {
   evaluacion = signal<EvaluacionSolicitud | null>(null);
 
   productos = signal<Producto[]>([]);
+  /** El nombre del producto se resuelve cuando llega la lista (aplicar() puede correr antes de que cargue). */
+  private resolverProductoTexto = effect(() => {
+    const l = this.productos();
+    if (!l.length) return;
+    untracked(() => {
+      if (this.productoTexto()) return;
+      const p = l.find((x) => x.codigo === this.idProductoSig());
+      if (p) this.productoTexto.set(p.nombre);
+    });
+  });
   productoTexto = signal('');
   idEntidad = signal<number | null>(null);
   tipoOperacion = signal<TipoOperacionPrestamo>('NUEVO');
@@ -205,7 +215,7 @@ export class SolicitudEditComponent implements OnInit {
       next: (cuotas) =>
         this.simulacion.set({
           solicitud: s,
-          cuotas,
+          cuotas: cuotas ?? [],
           valorCuota: s.valorCuota,
           totalInteres: s.totalInteres,
           totalPrestamo: s.totalPrestamo,
@@ -305,7 +315,9 @@ export class SolicitudEditComponent implements OnInit {
   }
 
   etiquetaSustituible(s: PrestamoSustituible): string {
-    return `N° ${s.idAsoprep ?? s.idPrestamo} · ${s.producto} · VS $${s.valorSustitucion.toFixed(2)}`;
+    const base = `N° ${s.idAsoprep ?? s.idPrestamo} · ${s.producto}`;
+    // Sin valor (préstamo que no se pudo evaluar) no se inventa un VS.
+    return s.valorSustitucion == null ? base : `${base} · VS $${Number(s.valorSustitucion).toFixed(2)}`;
   }
 
   private cargarSustituibles(idPreseleccion?: number): void {
@@ -339,7 +351,7 @@ export class SolicitudEditComponent implements OnInit {
     const prod = sugerido != null ? this.productos().find((p) => p.codigo === sugerido) : undefined;
     if (prod) this.elegirProducto(prod);
     if (this.tipoOperacion() === 'REESTRUCTURACION' && !this.form.controls.monto.value) {
-      this.form.controls.monto.setValue(elegido.valorSustitucion);
+      if (elegido.valorSustitucion != null) this.form.controls.monto.setValue(elegido.valorSustitucion);
     }
     const id = elegido.idPrestamo;
     this.prestamoService.garantiaSustitucion(id).subscribe({
@@ -356,8 +368,8 @@ export class SolicitudEditComponent implements OnInit {
 
   /** Desembolso neto de una novación = monto − VS. */
   desembolsoNeto = computed(() => {
-    const vs = this.original()?.valorSustitucion ?? 0;
-    return +((this.form.controls.monto.value ?? 0) - vs).toFixed(2);
+    const vs = Number(this.original()?.valorSustitucion ?? 0);
+    return +(Number(this.form.controls.monto.value ?? 0) - vs).toFixed(2);
   });
 
   // ------------------------------------------------------------------ guardar

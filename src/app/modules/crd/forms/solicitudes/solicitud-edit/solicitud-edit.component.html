@@ -60,11 +60,15 @@
           </mat-form-field>
           @if (errorSustituibles()) { <p class="error">{{ errorSustituibles() }}</p> }
           @if (original(); as o) {
-            <p class="nota">
-              Valor de sustitución <b>{{ o.valorSustitucion | number: '1.2-2' }}</b>: capital {{ o.desglose.capital | number: '1.2-2' }}, interés {{ o.desglose.interes | number: '1.2-2' }},
-              mora {{ o.desglose.mora | number: '1.2-2' }}, seguros {{ o.desglose.seguros | number: '1.2-2' }}.
-              @if (tipoOperacion() === 'NOVACION') { Desembolso neto: <b>{{ desembolsoNeto() | number: '1.2-2' }}</b> (el monto debe ser mayor al valor de sustitución). }
-            </p>
+            @if (!o.puede || o.valorSustitucion == null || !o.desglose) {
+              <p class="nota aviso-original">La operación {{ o.idAsoprep ?? o.idPrestamo }} ya no se puede {{ tipoOperacion() === 'NOVACION' ? 'novar' : 'reestructurar' }}{{ o.motivo ? ': ' + o.motivo : '.' }}</p>
+            } @else {
+              <p class="nota">
+                Valor de sustitución <b>{{ o.valorSustitucion | number: '1.2-2' }}</b>: capital {{ o.desglose.capital | number: '1.2-2' }}, interés {{ o.desglose.interes | number: '1.2-2' }},
+                mora {{ o.desglose.mora | number: '1.2-2' }}, seguros {{ o.desglose.seguros | number: '1.2-2' }}.
+                @if (tipoOperacion() === 'NOVACION') { Desembolso neto: <b>{{ desembolsoNeto() | number: '1.2-2' }}</b> (el monto debe ser mayor al valor de sustitución). }
+              </p>
+            }
           }
         }
 
@@ -161,15 +165,17 @@
               <b><mat-icon>{{ ev.pasa ? 'check_circle' : 'warning' }}</mat-icon> {{ ev.pasa ? 'La capacidad de pago y el cupo alcanzan' : 'La evaluación no pasa' }}</b>
               @if (ev.impedimento) { <p>{{ ev.impedimento }}</p> }
               @if (ev.hayExcepcion) { <p>Hay una excepción de capacidad registrada por el Comité.</p> }
+              @if (ev.deudor; as dd) {
               <div class="resumen">
-                <div><small>Remuneración</small><b>{{ ev.deudor.remuneracion | number: '1.2-2' }}</b></div>
-                <div><small>Capacidad (50 %)</small><b>{{ ev.deudor.capacidadPago | number: '1.2-2' }}</b></div>
-                <div><small>Cuotas vigentes</small><b>{{ ev.deudor.cuotasVigentes | number: '1.2-2' }}</b></div>
-                <div><small>Cuota nueva</small><b>{{ ev.deudor.cuotaNueva | number: '1.2-2' }}</b></div>
-                <div><small>Saldo cuenta individual</small><b>{{ ev.deudor.saldoCuentaIndividual | number: '1.2-2' }}</b></div>
-                <div><small>Saldo capital vigentes</small><b>{{ ev.deudor.saldoCapitalVigentes | number: '1.2-2' }}</b></div>
+                <div><small>Remuneración</small><b>{{ dd.remuneracion | number: '1.2-2' }}</b></div>
+                <div><small>Capacidad (50 %)</small><b>{{ dd.capacidadPago | number: '1.2-2' }}</b></div>
+                <div><small>Cuotas vigentes</small><b>{{ dd.cuotasVigentes | number: '1.2-2' }}</b></div>
+                <div><small>Cuota nueva</small><b>{{ dd.cuotaNueva | number: '1.2-2' }}</b></div>
+                <div><small>Saldo cuenta individual</small><b>{{ dd.saldoCuentaIndividual | number: '1.2-2' }}</b></div>
+                <div><small>Saldo capital vigentes</small><b>{{ dd.saldoCapitalVigentes | number: '1.2-2' }}</b></div>
               </div>
-              @for (m of ev.deudor.mensajes ?? []; track m) { <p class="msg">• {{ m }}</p> }
+              @for (m of dd.mensajes ?? []; track m) { <p class="msg">• {{ m }}</p> }
+              }
               @for (g of ev.garantes ?? []; track g.idGarante) {
                 <p class="sub">Garante: <b>{{ g.nombre }}</b></p>
                 @if (g.evaluacion; as ge) {
