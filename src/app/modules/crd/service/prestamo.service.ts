@@ -6,6 +6,7 @@ import { ResumenSolicitudes } from '../forms/prestamo/prestamo-dash/solicitudes-
 import { EvaluacionOtorgamiento, SolicitudEvaluacionOtorgamiento, TablaGeneradaConEvaluacion } from '../model/evaluacion-otorgamiento';
 import { EstadoAprobacionPrestamo, ResultadoAprobacionPrestamo } from '../model/nivel-aprobacion';
 import { GarantiaSustitucion, PrestamoSustituible, TipoOperacionPrestamo } from '../model/prestamo-sustituible';
+import { PagareFirmado } from '../model/pagare-firmado';
 import { SaldoPrestamoResumen } from '../model/saldo-prestamo-resumen';
 import { ServiciosCrd } from './ws-crd';
 import { usuarioSesion } from '../../../shared/services/usuario-sesion';
@@ -180,6 +181,21 @@ export class PrestamoService {
     const sol = idSolicitud ? `&idSolicitud=${idSolicitud}` : '';
     const url = `${ServiciosCrd.RS_PRST}/sustituibles/${idEntidad}?tipo=${tipo}${sol}`;
     return this.http.get<PrestamoSustituible[]>(url).pipe(catchError(this.handleError));
+  }
+
+  /** `GET prst/{id}/pagareFirmado` (docs/logica-negocio/crd/API-PAGARE-FIRMADO.md). El error HTTP va tal cual: el 422 trae `mensaje`. */
+  pagareFirmado(id: number): Observable<PagareFirmado> {
+    return this.http.get<PagareFirmado>(`${ServiciosCrd.RS_PRST}/${id}/pagareFirmado`);
+  }
+
+  /** `POST prst/{id}/pagareFirmado`: solo con el préstamo APROBADO y con el archivo ya subido. `fechaFirma` = yyyy-MM-dd. */
+  registrarPagareFirmado(id: number, usuario: string, fechaFirma: string): Observable<PagareFirmado> {
+    return this.http.post<PagareFirmado>(`${ServiciosCrd.RS_PRST}/${id}/pagareFirmado`, { usuario, fechaFirma });
+  }
+
+  /** `POST prst/{id}/pagareFirmado/anular`: solo con el préstamo APROBADO; el motivo es obligatorio. */
+  anularPagareFirmado(id: number, usuario: string, motivo: string): Observable<PagareFirmado> {
+    return this.http.post<PagareFirmado>(`${ServiciosCrd.RS_PRST}/${id}/pagareFirmado/anular`, { usuario, motivo });
   }
 
   /** `GET prst/{id}/puedeAnular` (docs/crd/API-CICLO-OTORGAMIENTO.md §7.1). `motivo` explica el `false`. */

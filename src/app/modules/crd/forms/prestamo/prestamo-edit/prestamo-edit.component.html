@@ -344,6 +344,7 @@
               Ir a Consulta
             </button>
           </div>
+          <p class="ayuda-pagare"><mat-icon>info_outline</mat-icon> Imprima el pagaré, hágalo firmar y súbalo firmado aquí: sin eso Tesorería no puede pagar el desembolso (cuando la regla esté encendida).</p>
           @if (mostrarAprobarRechazar && motivoSinCuentaDestino) {
             <div class="aviso-cuenta-destino" role="alert">
               <mat-icon>warning</mat-icon>
@@ -356,6 +357,10 @@
             </div>
           }
         </form>
+
+        @if (ultimoPrestamoId()) {
+          <app-pagare-firmado [idPrestamo]="ultimoPrestamoId()" [idEntidad]="codigoEntidadSeleccionada()" [idEstado]="idEstadoPrestamo()" />
+        }
 
         @if (ultimoPrestamoId()) {
           <app-aprobaciones-panel [estado]="estadoAprobacion()" [cargando]="cargandoAprobacion()" />

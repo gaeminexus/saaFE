@@ -21,6 +21,7 @@ import { guardarArchivo, mensajeReporteFallido } from '../../../../../shared/ser
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { PagareFirmadoLineaComponent } from '../../prestamo/pagare-firmado/pagare-firmado-linea.component';
 import { PrestamoSustituible, TipoOperacionPrestamo } from '../../../model/prestamo-sustituible';
 import { Producto } from '../../../model/producto';
 import {
@@ -79,6 +80,7 @@ const ARCHIVO_IMPRESO: Record<Impreso, string> = {
     SolicitudDocumentosComponent,
     SolicitudCondicionAbiertaComponent,
     SolicitudSesionesComiteComponent,
+    PagareFirmadoLineaComponent,
   ],
   templateUrl: './solicitud-edit.component.html',
   styleUrl: './solicitud-edit.component.scss',
