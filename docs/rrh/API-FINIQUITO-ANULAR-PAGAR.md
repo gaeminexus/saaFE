@@ -77,7 +77,11 @@ Un finiquito ANULADO no se aprueba, no se contabiliza, no se ejecuta su salida y
 Body vacío. Respuesta 200: `{ "liquidacion": {...}, "idPago": 123 }`.
 
 1. Validar el usuario primero; `idUsuario` es obligatorio porque `registrarPagoDeOrigenExterno` lo exige.
-2. Estado APROBADA (3) y **contabilizada** (`ASNTCDGO` no nulo). Sin el asiento del finiquito no existe el pasivo que el pago cancela.
+2. Estado APROBADA (3), **contabilizada** (`ASNTCDGO` no nulo) y con la **salida ejecutada** (contrato `CERRADO` y empleado CESANTE).
+   - Sin el asiento del finiquito no existe el pasivo que el pago cancela.
+   - Sin la salida, el pago confirmado pasaría el finiquito a PAGADA y «Ejecutar salida», que exige APROBADA, ya no podría correr.
+   - Así Anular, que va antes de la salida, y Pagar, que va después, no se cruzan.
+   - Decisión del árbitro del 2026-12-02, por un choque que detectó el FE. Mensaje: «Ejecute la salida antes de pagar el finiquito».
 3. Neto mayor que 0. Si es 0 o negativo: «El neto del finiquito es N: no hay nada que pagar. Un neto negativo es una cuenta por cobrar al excolaborador».
 4. **Idempotente**: si ya hay un pago vivo `RHH_FINIQUITO` para el finiquito, se devuelve ese y no se crea otro.
 5. Beneficiario: la cuenta bancaria principal del empleado (`CBEM` con la marca de principal), con nombre, identificación, banco, tipo y número, igual que `GeneracionOrdenPagoServiceImpl.registraPagoDeUnDetalle`. Sin cuenta principal: «El colaborador no tiene cuenta bancaria principal registrada».
@@ -119,7 +123,7 @@ Opcional, como `@Transient`: `estadoPago`, el estado del pago vivo (texto). Así
 
 **Formulario: botón Pagar finiquito**
 
-- Visible con estado APROBADA, asiento, neto mayor que 0 y sin `idPago`.
+- Visible con estado APROBADA, asiento, neto mayor que 0, sin `idPago` y con `SalidaEjecutada === 'si'`. Si el valor es `'desconocido'`, se muestra deshabilitado con el aviso «Ejecute la salida antes de pagar».
 - Pide confirmación mostrando el valor y la cuenta bancaria del colaborador.
 - Con `idPago`, muestra «Pago N.º P en Tesorería» y el estado del pago.
 
