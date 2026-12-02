@@ -3,6 +3,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -10,6 +11,18 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+} from '../../../../../shared/basics/confirm-dialog/confirm-dialog.component';
+import {
+  MotivoDialogComponent,
+  MotivoDialogData,
+} from '../../../../../shared/components/motivo-dialog/motivo-dialog.component';
+import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
+import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
+import { TipoDatosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
+import { AppStateService } from '../../../../../shared/services/app-state.service';
 import { guardarArchivo, mensajeReporteFallido } from '../../../../../shared/services/descarga-reporte';
 import { DetalleRubroService } from '../../../../../shared/services/detalle-rubro.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
@@ -19,16 +32,21 @@ import { Liquidacion } from '../../../model/Liquidacion';
 import {
   AccionLiquidacion,
   ESTADOS_EN_FIRME,
+  EstadoLiquidacion,
   accionesDisponibles,
   estadoEn,
   etiquetaEstadoLiquidacion,
   motivoNoDisponible,
+  mostrarPagarLiquidacion,
+  puedeAnularLiquidacion,
+  puedePagarLiquidacion,
   salidaEjecutada,
 } from '../../../model/estados-liquidacion';
 import { ResultadoLiquidacion } from '../../../model/resultados-nomina';
 import { RubrosRrh } from '../../../model/rubros-rrh';
 import { CausalTerminacionService } from '../../../service/causal-terminacion.service';
 import { ContratoEmpleadoService } from '../../../service/contrato-empleado.service';
+import { CuentaBancariaEmpleadoService } from '../../../service/cuenta-bancaria-empleado.service';
 import { DetalleLiquidacionService } from '../../../service/detalle-liquidacion.service';
 import { EmpleadoService } from '../../../service/empleado.service';
 import { LiquidacionService } from '../../../service/liquidacion.service';
@@ -73,6 +91,16 @@ export class LiquidacionFormComponent implements OnInit {
   readonly campos = signal<CampoFormulario[]>([]);
 
   formulario: FormGroup = new FormGroup({});
+
+  private readonly dialog = inject(MatDialog);
+  private readonly appState = inject(AppStateService);
+  private readonly cuentaEmpleadoService = inject(CuentaBancariaEmpleadoService);
+
+  readonly puedeAnular = computed(() => puedeAnularLiquidacion(this.liquidacion()));
+  readonly mostrarPagar = computed(() => mostrarPagarLiquidacion(this.liquidacion()));
+  readonly puedePagar = computed(() => puedePagarLiquidacion(this.liquidacion()));
+  readonly anulada = computed(() => estadoEn(this.liquidacion(), [EstadoLiquidacion.ANULADA]));
+  readonly pagada = computed(() => estadoEn(this.liquidacion(), [EstadoLiquidacion.PAGADA]));
 
   private readonly destroyRef = inject(DestroyRef);
   private contratosPorEmpleado = new Map<number, any[]>();
@@ -292,6 +320,113 @@ export class LiquidacionFormComponent implements OnInit {
         this.avisar(mensajeDeError(err, 'El proceso no se pudo completar.'), true);
       },
     });
+  }
+
+  /** Anula el finiquito (y su asiento si lo tiene). El motivo es obligatorio. */
+  anular(): void {
+    const l = this.liquidacion();
+    if (!l || !this.puedeAnular() || this.ocupado()) return;
+
+    const data: MotivoDialogData = {
+      titulo: `Anular finiquito N.º ${l.codigo}`,
+      advertencia:
+        'Se anulará el finiquito y, si está contabilizado, su asiento. ' +
+        'Los valores no pagados que absorbió vuelven a quedar retenidos.',
+      textoConfirmar: 'Sí, anular',
+      minimoSinEspacios: 10,
+    };
+
+    this.dialog
+      .open(MotivoDialogComponent, { width: '520px', data })
+      .afterClosed()
+      .subscribe((motivo: string | null) => {
+        if (!motivo) return;
+        this.ocupado.set(true);
+        this.liquidacionService.anular(l.codigo, usuarioSesion(), motivo).subscribe({
+          next: () => {
+            this.ocupado.set(false);
+            this.avisar('Finiquito anulado.');
+            this.recargar(l.codigo);
+          },
+          error: (err) => {
+            this.ocupado.set(false);
+            this.avisar(mensajeDeError(err, 'No se pudo anular el finiquito.'), true);
+          },
+        });
+      });
+  }
+
+  /** Registra el pago en la bandeja de Tesorería, previa confirmación con el valor y la cuenta del colaborador. */
+  pagar(): void {
+    const l = this.liquidacion();
+    if (!l || !this.puedePagar() || this.ocupado()) return;
+
+    this.ocupado.set(true);
+    this.cuentaPrincipal((l.empleado as any)?.codigo).subscribe((cuenta) => {
+      this.ocupado.set(false);
+      const data: ConfirmDialogData = {
+        title: `Pagar finiquito N.º ${l.codigo}`,
+        message: 'Se registrará el pago en la bandeja de Tesorería. El finiquito queda pagado cuando Tesorería lo confirme.',
+        type: 'warning',
+        confirmText: 'Sí, enviar a Tesorería',
+        details: [
+          { label: 'Colaborador', value: this.nombreColaborador() },
+          { label: 'Valor', value: Number(l.neto ?? 0).toFixed(2) },
+          { label: 'Cuenta del colaborador', value: cuenta },
+        ],
+      };
+
+      this.dialog
+        .open(ConfirmDialogComponent, { width: '480px', data })
+        .afterClosed()
+        .subscribe((confirmado: boolean) => {
+          if (!confirmado) return;
+
+          const idUsuario = this.appState.getIdUsuarioObligatorio();
+          if (!idUsuario) {
+            this.avisar('No se pudo determinar el usuario de la sesión.', true);
+            return;
+          }
+
+          this.ocupado.set(true);
+          this.liquidacionService.pagar(l.codigo, usuarioSesion(), idUsuario).subscribe({
+            next: (resp) => {
+              this.ocupado.set(false);
+              this.avisar(`Pago N.º ${resp?.idPago} registrado en Tesorería.`);
+              this.recargar(l.codigo);
+            },
+            error: (err) => {
+              this.ocupado.set(false);
+              this.avisar(mensajeDeError(err, 'No se pudo registrar el pago del finiquito.'), true);
+            },
+          });
+        });
+    });
+  }
+
+  /** Texto de la cuenta principal del colaborador, solo para la confirmación: quien valida es el backend. */
+  private cuentaPrincipal(idEmpleado: number | undefined): Observable<string> {
+    if (!idEmpleado) return of('No se pudo consultar');
+    const criterio = new DatosBusqueda();
+    criterio.asignaValorConCampoPadre(
+      TipoDatosBusqueda.LONG,
+      'empleado',
+      'codigo',
+      String(idEmpleado),
+      TipoComandosBusqueda.IGUAL,
+    );
+    return this.cuentaEmpleadoService.selectByCriteria([criterio]).pipe(
+      map((cuentas) => {
+        const c = (cuentas ?? []).find((x) => x.principal === 'S');
+        if (!c) return 'Sin cuenta principal registrada';
+        const tipo = this.detalleRubroService.getDescripcionByParentAndAlterno(
+          RubrosRrh.TIPO_CUENTA_BANCARIA,
+          Number(c.tipoCuenta),
+        );
+        return [c.banco?.nombre, tipo, c.numeroCuenta].filter(Boolean).join(' · ');
+      }),
+      catchError(() => of('No se pudo consultar')),
+    );
   }
 
   /** Descarga el acta de finiquito en PDF, por `POST /rest/rprt/generar` con `modulo: 'rhh'`. */

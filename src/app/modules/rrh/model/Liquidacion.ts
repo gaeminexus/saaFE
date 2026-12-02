@@ -35,6 +35,15 @@ export interface Liquidacion {
   fechaAprobacion?: Date | null; // LQDCFCAP
   usuarioAprueba?: string | null; // LQDCUSAP
 
+  // Anular y pagar el finiquito (docs/rrh/API-FINIQUITO-ANULAR-PAGAR.md §4.4)
+  idPago?: number | null; // LQDCPGTR - pago en PGS.PGTR
+  fechaPago?: Date | null; // LQDCFCPG
+  usuarioAnulacion?: string | null; // LQDCUSAN
+  fechaAnulacion?: Date | null; // LQDCFCAN
+  motivoAnulacion?: string | null; // LQDCMTAN
+  /** Estado (texto) del pago vivo; lo calcula el backend y puede no venir. */
+  estadoPago?: string | null;
+
   observaciones?: string | null; // LQDCOBSR
   fechaRegistro?: Date; // LQDCFCHR
   usuarioRegistro?: string; // LQDCUSRR

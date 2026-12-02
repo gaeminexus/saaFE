@@ -9,6 +9,8 @@ export interface MotivoDialogData {
   /** Texto explicativo sobre el efecto de la acción. */
   advertencia?: string;
   textoConfirmar?: string;
+  /** Mínimo de caracteres sin contar espacios. Sin él basta con que no esté vacío. */
+  minimoSinEspacios?: number;
   /**
    * Exige tildar una casilla antes de habilitar el botón. Se usa cuando la
    * acción deshace contabilidad ya generada (revertir un pago confirmado).
@@ -40,6 +42,9 @@ export interface MotivoDialogData {
           placeholder="Explique el motivo de esta acción"
           required>
         </textarea>
+        @if (data.minimoSinEspacios) {
+          <mat-hint>Mínimo {{ data.minimoSinEspacios }} caracteres sin contar espacios</mat-hint>
+        }
         <mat-hint align="end">{{ motivo.length }}/300</mat-hint>
       </mat-form-field>
 
@@ -79,6 +84,7 @@ export class MotivoDialogComponent {
 
   get puedeConfirmar(): boolean {
     if (!this.motivo.trim()) return false;
+    if (this.motivo.replace(/\s/g, '').length < (this.data.minimoSinEspacios ?? 0)) return false;
     return !this.data.requiereDobleConfirmacion || this.confirmado;
   }
 

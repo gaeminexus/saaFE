@@ -126,6 +126,33 @@ export class LiquidacionService {
     return this.proceso(`/contabilizar/${idLiquidacion}`);
   }
 
+  /** `POST /rest/lqdc/anular/{id}` con `{ motivo }`. Responde el finiquito actualizado. */
+  anular(idLiquidacion: number, usuario: string, motivo: string): Observable<Liquidacion> {
+    const params = new HttpParams().set('usuarioRegistro', usuario);
+    return this.http
+      .post<Liquidacion>(`${ServiciosRhh.RS_LQDC}/anular/${idLiquidacion}`, { motivo }, { ...this.httpOptions, params })
+      .pipe(catchError((error) => throwError(() => error.error || error)));
+  }
+
+  /** `POST /rest/lqdc/pagar/{id}` — registra el pago en la bandeja de Tesorería. Idempotente. */
+  pagar(idLiquidacion: number, usuario: string, idUsuario: number): Observable<{ liquidacion: Liquidacion; idPago: number }> {
+    const params = new HttpParams().set('usuarioRegistro', usuario).set('idUsuario', idUsuario);
+    return this.http
+      .post<{ liquidacion: Liquidacion; idPago: number }>(`${ServiciosRhh.RS_LQDC}/pagar/${idLiquidacion}`, null, {
+        ...this.httpOptions,
+        params,
+      })
+      .pipe(catchError((error) => throwError(() => error.error || error)));
+  }
+
+  /** `POST /rest/lqdc/sincronizarPago/{id}` — trae de Tesorería el estado del pago. */
+  sincronizarPago(idLiquidacion: number, usuario: string): Observable<unknown> {
+    const params = new HttpParams().set('usuarioRegistro', usuario);
+    return this.http
+      .post(`${ServiciosRhh.RS_LQDC}/sincronizarPago/${idLiquidacion}`, null, { ...this.httpOptions, params })
+      .pipe(catchError((error) => throwError(() => error.error || error)));
+  }
+
   private proceso<T>(ruta: string): Observable<T> {
     const params = new HttpParams().set('usuarioRegistro', usuarioSesion());
     return this.http

@@ -47,6 +47,23 @@
             @if (l.asiento) {
               <div><dt>Asiento</dt><dd>{{ l.asiento }}</dd></div>
             }
+            @if (l.idPago && !pagada() && !anulada()) {
+              <div>
+                <dt>Tesorería</dt>
+                <dd>Pago N.º {{ l.idPago }} en Tesorería{{ l.estadoPago ? ': ' + l.estadoPago : '' }}</dd>
+              </div>
+            }
+            @if (pagada()) {
+              <div><dt>Fecha de pago</dt><dd>{{ (fecha(l.fechaPago) | date: 'dd/MM/yyyy') || '—' }}</dd></div>
+              @if (l.idPago) {
+                <div><dt>Pago en Tesorería</dt><dd>N.º {{ l.idPago }}</dd></div>
+              }
+            }
+            @if (anulada()) {
+              <div><dt>Anulado por</dt><dd>{{ l.usuarioAnulacion || '—' }}</dd></div>
+              <div><dt>Fecha de anulación</dt><dd>{{ (fecha(l.fechaAnulacion) | date: 'dd/MM/yyyy HH:mm') || '—' }}</dd></div>
+              <div><dt>Motivo de anulación</dt><dd>{{ l.motivoAnulacion || '—' }}</dd></div>
+            }
           </dl>
         </section>
       }
@@ -138,7 +155,23 @@
           <mat-icon>save</mat-icon>
           Calcular y guardar
         </button>
-      } @else {
+      } @else if (!anulada()) {
+        @if (puedeAnular()) {
+          <button mat-stroked-button color="warn" type="button" (click)="anular()" [disabled]="ocupado()">
+            <mat-icon>block</mat-icon>
+            Anular
+          </button>
+        }
+        @if (mostrarPagar()) {
+          <!-- El span lleva el tooltip: un botón deshabilitado no lo dispara. -->
+          <span [matTooltip]="puedePagar() ? 'Registra el pago en la bandeja de Tesorería' : 'Ejecute la salida antes de pagar'">
+            <button mat-raised-button color="primary" type="button" (click)="pagar()"
+                    [disabled]="ocupado() || !puedePagar()">
+              <mat-icon>payments</mat-icon>
+              Pagar finiquito
+            </button>
+          </span>
+        }
         <button mat-stroked-button type="button" (click)="ejecutar('aprobar')"
                 [disabled]="ocupado() || !acciones().has('aprobar')"
                 [matTooltip]="acciones().has('aprobar') ? 'Deja el finiquito listo para ejecutarse' : motivo('aprobar')">
