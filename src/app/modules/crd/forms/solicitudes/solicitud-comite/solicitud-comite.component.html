@@ -22,7 +22,7 @@
           <span class="monto">{{ a.montoSolicitado | number: '1.2-2' }}</span>
         </button>
       }
-      <p class="atajos">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior / siguiente · <kbd>P</kbd> presentación · <kbd>T</kbd> tema · <kbd>C</kbd> cédula</p>
+      <p class="atajos">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior / siguiente · <kbd>P</kbd> presentación · <kbd>T</kbd> tema · <kbd>C</kbd> cédula · <kbd>D</kbd> PDF</p>
     </aside>
 
     <main>
@@ -37,6 +37,9 @@
       @if (datos(); as d) {
         @let sol = d.solicitud;
         @let p = d.participe;
+        @if (impresion(); as imp) {
+          <p class="generado">Generado el {{ imp.fecha | date: 'dd/MM/yyyy HH:mm' }} por {{ imp.usuario }}. Muestra la información de ese momento.</p>
+        }
         <header class="fijo">
           <div class="fila-1">
             <span class="num">Solicitud {{ sol.codigo }}</span>
@@ -50,6 +53,7 @@
               <span class="pos">{{ posicion() >= 0 ? posicion() + 1 : '—' }} de {{ agenda().length }}</span>
               <button type="button" class="btn" (click)="mover(1)" title="Siguiente (→)">›</button>
               <button type="button" class="btn" (click)="alternarTema()" title="Tema claro / oscuro (T)">◐ Tema</button>
+              <button type="button" class="btn" (click)="descargarPdf()" [disabled]="cargando()" title="Guardar como PDF para el expediente (D)">⬇ PDF</button>
               <button type="button" class="btn primario" (click)="alternarPresentacion()" title="Pantalla completa (P)">⛶ {{ presentacion() ? 'Salir' : 'Presentación' }}</button>
             </div>
           </div>

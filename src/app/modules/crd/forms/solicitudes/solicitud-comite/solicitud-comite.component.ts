@@ -1,11 +1,11 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostBinding, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostBinding, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
-import { idUsuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { idUsuarioSesion, leerUsuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { ComprobanteViewerComponent } from '../../../dialog/cobros/comprobante-viewer.component';
 import {
   AdjuntoSolicitud,
@@ -27,6 +27,7 @@ type Tema = 'claro' | 'oscuro';
  * para proyectar. Los datos salen de UNA llamada (`GET /slpr/comite/{id}`); la agenda del día es la bandeja EN_APROBACION, con
  * anterior y siguiente por teclado (← →). Modo presentación con la tecla P (pantalla completa, letra grande, sin agenda y con
  * la cédula enmascarada) y tema claro u oscuro con T. Los documentos se ven dentro de la pantalla y se cargan solo al pedirlos.
+ * «PDF» (tecla D) imprime la solicitud para el expediente: A4, tema claro y cédula completa.
  */
 @Component({
   selector: 'app-solicitud-comite',
@@ -41,6 +42,8 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
   private funcionesDatos = inject(FuncionesDatosService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private cambios = inject(ChangeDetectorRef);
 
   readonly estados = NOMBRE_ESTADO_SOLICITUD;
   readonly claseEstado = CLASE_ESTADO_SOLICITUD;
@@ -51,6 +54,10 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
   @HostBinding('class.oscuro') get claseO(): boolean {
     return this.tema() === 'oscuro';
   }
+
+  /** Solo mientras dura la impresión: cuándo se generó y quién. */
+  impresion = signal<{ fecha: Date; usuario: string } | null>(null);
+  private deshacerImpresion: (() => void) | null = null;
 
   moduloApagado = signal(false);
   error = signal('');
@@ -144,6 +151,7 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.alTerminarImpresion();
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => undefined);
   }
 
@@ -193,6 +201,67 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
     else if (e.key.toLowerCase() === 'p') this.alternarPresentacion();
     else if (e.key.toLowerCase() === 't') this.alternarTema();
     else if (e.key.toLowerCase() === 'c') this.enmascarar.set(!this.enmascarar());
+    else if (e.key.toLowerCase() === 'd') this.descargarPdf();
+  }
+
+  // ---------------------------------------------------------------- PDF para el expediente (impresión del navegador)
+  descargarPdf(): void {
+    if (this.datos() && !this.cargando()) window.print();
+  }
+
+  /**
+   * También cubre Ctrl+P. El shell de la app (cabecera, menú lateral, pie, alturas fijas) se neutraliza marcando los
+   * ancestros de esta vista y ocultando a sus hermanos, así no depende de cómo esté armado.
+   */
+  @HostListener('window:beforeprint')
+  alImprimir(): void {
+    const numero = this.s()?.codigo;
+    if (!numero || this.deshacerImpresion) return;
+
+    const marcados: [Element, string][] = [];
+    const marcar = (el: Element, clase: string) => {
+      el.classList.add(clase);
+      marcados.push([el, clase]);
+    };
+    let actual: Element = this.host.nativeElement;
+    while (actual.parentElement && actual !== document.body) {
+      const padre: Element = actual.parentElement;
+      for (const hermano of Array.from(padre.children)) if (hermano !== actual) marcar(hermano, 'pc-oculto');
+      marcar(padre, 'pc-ancestro');
+      actual = padre;
+    }
+    marcar(document.documentElement, 'pc-ancestro');
+
+    // @page es global: se agrega solo mientras se imprime esta vista.
+    const pagina = document.createElement('style');
+    pagina.textContent = '@page { size: A4 portrait; margin: 10mm; }';
+    document.head.appendChild(pagina);
+
+    // Las clases del host van directo al DOM: los HostBinding los refresca el padre y no llegan antes de imprimir.
+    // Tema claro y sin letra de presentación, sin tocar las señales.
+    const raiz = this.host.nativeElement;
+    const quitadas = ['oscuro', 'presentacion'].filter((c) => raiz.classList.contains(c));
+    raiz.classList.remove(...quitadas);
+    marcar(raiz, 'imprimiendo');
+
+    const titulo = document.title;
+    document.title = `Comite_Solicitud_${numero}`;
+    this.deshacerImpresion = () => {
+      for (const [el, clase] of marcados) el.classList.remove(clase);
+      pagina.remove();
+      raiz.classList.add(...quitadas);
+      document.title = titulo;
+    };
+    this.impresion.set({ fecha: new Date(), usuario: leerUsuarioSesion() ?? '—' });
+    this.cambios.detectChanges();
+  }
+
+  @HostListener('window:afterprint')
+  alTerminarImpresion(): void {
+    if (!this.deshacerImpresion) return;
+    this.deshacerImpresion();
+    this.deshacerImpresion = null;
+    this.impresion.set(null);
   }
 
   @HostListener('document:fullscreenchange')
@@ -220,10 +289,10 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
     return this.nombres().get(id) ?? `Entidad ${id}`;
   }
 
-  /** La cédula completa llega del servidor; en presentación se enmascara. */
+  /** La cédula completa llega del servidor; en presentación se enmascara. El PDF del expediente la lleva completa. */
   cedula(valor: string | null | undefined): string {
     if (!valor) return '—';
-    return this.enmascarar() && valor.length > 5 ? valor.slice(0, 3) + '•••••' + valor.slice(-2) : valor;
+    return this.enmascarar() && !this.impresion() && valor.length > 5 ? valor.slice(0, 3) + '•••••' + valor.slice(-2) : valor;
   }
 
   fecha(f: unknown): string {

@@ -126,3 +126,38 @@ tr.inactivo td { color: var(--tx-3); }
 
 .desplegable { margin-top: 10px; }
 .desplegable > summary { cursor: pointer; font-weight: 600; color: var(--brand); margin-bottom: 6px; }
+
+/* Impresión / PDF para el expediente. Las clases pc-* las pone el componente solo mientras imprime. */
+.generado { display: none; }
+@media print {
+  ::ng-deep .pc-oculto { display: none !important; }
+  ::ng-deep .pc-ancestro {
+    display: block !important; position: static !important; width: auto !important; height: auto !important; min-height: 0 !important;
+    max-height: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; transform: none !important;
+    background: #fff !important; box-shadow: none !important;
+  }
+  :host(.imprimiendo) { zoom: 0.68; min-height: 0; background: #fff; --sombra: none; }
+  :host(.imprimiendo), :host(.imprimiendo) * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  :host(.imprimiendo) .app { display: block; min-height: 0; }
+  :host(.imprimiendo) .agenda,
+  :host(.imprimiendo) .empuja,
+  :host(.imprimiendo) .btn,
+  :host(.imprimiendo) .visor,
+  :host(.imprimiendo) .tabla-scroll,
+  :host(.imprimiendo) .desplegable:not([open]),
+  :host(.imprimiendo) .error { display: none; }
+  :host(.imprimiendo) .generado { display: block; margin: 0 0 6px; font-size: 0.75rem; color: var(--tx-3); }
+  :host(.imprimiendo) .fijo { position: static; padding: 0 0 10px; background: none; backdrop-filter: none; }
+  :host(.imprimiendo) .cifras { grid-template-columns: repeat(6, 1fr); margin-top: 8px; }
+  :host(.imprimiendo) .kv { grid-template-columns: repeat(4, 1fr); }
+  :host(.imprimiendo) td { padding: 2px 8px; }
+  :host(.imprimiendo) .fila-barra { margin: 5px 0; }
+  :host(.imprimiendo) .req { padding: 1px 0; }
+  :host(.imprimiendo) .tiempo li { padding-bottom: 4px; }
+  :host(.imprimiendo) .card h3 { margin-bottom: 6px; }
+  :host(.imprimiendo) .card h3.sub { margin-top: 8px; }
+  :host(.imprimiendo) .contenido { display: block; padding: 10px 0 0; opacity: 1; }
+  :host(.imprimiendo) .card { margin-bottom: 10px; padding: 10px 14px; break-inside: avoid; }
+  :host(.imprimiendo) h3 { break-after: avoid; }
+  :host(.imprimiendo) tr, :host(.imprimiendo) li, :host(.imprimiendo) .garante, :host(.imprimiendo) .fila-barra { break-inside: avoid; }
+}
