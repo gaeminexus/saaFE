@@ -154,6 +154,12 @@ export class MenucuentaxpagarComponent {
           idPermiso: Permisos.CXP_REPORTES,
           route: '/menucuentaxpagar/reportes/cartera',
         },
+        {
+          displayName: 'Documentos x proveedor',
+          iconName: 'description',
+          idPermiso: Permisos.CXP_REPORTES,
+          route: '/menucuentaxpagar/reportes/documentos',
+        },
       ],
     },
     {
