@@ -42,7 +42,11 @@
       @if (error()) { <p class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></p> }
 
       <div class="acciones">
-        <button mat-flat-button color="primary" type="button" [disabled]="!!problema() || !!descargando()" (click)="descargar('PDF')">
+        <button mat-flat-button color="primary" type="button" [disabled]="!!problema() || consultando()" (click)="consultar()">
+          @if (consultando()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>search</mat-icon> }
+          Consultar
+        </button>
+        <button mat-stroked-button type="button" [disabled]="!!problema() || !!descargando()" (click)="descargar('PDF')">
           @if (descargando() === 'PDF') { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>picture_as_pdf</mat-icon> }
           Descargar PDF
         </button>
@@ -53,4 +57,117 @@
       </div>
     </mat-card-content>
   </mat-card>
+
+  @if (resultado(); as r) {
+    <mat-card>
+      <mat-card-content>
+        <div class="resumen">
+          <strong>{{ r.cantidadDocumentos }} documento(s) · {{ r.cantidadTerceros }} {{ etiquetaTitular().toLowerCase() }}(es)</strong>
+          @if (r.corte) { <span>Saldos al {{ r.corte }}</span> }
+          @if (r.cantidadDescuadres) { <span class="chip-descuadre">{{ r.cantidadDescuadres }} con descuadre (*)</span> }
+          <span class="empuja"></span>
+          <button mat-button type="button" (click)="alternarTodos()">
+            <mat-icon>{{ todosAbiertos() ? 'unfold_less' : 'unfold_more' }}</mat-icon>
+            {{ todosAbiertos() ? 'Ocultar movimientos' : 'Ver movimientos de la página' }}
+          </button>
+        </div>
+        @if (desactualizado()) { <p class="aviso">Los filtros cambiaron: pulse «Consultar» para actualizar la tabla.</p> }
+
+        @if (!r.documentos.length) {
+          <p>No hay documentos con esos filtros.</p>
+        } @else {
+          <div class="tabla-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tipo</th><th>Número</th><th>Fecha</th><th>Asiento de emisión</th>
+                  <th class="num">Total</th><th class="num">IVA</th><th class="num">Ret. renta</th><th class="num">Ret. IVA</th>
+                  <th class="num">N. crédito</th><th class="num">N. débito</th><th class="num">Anticipo</th><th class="num">Pagado</th><th class="num">Saldo</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (v of visibles(); track v.d.clave) {
+                  @if (v.nuevoTercero) {
+                    <tr class="tercero">
+                      <td colspan="12">{{ v.d.tercero.identificacion }}@if (v.d.tercero.identificacion && v.d.tercero.nombre) { · }{{ v.d.tercero.nombre }}</td>
+                      <td class="num" title="Saldo total de sus documentos">{{ v.d.tercero.saldo | number: '1.2-2' }}</td>
+                    </tr>
+                  }
+                  @if (v.d.anexo) {
+                    @if (v.inicioAnexo) {
+                      <tr class="anexo-titulo"><td colspan="13">NC/ND sin aplicar (informativas, no suman al saldo)</td></tr>
+                    }
+                    <tr class="anexo">
+                      <td>{{ v.d.cabecera.tipo }}</td><td>{{ v.d.cabecera.numero }}</td><td>{{ v.d.cabecera.fecha }}</td><td>{{ v.d.cabecera.asientoEmision }}</td>
+                      <td class="num">{{ v.d.cabecera.movValor | number: '1.2-2' }}</td>
+                      <td colspan="8" class="num">@if (v.d.cabecera.sinAplicar !== null) { Sin aplicar: {{ v.d.cabecera.sinAplicar | number: '1.2-2' }} }</td>
+                    </tr>
+                  } @else {
+                    <tr class="documento" [class.descuadre]="v.d.cabecera.descuadre" [class.expandible]="v.d.movimientos.length" (click)="alternar(v.d)">
+                      <td>
+                        @if (v.d.movimientos.length) {
+                          <button type="button" class="flecha" [attr.aria-expanded]="abiertos().has(v.d.clave)" aria-label="Movimientos" (click)="alternar(v.d); $event.stopPropagation()">
+                            {{ abiertos().has(v.d.clave) ? '▾' : '▸' }}
+                          </button>
+                        } @else { <span class="flecha"></span> }
+                        {{ v.d.cabecera.tipo }}
+                      </td>
+                      <td>
+                        {{ v.d.cabecera.numero }}
+                        @if (v.d.cabecera.descuadre) { <span class="chip-descuadre" title="El estado guardado del documento no cuadra con su saldo">(*) descuadre</span> }
+                      </td>
+                      <td>{{ v.d.cabecera.fecha }}</td>
+                      <td>{{ v.d.cabecera.asientoEmision }}</td>
+                      <td class="num">{{ v.d.cabecera.total | number: '1.2-2' }}</td>
+                      <td class="num">{{ v.d.cabecera.iva | number: '1.2-2' }}</td>
+                      <td class="num">{{ v.d.cabecera.retRenta | number: '1.2-2' }}</td>
+                      <td class="num">{{ v.d.cabecera.retIva | number: '1.2-2' }}</td>
+                      <td class="num">{{ v.d.cabecera.notaCredito | number: '1.2-2' }}</td>
+                      <td class="num">{{ v.d.cabecera.notaDebito | number: '1.2-2' }}</td>
+                      <td class="num">{{ v.d.cabecera.anticipo | number: '1.2-2' }}</td>
+                      <td class="num">{{ v.d.cabecera.pagado | number: '1.2-2' }}</td>
+                      <td class="num saldo">{{ v.d.cabecera.saldo | number: '1.2-2' }}</td>
+                    </tr>
+                    @if (abiertos().has(v.d.clave)) {
+                      <tr class="movimientos">
+                        <td colspan="13">
+                          <table>
+                            <thead><tr><th>Movimiento</th><th>Fecha</th><th class="num">Valor</th><th>Forma</th><th>Referencia</th><th>Asiento</th></tr></thead>
+                            <tbody>
+                              @for (m of v.d.movimientos; track $index) {
+                                <tr [class.en-tramite]="m.movTipo === enTramite" [attr.title]="m.movTipo === enTramite ? 'Informativo: todavía no resta del saldo' : null">
+                                  <td>{{ m.movTipo }}</td><td>{{ m.movFecha }}</td><td class="num">{{ m.movValor | number: '1.2-2' }}</td>
+                                  <td>{{ m.movForma }}</td><td>{{ m.movReferencia }}</td><td>{{ m.movAsiento }}</td>
+                                </tr>
+                              }
+                            </tbody>
+                          </table>
+                        </td>
+                      </tr>
+                    }
+                  }
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="4">Totales generales</td>
+                  <td class="num">{{ r.totales.total | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.totales.iva | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.totales.retRenta | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.totales.retIva | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.totales.notaCredito | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.totales.notaDebito | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.totales.anticipo | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.totales.pagado | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.totales.saldo | number: '1.2-2' }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          @if (r.totales.sinAplicar) { <p class="total-anexo">Total NC/ND sin aplicar: <strong>{{ r.totales.sinAplicar | number: '1.2-2' }}</strong></p> }
+          <mat-paginator [length]="r.documentos.length" [pageIndex]="pagina()" [pageSize]="porPagina()" [pageSizeOptions]="[50, 100, 250]" showFirstLastButtons (page)="cambiarPagina($event)"></mat-paginator>
+        }
+      </mat-card-content>
+    </mat-card>
+  }
 </div>

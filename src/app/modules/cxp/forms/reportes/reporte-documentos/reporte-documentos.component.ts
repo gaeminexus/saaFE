@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { ActivatedRoute } from '@angular/router';
 
 import { TitularSelectorDialogComponent } from '../../../../../shared/components/titular-selector-dialog/titular-selector-dialog.component';
@@ -9,6 +10,7 @@ import { AppStateService } from '../../../../../shared/services/app-state.servic
 import { empresaSesionCodigo } from '../../../../../shared/services/empresa-sesion';
 import { idUsuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { Titular } from '../../../../tsr/model/titular';
+import { ConsultaAgrupada, DocumentoConsulta, MOV_EN_TRAMITE, TotalesConsulta, agruparConsulta } from '../../../model/consulta-documentos';
 import {
   EstadoReporteDocumentos,
   FormatoReporteDocumentos,
@@ -22,12 +24,12 @@ const ROL_PROVEEDOR = 2;
 
 /**
  * «Reporte de documentos» por proveedor (CXP) o por cliente (CXC). Un solo componente: el módulo llega por el `data` de la ruta
- * (`modulo`). Solo pide filtros y descarga el PDF o el Excel que arma el backend.
+ * (`modulo`). Consulta en pantalla o descarga el PDF o el Excel que arma el backend, con los mismos filtros.
  */
 @Component({
   selector: 'app-reporte-documentos',
   standalone: true,
-  imports: [FormsModule, MaterialFormModule],
+  imports: [FormsModule, MaterialFormModule, MatPaginatorModule],
   templateUrl: './reporte-documentos.component.html',
   styleUrl: './reporte-documentos.component.scss',
 })
@@ -47,14 +49,41 @@ export class ReporteDocumentosComponent implements OnInit {
   descargando = signal<FormatoReporteDocumentos | null>(null);
   error = signal('');
 
+  consultando = signal(false);
+  resultado = signal<(ConsultaAgrupada & { totales: TotalesConsulta; cantidadDocumentos: number; corte: string; firma: string }) | null>(null);
+  readonly enTramite = MOV_EN_TRAMITE;
+  pagina = signal(0);
+  porPagina = signal(100);
+  abiertos = signal<ReadonlySet<string>>(new Set());
+
+  /** La paginación es por documento; el encabezado del tercero se repite al comenzar cada página. */
+  visibles = computed(() => {
+    const desde = this.pagina() * this.porPagina();
+    const lista = this.resultado()?.documentos.slice(desde, desde + this.porPagina()) ?? [];
+    return lista.map((d, i) => ({
+      d,
+      nuevoTercero: i === 0 || lista[i - 1].tercero !== d.tercero,
+      inicioAnexo: d.anexo && (i === 0 || lista[i - 1].tercero !== d.tercero || !lista[i - 1].anexo),
+    }));
+  });
+
+  todosAbiertos = computed(() => {
+    const abiertos = this.abiertos();
+    const conMovimientos = this.visibles().filter((v) => v.d.movimientos.length);
+    return conMovimientos.length > 0 && conMovimientos.every((v) => abiertos.has(v.d.clave));
+  });
+
+  private firmaFiltros = computed(() => JSON.stringify([this.desde(), this.hasta(), this.titular()?.codigo ?? null, this.estado(), this.corte()]));
+  desactualizado = computed(() => !!this.resultado() && this.resultado()!.firma !== this.firmaFiltros());
+
   /** Mensaje de validación de las fechas; vacío si se puede descargar. */
   problema = computed(() => {
     const d = this.desde();
     const h = this.hasta();
     if (!d || !h) return 'Indique las fechas desde y hasta.';
     if (h < d) return 'La fecha hasta no puede ser anterior a la fecha desde.';
-    // yyyy-MM-dd se compara como texto: el tope es la misma fecha del año siguiente.
-    if (h > Number(d.slice(0, 4)) + 1 + d.slice(4)) return 'El rango máximo es de un año.';
+    // Mismo tope que el backend: menos de 366 días entre las dos fechas.
+    if ((Date.parse(h) - Date.parse(d)) / 86_400_000 >= 366) return 'El rango máximo es de un año.';
     return '';
   });
 
@@ -95,29 +124,85 @@ export class ReporteDocumentosComponent implements OnInit {
     return t ? t.razonSocial || t.nombre || t.identificacion || `Titular ${t.codigo}` : '';
   }
 
-  descargar(formato: FormatoReporteDocumentos): void {
-    if (this.problema() || this.descargando()) return;
+  consultar(): void {
+    if (this.problema() || this.consultando()) return;
+    const filtro = this.filtro();
+    if (!filtro) return;
+    const firma = this.firmaFiltros();
+    this.error.set('');
+    this.resultado.set(null);
+    this.consultando.set(true);
+    this.servicio.consultar(this.modulo(), filtro).subscribe({
+      next: (r) => {
+        this.consultando.set(false);
+        this.pagina.set(0);
+        this.abiertos.set(new Set());
+        this.resultado.set({
+          ...agruparConsulta(r.filas ?? []),
+          totales: r.totales,
+          cantidadDocumentos: r.documentos,
+          // yyyy-MM-dd → dd/MM/yyyy sin pasar por Date (no se corre de día por zona horaria).
+          corte: (r.corte ?? '').split('-').reverse().join('/'),
+          firma,
+        });
+      },
+      error: (mensaje: string) => {
+        this.consultando.set(false);
+        this.error.set(mensaje);
+      },
+    });
+  }
+
+  cambiarPagina(e: PageEvent): void {
+    this.pagina.set(e.pageIndex);
+    this.porPagina.set(e.pageSize);
+  }
+
+  alternar(d: DocumentoConsulta): void {
+    if (!d.movimientos.length) return;
+    const abiertos = new Set(this.abiertos());
+    if (!abiertos.delete(d.clave)) abiertos.add(d.clave);
+    this.abiertos.set(abiertos);
+  }
+
+  /** Abre o cierra los movimientos de la página visible. */
+  alternarTodos(): void {
+    const cerrar = this.todosAbiertos();
+    const abiertos = new Set(this.abiertos());
+    for (const { d } of this.visibles()) {
+      if (cerrar) abiertos.delete(d.clave);
+      else if (d.movimientos.length) abiertos.add(d.clave);
+    }
+    this.abiertos.set(abiertos);
+  }
+
+  private filtro() {
     const idEmpresa = empresaSesionCodigo() ?? this.appState.getEmpresa()?.codigo ?? null;
     if (!idEmpresa) {
       this.error.set('No se pudo determinar la empresa de la sesión.');
-      return;
+      return null;
     }
-    const desde = this.desde();
-    const hasta = this.hasta();
+    return {
+      idEmpresa,
+      desde: this.desde(),
+      hasta: this.hasta(),
+      idTitular: this.titular()?.codigo ?? null,
+      estado: this.estado(),
+      corte: this.corte() || null,
+      idUsuario: idUsuarioSesion(),
+    };
+  }
+
+  descargar(formato: FormatoReporteDocumentos): void {
+    if (this.problema() || this.descargando()) return;
+    const filtro = this.filtro();
+    if (!filtro) return;
+    const { desde, hasta } = filtro;
     const nombre = `Documentos_${this.modulo().toUpperCase()}_${desde}_${hasta}.${formato === 'PDF' ? 'pdf' : 'xlsx'}`;
     this.error.set('');
     this.descargando.set(formato);
     this.servicio
-      .descargar(this.modulo(), {
-        idEmpresa,
-        desde,
-        hasta,
-        idTitular: this.titular()?.codigo ?? null,
-        estado: this.estado(),
-        corte: this.corte() || null,
-        formato,
-        idUsuario: idUsuarioSesion(),
-      })
+      .descargar(this.modulo(), { ...filtro, formato })
       .subscribe({
         next: (archivo) => {
           this.descargando.set(null);
