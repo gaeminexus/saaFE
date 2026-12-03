@@ -152,6 +152,12 @@ export class MenucuentasxcobrarComponent {
           idPermiso: Permisos.CXC_REPORTES,
           route: '/menucuentasxcobrar/reportes/cartera',
         },
+        {
+          displayName: 'Documentos por cliente',
+          iconName: 'description',
+          idPermiso: Permisos.CXC_REPORTES,
+          route: '/menucuentasxcobrar/reportes/documentos',
+        },
       ],
     },
   ];

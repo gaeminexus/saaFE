@@ -1046,6 +1046,12 @@ export const routes: Routes = [
         canActivate: [authGuard],
         data: { title: 'Cuentas por Cobrar', tipo: 'POR_COBRAR' },
       },
+      {
+        path: 'reportes/documentos',
+        loadComponent: () => import('./modules/cxp/forms/reportes/reporte-documentos/reporte-documentos.component').then((m) => m.ReporteDocumentosComponent),
+        canActivate: [authGuard],
+        data: { modulo: 'cxc' },
+      },
     ],
   },
   {
@@ -1177,6 +1183,12 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/cxp/forms/reportes/cartera/cartera.component').then((m) => m.CarteraComponent),
         canActivate: [authGuard],
         data: { title: 'Cuentas por Pagar', tipo: 'POR_PAGAR' },
+      },
+      {
+        path: 'reportes/documentos',
+        loadComponent: () => import('./modules/cxp/forms/reportes/reporte-documentos/reporte-documentos.component').then((m) => m.ReporteDocumentosComponent),
+        canActivate: [authGuard],
+        data: { modulo: 'cxp' },
       },
     ],
   },

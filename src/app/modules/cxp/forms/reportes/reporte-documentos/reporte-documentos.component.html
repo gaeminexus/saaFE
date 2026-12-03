@@ -1,0 +1,56 @@
+<div class="rd">
+  <div class="cabecera">
+    <mat-icon>description</mat-icon>
+    <h1>Reporte de documentos por {{ etiquetaTitular().toLowerCase() }}</h1>
+  </div>
+
+  <mat-card>
+    <mat-card-content>
+      <div class="filtros">
+        <mat-form-field appearance="outline">
+          <mat-label>Emitidos desde</mat-label>
+          <input matInput type="date" required [ngModel]="desde()" (ngModelChange)="desde.set($event)" name="rdDesde" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Emitidos hasta</mat-label>
+          <input matInput type="date" required [ngModel]="hasta()" (ngModelChange)="hasta.set($event)" name="rdHasta" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="titular">
+          <mat-label>{{ etiquetaTitular() }} (opcional)</mat-label>
+          <input matInput readonly [value]="textoTitular()" placeholder="Todos" (click)="buscarTitular()" (keydown.enter)="buscarTitular()" />
+          @if (titular()) {
+            <button mat-icon-button matSuffix type="button" aria-label="Quitar filtro" (click)="quitarTitular($event)"><mat-icon>close</mat-icon></button>
+          }
+          <button mat-icon-button matSuffix type="button" aria-label="Buscar" (click)="buscarTitular()"><mat-icon>search</mat-icon></button>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Estado</mat-label>
+          <mat-select [ngModel]="estado()" (ngModelChange)="estado.set($event)" name="rdEstado">
+            <mat-option value="TODOS">Todos</mat-option>
+            <mat-option value="CON_SALDO">Con saldo</mat-option>
+            <mat-option value="PAGADOS">Pagados</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Saldos al (opcional)</mat-label>
+          <input matInput type="date" [ngModel]="corte()" (ngModelChange)="corte.set($event)" name="rdCorte" />
+          <mat-hint>vacío = a hoy</mat-hint>
+        </mat-form-field>
+      </div>
+
+      @if (problema()) { <p class="aviso">{{ problema() }}</p> }
+      @if (error()) { <p class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></p> }
+
+      <div class="acciones">
+        <button mat-flat-button color="primary" type="button" [disabled]="!!problema() || !!descargando()" (click)="descargar('PDF')">
+          @if (descargando() === 'PDF') { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>picture_as_pdf</mat-icon> }
+          Descargar PDF
+        </button>
+        <button mat-stroked-button type="button" [disabled]="!!problema() || !!descargando()" (click)="descargar('EXCEL')">
+          @if (descargando() === 'EXCEL') { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>table_view</mat-icon> }
+          Descargar Excel
+        </button>
+      </div>
+    </mat-card-content>
+  </mat-card>
+</div>
