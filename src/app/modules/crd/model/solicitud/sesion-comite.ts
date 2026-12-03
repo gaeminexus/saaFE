@@ -38,6 +38,9 @@ export interface SesionComite {
 }
 
 export interface SolicitudDeSesion {
+  /** PROVISIONAL: se muestra «—» mientras el BE no lo mande en esta respuesta. */
+  usuarioRegistro?: string | null;
+  nombreUsuarioRegistro?: string | null;
   idAsignacion: number;
   orden: number;
   idSolicitud: number;

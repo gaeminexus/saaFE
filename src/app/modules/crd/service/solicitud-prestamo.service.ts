@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, map, of, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, throwError, from } from 'rxjs';
 
 import { FileService } from '../../../shared/services/file.service';
 import { mensajeDeError } from '../../../shared/utils/mensaje-error.util';
@@ -273,6 +273,30 @@ export class SolicitudPrestamoService {
 
   adjuntos(idSolicitud: number): Observable<AdjuntoSolicitud[]> {
     return this.hijas<AdjuntoSolicitud>(ServiciosCrd.RS_ADJN, idSolicitud).pipe(map((l) => l.filter((a) => a.estado !== 0)));
+  }
+
+  /**
+   * Todos los adjuntos en un ZIP. Path PROVISIONAL. Con `responseType: 'blob'` el cuerpo del error también llega como Blob:
+   * se lee para mostrar el mensaje del servidor.
+   */
+  adjuntosZip(idSolicitud: number): Observable<Blob> {
+    return this.http.get(`${this.base}/adjuntosZip/${idSolicitud}`, { responseType: 'blob' }).pipe(
+      catchError((e: HttpErrorResponse) =>
+        from(e.error instanceof Blob ? e.error.text() : Promise.resolve('')).pipe(
+          switchMap((texto) => {
+            let mensaje = texto.trim();
+            try {
+              mensaje = JSON.parse(mensaje)?.mensaje ?? mensaje;
+            } catch {
+              /* texto plano */
+            }
+            // Una página de error HTML del servidor no sirve como mensaje.
+            if (!mensaje || mensaje.startsWith('<')) mensaje = `No se pudo descargar el ZIP (error ${e.status}).`;
+            return throwError(() => new ErrorSolicitud(mensaje, null, e.status));
+          }),
+        ),
+      ),
+    );
   }
 
   /** Problema del archivo (extensión o tamaño), o null si sirve. El BE no aplica el tope de 10 MB. */

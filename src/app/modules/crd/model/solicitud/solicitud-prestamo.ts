@@ -78,6 +78,8 @@ export interface SolicitudPrestamo {
   /** Préstamo que nace al aprobar el último nivel. */
   idPrestamo: number | null;
   usuarioRegistro: string | null;
+  /** PROVISIONAL: nombre completo de quien ingresó, si el BE lo agrega. */
+  nombreUsuarioRegistro?: string | null;
   fechaRegistro: unknown;
   usuarioModificacion: string | null;
   fechaModificacion: unknown;
@@ -310,6 +312,9 @@ export interface TiempoPromedioSolicitud {
 }
 
 export interface PendienteSolicitud {
+  /** PROVISIONAL: se muestra «—» mientras el BE no lo mande en esta respuesta. */
+  usuarioRegistro?: string | null;
+  nombreUsuarioRegistro?: string | null;
   idSolicitud: number;
   idEntidad: number;
   monto: number;

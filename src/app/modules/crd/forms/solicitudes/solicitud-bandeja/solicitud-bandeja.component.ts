@@ -36,6 +36,7 @@ import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '.
 import { opcionesParticipe } from '../participe-buscador/participe-buscador.component';
 import { normalizar } from '../texto-busqueda';
 import { SolicitudDocumentosComponent } from '../solicitud-documentos/solicitud-documentos.component';
+import { ingresadaPor } from '../ingresada-por';
 
 const CLAVE_BUSQUEDA = 'saa.bandejaSolicitudes.busqueda';
 
@@ -157,6 +158,7 @@ function guardarBusqueda(v: string): void {
                     <div><small>Plazo</small><b>{{ s.plazo }} meses</b></div>
                     <div><small>Cuota</small><b>{{ s.valorCuota != null ? (s.valorCuota | number: '1.2-2') : '—' }}</b></div>
                     <div><small>Enviada</small><b>{{ formatFecha(s.fechaEnvio) }}</b></div>
+                    <div><small>Ingresada por</small><b>{{ ingresadaPor(s) }}</b></div>
                     <div><small>Excepción de capacidad</small><b>{{ s.excepcionUsuario ? 'Sí (' + s.excepcionUsuario + ')' : 'No' }}</b></div>
                   </div>
                   @if (s.excepcionMotivo) { <p class="nota">Motivo de la excepción: {{ s.excepcionMotivo }}</p> }
@@ -263,6 +265,7 @@ function guardarBusqueda(v: string): void {
   ],
 })
 export class SolicitudBandejaComponent implements OnInit {
+  readonly ingresadaPor = ingresadaPor;
   private servicio = inject(SolicitudPrestamoService);
   private productoService = inject(ProductoService);
   private participeService = inject(ParticipeService);

@@ -41,6 +41,7 @@ import { SolicitudDocumentosComponent } from '../solicitud-documentos/solicitud-
 import { SolicitudCondicionAbiertaComponent } from '../solicitud-condicion-abierta/solicitud-condicion-abierta.component';
 import { SolicitudSesionesComiteComponent } from '../solicitud-sesiones-comite/solicitud-sesiones-comite.component';
 import { SolicitudGaranteComponent } from '../solicitud-garante/solicitud-garante.component';
+import { ingresadaPor } from '../ingresada-por';
 
 /** Tasa única de los créditos nuevos y novaciones: el servidor rechaza con 422 cualquier otra. */
 const TASA_OTORGAMIENTO = 9;
@@ -86,6 +87,7 @@ const ARCHIVO_IMPRESO: Record<Impreso, string> = {
   styleUrl: './solicitud-edit.component.scss',
 })
 export class SolicitudEditComponent implements OnInit {
+  readonly ingresadaPor = ingresadaPor;
   private fb = inject(FormBuilder);
   private servicio = inject(SolicitudPrestamoService);
   private productoService = inject(ProductoService);

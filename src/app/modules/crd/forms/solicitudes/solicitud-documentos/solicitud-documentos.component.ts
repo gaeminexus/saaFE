@@ -25,6 +25,7 @@ import {
 import { SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { TipoAdjuntoService } from '../../../service/tipo-adjunto.service';
 import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-prestamo.service';
+import { SolicitudAdjuntosZipComponent } from '../solicitud-adjuntos-zip/solicitud-adjuntos-zip.component';
 
 /**
  * Requisitos (RQPR), adjuntos (ADJN) e informe legal de una solicitud. Los requisitos y adjuntos cuelgan de la solicitud
@@ -46,6 +47,7 @@ import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-pr
     MatProgressSpinnerModule,
     MatSelectModule,
     ComprobanteViewerComponent,
+    SolicitudAdjuntosZipComponent,
   ],
   template: `
     <div class="sd">
@@ -116,6 +118,7 @@ import { TipoRequisitoPrestamoService } from '../../../service/tipo-requisito-pr
       </div>
 
       <h4>Adjuntos</h4>
+      <app-solicitud-adjuntos-zip [idSolicitud]="solicitud().codigo" [cantidad]="cargando() ? null : adjuntos().length"></app-solicitud-adjuntos-zip>
       @if (editable()) {
         <div class="subida">
           <mat-form-field appearance="outline">

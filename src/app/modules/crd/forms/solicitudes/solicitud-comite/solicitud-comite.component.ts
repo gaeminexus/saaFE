@@ -18,7 +18,9 @@ import {
 } from '../../../model/solicitud/solicitud-prestamo';
 import { ParticipeService } from '../../../service/participe.service';
 import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
+import { ingresadaPor } from '../ingresada-por';
 import { opcionesParticipe } from '../participe-buscador/participe-buscador.component';
+import { SolicitudAdjuntosZipComponent } from '../solicitud-adjuntos-zip/solicitud-adjuntos-zip.component';
 
 type Tema = 'claro' | 'oscuro';
 
@@ -32,7 +34,7 @@ type Tema = 'claro' | 'oscuro';
 @Component({
   selector: 'app-solicitud-comite',
   standalone: true,
-  imports: [CommonModule, MatIconModule, MatProgressSpinnerModule, ComprobanteViewerComponent],
+  imports: [CommonModule, MatIconModule, MatProgressSpinnerModule, ComprobanteViewerComponent, SolicitudAdjuntosZipComponent],
   templateUrl: './solicitud-comite.component.html',
   styleUrl: './solicitud-comite.component.scss',
 })
@@ -46,6 +48,7 @@ export class SolicitudComiteComponent implements OnInit, OnDestroy {
   private cambios = inject(ChangeDetectorRef);
 
   readonly estados = NOMBRE_ESTADO_SOLICITUD;
+  readonly ingresadaPor = ingresadaPor;
   readonly claseEstado = CLASE_ESTADO_SOLICITUD;
 
   @HostBinding('class.presentacion') get claseP(): boolean {

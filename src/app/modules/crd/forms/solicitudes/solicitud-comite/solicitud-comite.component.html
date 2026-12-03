@@ -48,12 +48,14 @@
             <span class="chip" [ngClass]="claseEstado[sol.estado ?? 1]">{{ estados[sol.estado ?? 1] }}</span>
             @if (d.nivelActual) { <span class="chip">Nivel: {{ d.nivelActual }}</span> }
             <span class="chip">{{ d.diasEnTramite }} días en trámite</span>
+            <span class="chip">Ingresada por: {{ ingresadaPor(sol) }}</span>
             <div class="empuja">
               <button type="button" class="btn" (click)="mover(-1)" title="Anterior (←)">‹</button>
               <span class="pos">{{ posicion() >= 0 ? posicion() + 1 : '—' }} de {{ agenda().length }}</span>
               <button type="button" class="btn" (click)="mover(1)" title="Siguiente (→)">›</button>
               <button type="button" class="btn" (click)="alternarTema()" title="Tema claro / oscuro (T)">◐ Tema</button>
               <button type="button" class="btn" (click)="descargarPdf()" [disabled]="cargando()" title="Guardar como PDF para el expediente (D)">⬇ PDF</button>
+              <app-solicitud-adjuntos-zip [idSolicitud]="sol.codigo" [cantidad]="cargando() ? null : adjuntos().length"></app-solicitud-adjuntos-zip>
               <button type="button" class="btn primario" (click)="alternarPresentacion()" title="Pantalla completa (P)">⛶ {{ presentacion() ? 'Salir' : 'Presentación' }}</button>
             </div>
           </div>

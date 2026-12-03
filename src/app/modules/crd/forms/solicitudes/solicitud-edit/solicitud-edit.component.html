@@ -20,6 +20,7 @@
       @if (solicitud(); as s) {
         <span class="chip estado" [ngClass]="claseEstado[s.estado ?? 1]">{{ nombreEstado[s.estado ?? 1] }}</span>
         <span class="chip">{{ nombreOperacion[s.operacion ?? 1] }}</span>
+        <span class="chip">Ingresada por: {{ ingresadaPor(s) }}</span>
         @if (s.idPrestamo) { <span class="chip ok">Préstamo {{ s.idPrestamo }}</span> }
       }
       <span class="espacio"></span>

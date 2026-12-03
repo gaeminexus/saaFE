@@ -29,6 +29,7 @@ import { ParticipeService } from '../../../service/participe.service';
 import { SesionComiteService } from '../../../service/sesion-comite.service';
 import { SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { opcionesParticipe } from '../participe-buscador/participe-buscador.component';
+import { ingresadaPor } from '../ingresada-por';
 
 interface Borrador {
   resolucion: number | null;
@@ -163,12 +164,13 @@ const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             <small class="ayuda">{{ d.pendientes }} pendientes · {{ d.resueltas }} resueltas · monto total {{ d.montoTotal ?? 0 | number: '1.2-2' }}</small>
           </h3>
           <table class="tabla">
-            <thead><tr><th>#</th><th>Solicitud</th><th>Partícipe</th><th>Operación</th><th class="n">Monto</th><th class="n">Plazo</th><th class="n">Cuota</th><th>Resolución</th><th>Razón / condiciones</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>Solicitud</th><th>Ingresada por</th><th>Partícipe</th><th>Operación</th><th class="n">Monto</th><th class="n">Plazo</th><th class="n">Cuota</th><th>Resolución</th><th>Razón / condiciones</th><th></th></tr></thead>
             <tbody>
               @for (s of d.solicitudes ?? []; track s.idAsignacion) {
                 <tr>
                   <td>{{ s.orden }}</td>
                   <td>{{ s.idSolicitud }}</td>
+                  <td>{{ ingresadaPor(s) }}</td>
                   <td>{{ s.participe }}<br /><small>{{ s.identificacion }}</small></td>
                   <td>{{ s.operacion }}<br /><small>{{ s.producto }}</small></td>
                   <td class="n">{{ s.montoSolicitado ?? 0 | number: '1.2-2' }}</td>
@@ -324,6 +326,7 @@ const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   ],
 })
 export class SesionComiteComponent implements OnInit {
+  readonly ingresadaPor = ingresadaPor;
   private servicio = inject(SesionComiteService);
   private solicitudes = inject(SolicitudPrestamoService);
   private participeSvc = inject(ParticipeService);

@@ -17,6 +17,7 @@ import { ParticipeService } from '../../../service/participe.service';
 import { ProductoService } from '../../../service/producto.service';
 import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { opcionesParticipe } from '../participe-buscador/participe-buscador.component';
+import { ingresadaPor } from '../ingresada-por';
 
 const NOMBRE_OPERACION: Record<string, string> = { NUEVO: 'Nuevo', NOVACION: 'Novación', REESTRUCTURACION: 'Reestructuración' };
 const NOMBRE_CANAL: Record<string, string> = { CREDITO: 'Crédito (ventanilla)', APP: 'App' };
@@ -143,12 +144,12 @@ const NOMBRE_CANAL: Record<string, string> = { CREDITO: 'Crédito (ventanilla)',
               <p class="nota">Las diez más antiguas de las que hoy están en aprobación; no dependen del período ni de los filtros.</p>
               @if ((r.pendientesMasViejas ?? []).length) {
                 <table>
-                  <thead><tr><th>Solicitud</th><th>Partícipe</th><th class="n">Monto</th><th>Enviada</th><th class="n">Días</th><th></th></tr></thead>
+                  <thead><tr><th>Solicitud</th><th>Partícipe</th><th class="n">Monto</th><th>Enviada</th><th class="n">Días</th><th>Ingresada por</th><th></th></tr></thead>
                   <tbody>
                     @for (p of r.pendientesMasViejas; track p.idSolicitud) {
                       <tr [class.vieja]="p.dias >= 15">
                         <td><b>{{ p.idSolicitud }}</b></td><td>{{ nombreParticipe(p.idEntidad) }}</td>
-                        <td class="n">{{ p.monto | number: '1.2-2' }}</td><td>{{ formatFecha(p.fechaEnvio) }}</td><td class="n">{{ p.dias }}</td>
+                        <td class="n">{{ p.monto | number: '1.2-2' }}</td><td>{{ formatFecha(p.fechaEnvio) }}</td><td class="n">{{ p.dias }}</td><td>{{ ingresadaPor(p) }}</td>
                         <td><button mat-icon-button type="button" (click)="abrir(p.idSolicitud)" aria-label="Abrir"><mat-icon>open_in_new</mat-icon></button></td>
                       </tr>
                     }
@@ -199,6 +200,7 @@ const NOMBRE_CANAL: Record<string, string> = { CREDITO: 'Crédito (ventanilla)',
   ],
 })
 export class SolicitudDashboardComponent implements OnInit {
+  readonly ingresadaPor = ingresadaPor;
   private servicio = inject(SolicitudPrestamoService);
   private productoService = inject(ProductoService);
   private participeService = inject(ParticipeService);

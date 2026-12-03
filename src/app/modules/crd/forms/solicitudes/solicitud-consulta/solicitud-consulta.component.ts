@@ -27,6 +27,7 @@ import { ProductoService } from '../../../service/producto.service';
 import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
 import { OpcionParticipe, ParticipeBuscadorComponent, opcionesParticipe } from '../participe-buscador/participe-buscador.component';
 import { normalizar } from '../texto-busqueda';
+import { ingresadaPor } from '../ingresada-por';
 
 /**
  * Consulta de solicitudes con filtros: estado, rango de fechas de registro, producto, operación, canal y partícipe. Arma los
@@ -137,7 +138,7 @@ import { normalizar } from '../texto-busqueda';
                 <div class="tabla">
                   <table>
                     <thead>
-                      <tr><th>N.º</th><th>Cédula</th><th>Partícipe</th><th>Producto</th><th>Operación</th><th class="n">Monto</th><th class="n">Plazo</th><th>Estado</th><th>Canal</th><th>Registro</th><th></th></tr>
+                      <tr><th>N.º</th><th>Cédula</th><th>Partícipe</th><th>Producto</th><th>Operación</th><th class="n">Monto</th><th class="n">Plazo</th><th>Estado</th><th>Canal</th><th>Registro</th><th>Ingresada por</th><th></th></tr>
                     </thead>
                     <tbody>
                       @for (s of pagina(); track s.codigo) {
@@ -152,6 +153,7 @@ import { normalizar } from '../texto-busqueda';
                           <td><span class="chip" [ngClass]="claseEstado[s.estado ?? 1]">{{ estados_[s.estado ?? 1] }}</span></td>
                           <td>{{ canales_[s.canal ?? 1] }}</td>
                           <td>{{ formatFecha(s.fechaRegistro) }}</td>
+                          <td>{{ ingresadaPor(s) }}</td>
                           <td><button mat-icon-button type="button" (click)="abrir(s)" aria-label="Abrir"><mat-icon>open_in_new</mat-icon></button></td>
                         </tr>
                       }
@@ -195,6 +197,7 @@ import { normalizar } from '../texto-busqueda';
   ],
 })
 export class SolicitudConsultaComponent implements OnInit {
+  readonly ingresadaPor = ingresadaPor;
   private servicio = inject(SolicitudPrestamoService);
   private productoService = inject(ProductoService);
   private participeService = inject(ParticipeService);
