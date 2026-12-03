@@ -252,7 +252,7 @@ export interface EstadoAprobacionSolicitud {
 export interface RequisitoSolicitud {
   codigo: number | null;
   prestamo: null;
-  tipoRequisitoPrestamo: { codigo: number; nombre?: string | null } | null;
+  tipoRequisito: { codigo: number; nombre?: string | null } | null;
   validado: number | null;
   alerta?: number | null;
   descripcion?: string | null;

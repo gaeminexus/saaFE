@@ -294,7 +294,7 @@ export class SolicitudDocumentosComponent {
   }
 
   private requisitoDe(idTipo: number): RequisitoSolicitud | undefined {
-    return this.requisitos().find((r) => r.tipoRequisitoPrestamo?.codigo === idTipo);
+    return this.requisitos().find((r) => r.tipoRequisito?.codigo === idTipo);
   }
 
   cumplido(idTipo: number): boolean {
@@ -311,7 +311,7 @@ export class SolicitudDocumentosComponent {
       .guardarRequisito(
         {
           ...(existente ?? {}),
-          tipoRequisitoPrestamo: { codigo: tipo.codigo },
+          tipoRequisito: { codigo: tipo.codigo },
           validado: marcado ? 1 : 0,
           idSolicitud: id,
           estado: 1,
@@ -323,7 +323,7 @@ export class SolicitudDocumentosComponent {
       .subscribe({
         next: (r) => {
           this.guardando.set(false);
-          this.requisitos.update((l) => [...l.filter((x) => x.tipoRequisitoPrestamo?.codigo !== tipo.codigo), r]);
+          this.requisitos.update((l) => [...l.filter((x) => x.tipoRequisito?.codigo !== tipo.codigo), r]);
         },
         error: (e) => {
           this.guardando.set(false);
