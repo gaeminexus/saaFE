@@ -164,6 +164,15 @@ export class CargaDocumentosService {
       .pipe(catchError(this.handleError));
   }
 
+  /**
+   * Cambia la marca de intermediario de una factura con la contabilidad anulada y la recontabiliza. Mismo estado exigido que
+   * `recontabilizar`; el error del backend se muestra tal cual.
+   */
+  recontabilizarComo(idDocumentoCxp: number, payload: { esIntermediario: boolean; idProductoIntermediario: number | null }): Observable<any> {
+    return this.http.post<any>(`${PROCESS_URL}/recontabilizarComo/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions)
+      .pipe(catchError(this.handleError));
+  }
+
   /** FASE 3b — Crea productos faltantes y registra en BD */
   crearProductosYRegistrar(idDocumentoCxp: number, payload: {
     idEmpresa: number;

@@ -1,0 +1,33 @@
+<mat-form-field appearance="outline" class="full-w">
+  <mat-label>{{ etiqueta() }}</mat-label>
+  <input matInput [ngModel]="busqueda" (ngModelChange)="escribir($event)" [matAutocomplete]="autoProd" [disabled]="cargando" placeholder="Buscar por nombre o código..." />
+  <mat-icon matSuffix>search</mat-icon>
+  <mat-autocomplete #autoProd="matAutocomplete">
+    @if (cargando) {
+      <mat-option disabled>Cargando productos…</mat-option>
+    }
+    @for (p of filtrados; track p.id) {
+      <mat-option [value]="texto(p)" (onSelectionChange)="$event.source.selected && seleccionar(p)">
+        <span class="prod-opt-nombre">
+          {{ p.nombre }} <span class="prod-cod">({{ p.codigo }})</span>
+          @if (p.grupoProducto?.nombre) {
+            <span class="prod-grupo"> · {{ p.grupoProducto.nombre }}</span>
+          }
+        </span>
+        @let cta = cuentaDe(p);
+        <span class="prod-opt-cuenta" [class.prod-opt-sin-cuenta]="!cta.ok">Cta. {{ cta.etiqueta }}</span>
+      </mat-option>
+    }
+  </mat-autocomplete>
+</mat-form-field>
+
+@if (error) {
+  <p class="prod-opt-sin-cuenta">No se pudo cargar la lista de productos.</p>
+}
+@if (seleccionado; as p) {
+  @let cta = cuentaDe(p);
+  <p class="cuenta-destino">
+    Seleccionado: <strong>{{ texto(p) }}</strong>@if (p.grupoProducto?.nombre) { — {{ p.grupoProducto.nombre }} }<br />
+    Cuenta del grupo: <strong [class.prod-opt-sin-cuenta]="!cta.ok">{{ cta.etiqueta }}</strong>
+  </p>
+}

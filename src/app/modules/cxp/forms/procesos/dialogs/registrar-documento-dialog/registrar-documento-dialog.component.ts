@@ -6,9 +6,7 @@ import { MaterialFormModule } from '../../../../../../shared/modules/material-fo
 import { SelectorCentroCostoComponent } from '../../../../../../shared/components/selector-centro-costo/selector-centro-costo.component';
 import { SelectorSustentoCentroComponent } from '../../../../../../shared/components/selector-sustento-centro/selector-sustento-centro.component';
 import { DocumentoCxp } from '../../../../model/documento-cxp';
-import { ProductoPago } from '../../../../model/producto_pago';
-import { ProductoPagoService } from '../../../../service/producto-pago.service';
-import { cuentaDeProducto, productoCoincide } from '../../../../util/cuenta-producto';
+import { SelectorProductoIntermediarioComponent } from '../selector-producto-intermediario/selector-producto-intermediario.component';
 
 export interface RegistrarDocumentoDialogData {
   documento: DocumentoCxp;
@@ -34,7 +32,7 @@ export interface RegistrarDocumentoDialogResult {
 @Component({
   selector: 'app-registrar-documento-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MaterialFormModule, MatDialogModule, SelectorCentroCostoComponent, SelectorSustentoCentroComponent],
+  imports: [CommonModule, FormsModule, MaterialFormModule, MatDialogModule, SelectorCentroCostoComponent, SelectorSustentoCentroComponent, SelectorProductoIntermediarioComponent],
   templateUrl: './registrar-documento-dialog.component.html',
   styleUrl: './registrar-documento-dialog.component.scss',
 })
@@ -54,32 +52,10 @@ export class RegistrarDocumentoDialogComponent {
   incluirObservacion = false;
   observacionAdicional = '';
 
-  // Producto (combo con búsqueda por nombre + código — regla de la casa para combos)
-  productos: ProductoPago[] = [];
-  productosFiltrados: ProductoPago[] = [];
-  productoBusqueda = '';
-  cargandoProductos = false;
-
   constructor(
     private ref: MatDialogRef<RegistrarDocumentoDialogComponent, RegistrarDocumentoDialogResult | null>,
     @Inject(MAT_DIALOG_DATA) public data: RegistrarDocumentoDialogData,
-    private productoService: ProductoPagoService,
   ) {}
-
-  get productoSeleccionadoNombre(): string {
-    if (this.idProducto == null) return '';
-    const p = this.productos.find(x => x.id === this.idProducto);
-    if (!p) return `#${this.idProducto}`;
-    const grupo = p.grupoProducto?.nombre ? ` — ${p.grupoProducto.nombre}` : '';
-    return `${p.nombre} (${p.codigo})${grupo}`;
-  }
-
-  /** «<número> – <nombre>» de la cuenta del grupo del producto (para la lista y para el valor elegido). */
-  cuentaDe = cuentaDeProducto;
-
-  get cuentaProductoSeleccionado() {
-    return cuentaDeProducto(this.productos.find(x => x.id === this.idProducto));
-  }
 
   get puedeConfirmar(): boolean {
     if (this.centroObligatorio && this.idCentroCosto == null) return false;
@@ -89,50 +65,13 @@ export class RegistrarDocumentoDialogComponent {
     return true;
   }
 
-  /** Se carga recién al marcar la casilla: la mayoría de los registros no la usan. */
   onToggleIntermediario(marcado: boolean): void {
     this.esIntermediario = marcado;
-    if (!marcado) {
-      this.idProducto = null;
-      this.productoBusqueda = '';
-      return;
-    }
-    if (this.productos.length === 0 && !this.cargandoProductos) {
-      this.cargarProductos();
-    }
+    if (!marcado) this.idProducto = null;
   }
 
   onToggleObservacion(marcado: boolean): void {
     this.incluirObservacion = marcado;
-  }
-
-  private cargarProductos(): void {
-    this.cargandoProductos = true;
-    this.productoService.getAll().subscribe({
-      next: (data) => {
-        this.productos = data || [];
-        this.cargandoProductos = false;
-        this.filtrarProductos();
-      },
-      error: () => {
-        this.productos = [];
-        this.productosFiltrados = [];
-        this.cargandoProductos = false;
-      },
-    });
-  }
-
-  filtrarProductos(): void {
-    const q = (this.productoBusqueda || '').toLowerCase().trim();
-    if (!q) { this.productosFiltrados = this.productos.slice(0, 50); return; }
-    this.productosFiltrados = this.productos
-      .filter(p => productoCoincide(p, q))
-      .slice(0, 50);
-  }
-
-  seleccionarProducto(p: ProductoPago): void {
-    this.idProducto = p.id;
-    this.productoBusqueda = `${p.nombre} (${p.codigo})`;
   }
 
   cancelar(): void { this.ref.close(null); }

@@ -30,6 +30,7 @@ import { DocumentoCxpService } from '../../../service/documento-cxp.service';
 import { ClasificarProductosDialogComponent, ClasificarProductosDialogResult } from '../dialogs/clasificar-productos-dialog/clasificar-productos-dialog.component';
 import { CentroCostoDialogComponent, CentroCostoDialogResult } from '../../../../../shared/components/centro-costo-dialog/centro-costo-dialog.component';
 import { RegistrarDocumentoDialogComponent, RegistrarDocumentoDialogResult } from '../dialogs/registrar-documento-dialog/registrar-documento-dialog.component';
+import { RecontabilizarIntermediarioDialogComponent, RecontabilizarIntermediarioResult } from '../dialogs/recontabilizar-intermediario-dialog/recontabilizar-intermediario-dialog.component';
 import { SubirXmlDialogComponent, SubirXmlDialogResult } from '../dialogs/subir-xml-dialog/subir-xml-dialog.component';
 import { ReembolsosFacturaComponent } from '../reembolsos-factura/reembolsos-factura.component';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
@@ -1231,6 +1232,40 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
         this.mostrarErrorDialog('No se pudo recontabilizar', this.extraerMensajeError(err));
       },
     });
+  }
+
+  /** Solo factura de compra: la marca de intermediario vive en ella. */
+  puedeRecontabilizarComoIntermediario(doc: DocumentoCxp): boolean {
+    return this.esDecontabilizado(doc) && doc.tipoTablaDestino === 'FACTURA_COMPRA' && !!doc.idDocumentoBD;
+  }
+
+  recontabilizarComoIntermediario(doc: DocumentoCxp): void {
+    if (this.idUsuario == null) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CXP_REGISTRAR_DOCUMENTO,
+      () => {
+        this.dialog
+          .open(RecontabilizarIntermediarioDialogComponent, { data: { documento: doc }, width: '540px', maxWidth: '95vw' })
+          .afterClosed()
+          .subscribe((marca: RecontabilizarIntermediarioResult | null) => {
+            if (!marca) return;
+            this.procesando.set(true);
+            this.processService.recontabilizarComo(doc.id, marca).subscribe({
+              next: (resp) => {
+                this.procesando.set(false);
+                this.mostrarExito(resp?.mensaje || 'Documento recontabilizado');
+                this.cargar();
+              },
+              error: (err) => {
+                this.procesando.set(false);
+                this.mostrarErrorDialog('No se pudo recontabilizar', this.extraerMensajeError(err));
+                this.cargar();
+              },
+            });
+          });
+      },
+      (mensaje) => this.mostrarError(mensaje.toUpperCase()),
+    );
   }
 
   // ─── RESOLVER NOVEDAD ───────────────────────────────────
