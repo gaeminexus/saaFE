@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, Inject, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { avisarPagoRetroactivo } from './aviso-pago-retroactivo-dialog.component';
 
 import { MaterialFormModule } from '../../../../shared/modules/material-form.module';
 import { empresaSesionCodigo } from '../../../../shared/services/empresa-sesion';
@@ -501,6 +502,8 @@ export class PagoPrestamoDialogComponent {
         if (resp.exito && resp.resultado) {
           const origen = garante ? `Aportes del garante ${garante.nombre} (C.C. ${garante.cedula})` : undefined;
           this.mostrarRecibo('PAGO_APORTES', resp.mensaje, fechaPago, resp.resultado, resp.movimientosAporte ?? [], null, origen);
+          // Después del recibo, para que quede encima.
+          avisarPagoRetroactivo(this.dialog, [resp.resultado.avisoPagoRetroactivo]);
         } else {
           // La autorización se archivó antes del pago: si no se registró, se limpia.
           if (garante) this.comprobantes.descartar(rutaAutorizacion);

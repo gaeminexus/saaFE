@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { avisarPagoRetroactivo } from '../../dialog/pagos/aviso-pago-retroactivo-dialog.component';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/basics/confirm-dialog/confirm-dialog.component';
@@ -904,6 +905,15 @@ export class CruceDeValoresComponent {
       this.registrando.set(false);
       this.cruceRegistrado.set(true);
       this.resumenCruce.set({ ...conteo, total: cola.length });
+      // Un solo aviso al final, con los préstamos que lo traen.
+      avisarPagoRetroactivo(
+        this.dialog,
+        cola.map((p) =>
+          p.estado === 'ok' && p.resultado?.avisoPagoRetroactivo
+            ? `Préstamo ${p.prestamo.idAsoprep ?? p.prestamo.codigo}: ${p.resultado.avisoPagoRetroactivo}`
+            : null
+        )
+      );
       this.refrescarTrasCruce();
       return;
     }

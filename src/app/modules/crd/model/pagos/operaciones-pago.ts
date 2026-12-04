@@ -93,6 +93,8 @@ export interface CuotaAfectada {
 
 export interface ResultadoPagoCuota {
   idPrestamo: number;
+  /** Texto si la fecha del cobro es anterior al último pago ya registrado; la operación igual quedó registrada. */
+  avisoPagoRetroactivo?: string | null;
   /** Lo único necesario para anular la operación después (§10). */
   idEvento: number;
   valorRecibido: number;

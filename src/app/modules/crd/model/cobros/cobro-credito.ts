@@ -131,6 +131,8 @@ export interface SolicitudEdicionCobro {
  */
 export interface ResultadoProcesoCobro {
   idCobro: number;
+  /** Un texto («Préstamo N: …») por préstamo cobrado con fecha anterior a otro pago; vacío si no hay. */
+  avisosPagoRetroactivo?: string[];
   estado: number;
   procesado: boolean;
   mensaje: string;
