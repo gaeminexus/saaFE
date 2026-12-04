@@ -8,8 +8,20 @@
   <app-selector-centro-costo [(value)]="idCentroCosto" [requerido]="true" [(obligatorio)]="centroObligatorio" />
   <app-selector-sustento-centro [idCentroCosto]="idCentroCosto" [(value)]="codigoSustento" [(exigido)]="sustentoExigido" />
 
+  @if (esFactura) {
+    <div class="intermediario-row">
+      <mat-checkbox [ngModel]="esSeguro" (ngModelChange)="onToggleSeguro($event)" [disabled]="seguroFijo">Factura de seguros (póliza)</mat-checkbox>
+      @if (esSeguro) {
+        <p class="intermediario-hint">
+          Se contabiliza por el total a la cuenta de la póliza, no se declara en el ATS y no se podrá pagar hasta que Crédito la libere.
+          @if (seguroFijo) { El documento ya viene marcado como de seguros. }
+        </p>
+      }
+    </div>
+  }
+
   <div class="intermediario-row">
-    <mat-checkbox [ngModel]="esIntermediario" (ngModelChange)="onToggleIntermediario($event)">
+    <mat-checkbox [ngModel]="esIntermediario" (ngModelChange)="onToggleIntermediario($event)" [disabled]="esSeguro">
       Factura de intermediario
     </mat-checkbox>
 

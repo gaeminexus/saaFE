@@ -15,6 +15,8 @@ export interface RegistrarDocumentoDialogData {
 export interface RegistrarDocumentoDialogResult {
   esIntermediario: boolean;
   idProductoIntermediario: number | null;
+  /** Factura de seguros (póliza): va siempre con intermediario y queda bloqueada para pago hasta que Crédito la libere. */
+  esSeguro: boolean;
   observacionAdicional: string | null;
   /** N-8 (b2): va como `idCentroCosto` en POST /registrarBD/{id} si se eligió (obligatorio solo si el backend lo declara). */
   idCentroCosto: number | null;
@@ -39,6 +41,9 @@ export interface RegistrarDocumentoDialogResult {
 export class RegistrarDocumentoDialogComponent {
   esIntermediario = false;
   idProducto: number | null = null;
+  esSeguro = false;
+  /** Valor de intermediario antes de marcar seguros, para devolverlo al desmarcar. */
+  private intermediarioPrevio = false;
   /** N-8 (b2): centro de costo del documento; requerido solo si el backend lo declara obligatorio. */
   idCentroCosto: number | null = null;
   centroObligatorio = false;
@@ -55,7 +60,29 @@ export class RegistrarDocumentoDialogComponent {
   constructor(
     private ref: MatDialogRef<RegistrarDocumentoDialogComponent, RegistrarDocumentoDialogResult | null>,
     @Inject(MAT_DIALOG_DATA) public data: RegistrarDocumentoDialogData,
-  ) {}
+  ) {
+    // La marca ya puesta (API-DOCUMENTOS-SEGUROS-CXP §5.2) no se puede quitar al registrar.
+    if (this.seguroFijo) this.onToggleSeguro(true);
+  }
+
+  get seguroFijo(): boolean {
+    return this.esFactura && Number(this.data.documento.esSeguro) === 1;
+  }
+
+  /** Solo la factura (`tipoComprobante` viene del SRI) puede marcarse como de seguros. */
+  get esFactura(): boolean {
+    return /^\s*factura/i.test(this.data.documento.tipoComprobante ?? '');
+  }
+
+  onToggleSeguro(marcado: boolean): void {
+    this.esSeguro = marcado;
+    if (marcado) {
+      this.intermediarioPrevio = this.esIntermediario;
+      this.esIntermediario = true;
+    } else {
+      this.onToggleIntermediario(this.intermediarioPrevio);
+    }
+  }
 
   get puedeConfirmar(): boolean {
     if (this.centroObligatorio && this.idCentroCosto == null) return false;
@@ -80,6 +107,7 @@ export class RegistrarDocumentoDialogComponent {
     if (!this.puedeConfirmar) return;
     this.ref.close({
       esIntermediario: this.esIntermediario,
+      esSeguro: this.esSeguro,
       idProductoIntermediario: this.esIntermediario ? this.idProducto : null,
       observacionAdicional: this.incluirObservacion ? this.observacionAdicional.trim() : null,
       idCentroCosto: this.idCentroCosto,

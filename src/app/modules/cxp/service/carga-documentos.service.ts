@@ -125,6 +125,8 @@ export class CargaDocumentosService {
     idUsuario: number;
     esIntermediario?: boolean;
     idProductoIntermediario?: number;
+    /** Factura de seguros (póliza): queda bloqueada para pago hasta que Crédito la libere. */
+    esSeguro?: boolean;
     observacionAdicional?: string;
     /** N-8 (b2): centro de costo del documento (activo, de movimiento). Va en el cuerpo como `idCentroCosto`. */
     idCentroCosto?: number;
@@ -165,10 +167,10 @@ export class CargaDocumentosService {
   }
 
   /**
-   * Cambia la marca de intermediario de una factura con la contabilidad anulada y la recontabiliza. Mismo estado exigido que
+   * Cambia la marca (normal, intermediario o seguros) de una factura con la contabilidad anulada y la recontabiliza. Mismo estado exigido que
    * `recontabilizar`; el error del backend se muestra tal cual.
    */
-  recontabilizarComo(idDocumentoCxp: number, payload: { esIntermediario: boolean; idProductoIntermediario: number | null }): Observable<any> {
+  recontabilizarComo(idDocumentoCxp: number, payload: { esIntermediario: boolean; idProductoIntermediario: number | null; esSeguro: boolean }): Observable<any> {
     return this.http.post<any>(`${PROCESS_URL}/recontabilizarComo/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions)
       .pipe(catchError(this.handleError));
   }

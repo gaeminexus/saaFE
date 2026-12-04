@@ -50,6 +50,8 @@ export interface DocumentoCxp {
   usuarioReversion: number;
   /** Marcado como factura de reembolso de gastos: 0=No 1=Sí */
   esReembolso?: number;
+  /** DCXPESSG: 1 = documento de seguros (p. ej. marcado por Crédito antes de registrarse). */
+  esSeguro?: number | null;
   // ─── Lote #21: «No aceptada» (estadoDocumento = 8). Las fechas llegan como arreglo de Jackson ───
   /** Estado al que vuelve el documento si se revierte el «no aceptado». */
   estadoAnteriorNoAceptado?: number | null;
