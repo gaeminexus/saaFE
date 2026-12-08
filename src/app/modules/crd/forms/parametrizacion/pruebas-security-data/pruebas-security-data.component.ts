@@ -157,8 +157,23 @@ export class PruebasSecurityDataComponent {
       });
   }
 
-  /** El paso 5 necesita un PDF cargado o el número de un contrato. */
+  /** Obligatorios del formulario, JSON válido y, en el paso 5, un PDF cargado o el número de un contrato. */
   private validar(p: PasoPrueba): string | null {
+    if (p.numero === 12 && !String(this.valores()['12.dni'] ?? '').trim() && !String(this.valores()['12.names'] ?? '').trim()) {
+      return 'Escriba la cédula y/o los nombres.';
+    }
+    for (const c of p.campos) {
+      if (!this.visible(p, c)) continue;
+      const v = this.valor(p, c);
+      if (c.requerido && (v === '' || v === null || v === undefined)) return `Falta: ${c.etiqueta}.`;
+      if (c.tipo === 'json' && typeof v === 'string' && v.trim()) {
+        try {
+          JSON.parse(v);
+        } catch {
+          return `${c.etiqueta}: el JSON no es válido.`;
+        }
+      }
+    }
     if (p.numero === 5) {
       const hayPdf = (this.archivos()[5] ?? []).length > 0;
       const contrato = this.valores()['5.idContrato'];
@@ -179,7 +194,7 @@ export class PruebasSecurityDataComponent {
       if (!this.visible(p, c)) continue;
       const v = this.valor(p, c);
       if (v === '' || v === null || v === undefined) continue;
-      cuerpo[c.clave] = c.tipo === 'numero' ? Number(v) : v;
+      cuerpo[c.clave] = c.tipo === 'numero' ? Number(v) : c.tipo === 'fechahora' ? this.fechaHoraBackend(String(v)) : c.tipo === 'json' ? JSON.parse(String(v)) : v;
     }
     // Paso 5: las posiciones calculadas para el contrato (contrato + Anexo I) reemplazan a la posición única.
     const calculadas = this.posiciones();
@@ -187,6 +202,11 @@ export class PruebasSecurityDataComponent {
       const aMi = (x: PosicionFirma) => ({ pagina: x.numPage, x: x.x, y: x.y, ancho: x.width, alto: x.height });
       cuerpo['socioPosiciones'] = calculadas.participe.map(aMi);
       cuerpo['representantePosiciones'] = calculadas.representante.map(aMi);
+    }
+    // Paso 11: el cuerpo es PLANO: los campos del JSON libre van en la raíz, junto a los de control `ruta` y `metodo`.
+    if (p.numero === 11) {
+      const { cuerpo: libre, ...control } = cuerpo;
+      return { ...((libre as Record<string, unknown>) ?? {}), ...control };
     }
     // Paso 3: «clave=valor» por línea → objeto.
     if (p.numero === 3 && typeof cuerpo['campos'] === 'string') {
@@ -200,6 +220,58 @@ export class PruebasSecurityDataComponent {
     return cuerpo;
   }
 
+  /** `datetime-local` («2026-12-31T23:59») → «yyyy-MM-dd HH:mm:ss». */
+  private fechaHoraBackend(v: string): string {
+    const [fecha, hora = '00:00'] = v.split('T');
+    return `${fecha} ${hora.length === 5 ? hora + ':00' : hora}`;
+  }
+
+  /** referenceCode de la última respuesta del paso 10 (si vino). */
+  referenceCode(p: PasoPrueba): string | null {
+    if (p.numero !== 10) return null;
+    const datos = this.resultados()[p.numero]?.datos;
+    // El BE lo trae en resumen.referenceCode; de respaldo, en respuesta.result.referenceCode.
+    const deResumen = (datos?.resumen as { referenceCode?: unknown } | undefined)?.referenceCode;
+    if (typeof deResumen === 'string' && deResumen) return deResumen;
+    return this.buscar(datos?.respuesta, 'referenceCode');
+  }
+
+  copiarTexto(texto: string): void {
+    navigator.clipboard.writeText(texto).then(
+      () => this.snackBar.open('Copiado', 'Cerrar', { duration: 1500 }),
+      () => this.snackBar.open('No se pudo copiar', 'Cerrar', { duration: 3000 })
+    );
+  }
+
+  /** Paso 12: cada firma delegada de `result[]`, con su referenceCode y expirationDate. */
+  firmasDelegadas(p: PasoPrueba): { referenceCode: string; expirationDate: string }[] {
+    if (p.numero !== 12) return [];
+    const lista = this.buscarLista(this.resultados()[p.numero]?.datos?.respuesta, 'result');
+    return lista
+      .filter((f) => f && typeof f === 'object')
+      .map((f) => ({
+        referenceCode: String((f as any).referenceCode ?? '—'),
+        expirationDate: String((f as any).expirationDate ?? '—'),
+      }));
+  }
+
+  private buscarLista(nodo: unknown, clave: string): unknown[] {
+    if (nodo === null || typeof nodo !== 'object') return [];
+    const obj = nodo as Record<string, unknown>;
+    if (!Array.isArray(nodo) && Array.isArray(obj[clave])) return obj[clave] as unknown[];
+    for (const k of Object.keys(obj)) {
+      const r = this.buscarLista(obj[k], clave);
+      if (r.length) return r;
+    }
+    return [];
+  }
+
+  /** Paso 10 → paso 5: el referenceCode es el signatoryId del representante. */
+  usarEnPaso5(codigo: string): void {
+    this.valores.update((x) => ({ ...x, '5.representanteSignatoryId': codigo }));
+    this.snackBar.open('Copiado al paso 5 como representante', 'Cerrar', { duration: 2500 });
+  }
+
   private correr(p: PasoPrueba): void {
     this.ejecutando.set(p.numero);
     this.servicio.ejecutar(p.ruta, this.cuerpo(p), this.archivos()[p.numero] ?? [], !!p.archivos).subscribe((res) => {
@@ -207,11 +279,14 @@ export class PruebasSecurityDataComponent {
       this.resultados.update((r) => ({ ...r, [p.numero]: res }));
       this.abiertos.update((a) => ({ ...a, [`${p.numero}.pet`]: true, [`${p.numero}.res`]: true }));
       if (res.datos) this.encadenarIds(res.datos.respuesta);
+      // Paso 10 → 11: el referenceCode recién creado queda listo para revocarlo.
+      const nuevo = this.referenceCode(p);
+      if (nuevo) this.valores.update((x) => ({ ...x, '11.cuerpo': JSON.stringify({ referenceCode: nuevo }, null, 2) }));
       this.limpiarSensibles(p);
     });
   }
 
-  /** El código dactilar no se conserva: se borra apenas se ejecuta el paso. */
+  /** El código dactilar y la clave de la firma no se conservan: se borran apenas se ejecuta el paso. */
   private limpiarSensibles(p: PasoPrueba): void {
     const sensibles = p.campos.filter((c) => c.sensible);
     if (sensibles.length === 0) return;

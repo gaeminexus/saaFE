@@ -162,3 +162,10 @@
   font-size: 0.8rem;
   white-space: pre-wrap;
 }
+
+.reference-code { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; padding: 8px 12px; border-left: 4px solid #2e7d32; background: #e8f5e9; border-radius: 4px; }
+.reference-code code { font-family: monospace; font-weight: 600; word-break: break-all; }
+textarea.json { font-family: monospace; }
+.reference-code.firmas { flex-direction: column; align-items: flex-start; gap: 2px; }
+.firma-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.firma-fila code { font-family: monospace; font-weight: 600; word-break: break-all; }

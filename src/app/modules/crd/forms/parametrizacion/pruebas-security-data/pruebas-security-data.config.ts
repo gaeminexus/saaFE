@@ -5,7 +5,7 @@
  * hasta que el BE publique API-PRUEBAS-SECURITY-DATA.md.
  */
 
-export type TipoCampo = 'texto' | 'numero' | 'select' | 'check' | 'area';
+export type TipoCampo = 'texto' | 'numero' | 'select' | 'check' | 'area' | 'password' | 'fechahora' | 'json';
 
 /** Ids que un paso devuelve y los siguientes reutilizan (se buscan en cualquier parte de la respuesta). */
 export type IdEncadenado = 'signatoryId' | 'processId' | 'pdfId' | 'referenceCode';
@@ -25,6 +25,8 @@ export interface CampoPaso {
   soloSi?: { clave: string; valor: string };
   /** Dato sensible: no se guarda en ningún lado y se limpia después de ejecutar. */
   sensible?: boolean;
+  /** Obligatorio: la pantalla no ejecuta el paso si está vacío. */
+  requerido?: boolean;
 }
 
 export interface PasoPrueba {
@@ -64,6 +66,9 @@ function posicion(prefijo: string, quien: string, pagina: number, x: number, y: 
     { clave: `${prefijo}Alto`, etiqueta: `${quien}: alto`, tipo: 'numero', valor: 50 },
   ];
 }
+
+/** Ruta de Security Data por defecto del paso 11 (editable en pantalla). */
+const RUTA_SD_REVOCAR = '/revokeDelegate';
 
 export const PASOS: PasoPrueba[] = [
   {
@@ -198,5 +203,51 @@ export const PASOS: PasoPrueba[] = [
     descripcion: 'Cancela la tarea (solo mientras está en proceso).',
     campos: [{ clave: 'processId', etiqueta: 'processId', tipo: 'texto', desde: 'processId' }],
     confirmar: 'Se cancelará la tarea en Security Data. ¿Continuar?',
+  },
+  {
+    numero: 10,
+    ruta: 'almacenar-delegacion',
+    titulo: 'Almacenar firma con delegación',
+    llamada: 'POST sdpr/almacenar-delegacion (contrato por confirmar)',
+    descripcion:
+      'Guarda en Security Data la firma del representante con delegación. Devuelve un referenceCode: es el «signatoryId» del representante en el paso 5 (Crear tarea). La clave de la firma no se guarda ni se muestra.',
+    campos: [
+      { clave: 'dni', etiqueta: 'Cédula del representante', tipo: 'texto', maxLength: 13, requerido: true },
+      { clave: 'tpSignature', etiqueta: 'Tipo de firma', tipo: 'texto', valor: 'SC_TP_F_JURIDICA_RL', requerido: true },
+      { clave: 'passSignature', etiqueta: 'Clave de la firma', tipo: 'password', sensible: true, requerido: true, ayuda: 'No se guarda ni se muestra; se borra al ejecutar.' },
+      { clave: 'ruc', etiqueta: 'RUC (opcional)', tipo: 'texto', maxLength: 13 },
+      { clave: 'dateEnd', etiqueta: 'Vigente hasta (opcional)', tipo: 'fechahora', ayuda: 'Se envía como yyyy-MM-dd HH:mm:ss.' },
+    ],
+    confirmar: 'Se almacenará la firma con delegación en Security Data. ¿Continuar?',
+  },
+  {
+    numero: 11,
+    ruta: 'revocar-delegacion',
+    titulo: 'Revocar delegación',
+    llamada: 'Ruta de Security Data configurable',
+    descripcion: 'Revoca una firma delegada por su referenceCode. Si el paso 10 ya devolvió uno, se copia solo al cuerpo.',
+    campos: [
+      { clave: 'ruta', etiqueta: 'Ruta Security Data', tipo: 'texto', valor: RUTA_SD_REVOCAR },
+      {
+        clave: 'metodo', etiqueta: 'Método', tipo: 'select', valor: 'POST',
+        opciones: [{ valor: 'POST', texto: 'POST' }, { valor: 'GET', texto: 'GET' }],
+      },
+      {
+        clave: 'cuerpo', etiqueta: 'Cuerpo (JSON)', tipo: 'json', valor: '{"referenceCode": ""}',
+        ayuda: 'No pegar claves aquí. Sus campos viajan en la raíz de la petición, junto a ruta y método.',
+      },
+    ],
+    confirmar: 'Se revocará la delegación en Security Data. ¿Continuar?',
+  },
+  {
+    numero: 12,
+    ruta: 'buscar-delegadas',
+    titulo: 'Buscar firmas delegadas',
+    llamada: 'POST /findSignatureReferences',
+    descripcion: 'Busca firmas delegadas por cédula y/o nombres (el mismo servicio de «Buscar referencias» del paso 4). En el resultado se destaca el referenceCode y la fecha de expiración de cada firma.',
+    campos: [
+      { clave: 'dni', etiqueta: 'Cédula', tipo: 'texto', maxLength: 13 },
+      { clave: 'names', etiqueta: 'Nombres', tipo: 'texto', ayuda: 'Cédula y/o nombres: al menos uno.' },
+    ],
   },
 ];
