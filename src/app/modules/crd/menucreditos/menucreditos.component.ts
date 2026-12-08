@@ -84,6 +84,13 @@ export class MenucreditosComponent {
           idPermiso: Permisos.CRD_PARAMETRIZACION,
           route: '/menucreditos/niveles-aprobacion',
         },
+        // Niveles y usuarios que autorizan los desembolsos; mismo permiso que «Niveles de Aprobación».
+        {
+          displayName: 'Aprobación desembolsos',
+          iconName: 'admin_panel_settings',
+          idPermiso: Permisos.CRD_PARAMETRIZACION,
+          route: '/menucreditos/desembolso-niveles',
+        },
         {
           displayName: 'Pruebas Security Data',
           iconName: 'science',
@@ -230,7 +237,6 @@ export class MenucreditosComponent {
         { displayName: 'Observados', iconName: 'report_problem', idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA, route: '/menucreditos/desembolso-observados' },
         { displayName: 'Desembolsos', iconName: 'receipt_long', idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA, route: '/menucreditos/desembolsos' },
         { displayName: 'Resumen', iconName: 'query_stats', idPermiso: Permisos.CRD_PRESTAMOS_DASH, route: '/menucreditos/desembolso-resumen' },
-        { displayName: 'Parametrización', iconName: 'admin_panel_settings', idPermiso: Permisos.CRD_PARAMETRIZACION, route: '/menucreditos/desembolso-niveles' },
       ],
     },
     {

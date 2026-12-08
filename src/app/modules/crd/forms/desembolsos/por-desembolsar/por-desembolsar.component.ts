@@ -25,7 +25,8 @@ import { ElegirDesembolsoDialogComponent } from '../../../dialog/desembolsos/ele
 import { NOMBRE_OPERACION_DESEMBOLSO, PrestamoPorDesembolsar } from '../../../model/desembolso/desembolso';
 import { DesembolsoService, textoErrorDesembolso } from '../../../service/desembolso.service';
 import { AprobacionDetalleComponent } from '../aprobacion-detalle.component';
-import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
+import { FiltrosDesembolsoComponent } from '../filtros-desembolso.component';
+import { ESTILOS_DESEMBOLSO, TEXTO_SIN_BUSCAR, aIsoFecha, norm } from '../desembolso-util';
 
 /**
  * Aprobados con pagaré firmado y sin orden: el operador marca los que van juntos, y «Generar desembolso» arma el desembolso
@@ -36,46 +37,20 @@ import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatButtonModule, MatCardModule, MatCheckboxModule, MatFormFieldModule, MatIconModule,
-    MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatTooltipModule, AprobacionDetalleComponent, RouterLink,
+    MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatTooltipModule, AprobacionDetalleComponent, FiltrosDesembolsoComponent, RouterLink,
   ],
   template: `
     <div class="pg">
       <header class="titulo">
         <h2><mat-icon>payments</mat-icon> Por desembolsar</h2>
         <span class="espacio"></span>
-        <button mat-button type="button" (click)="cargar()" [disabled]="cargando()"><mat-icon>refresh</mat-icon> Actualizar</button>
       </header>
 
       <mat-card>
-        <mat-card-content class="filtros">
-          <mat-form-field appearance="outline">
-            <mat-label>Tipo de préstamo</mat-label>
-            <mat-select [ngModel]="tipo()" (ngModelChange)="tipo.set($event)" name="fTipo">
-              <mat-option [value]="null">Todos</mat-option>
-              @for (t of tipos(); track t) { <mat-option [value]="t">{{ t }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Operación</mat-label>
-            <mat-select [ngModel]="operacion()" (ngModelChange)="operacion.set($event)" name="fOp">
-              <mat-option [value]="null">Todas</mat-option>
-              <mat-option value="NUEVO">Nuevo</mat-option>
-              <mat-option value="NOVACION">Novación</mat-option>
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Filial</mat-label>
-            <mat-select [ngModel]="filial()" (ngModelChange)="filial.set($event)" name="fFil">
-              <mat-option [value]="null">Todas</mat-option>
-              @for (f of filiales(); track f) { <mat-option [value]="f">{{ f }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="buscar">
-            <mat-label>Buscar (socio, cédula, operación…)</mat-label>
-            <input matInput [ngModel]="texto()" (ngModelChange)="texto.set($event ?? '')" name="fTxt" autocomplete="off" />
-          </mat-form-field>
-          <span class="espacio"></span>
-          <span class="nota">{{ filtradas().length }} de {{ filas().length }} préstamo(s)</span>
+        <mat-card-content>
+          <app-filtros-desembolso [conOperacion]="true" [ocupado]="cargando()" [(tipo)]="tipo" [(filial)]="filial" [(operacion)]="operacion"
+            [(texto)]="texto" [(desde)]="desde" [(hasta)]="hasta" (buscar)="buscar()" (limpiar)="limpiar()"></app-filtros-desembolso>
+          @if (buscado()) { <p class="nota">{{ filtradas().length }} de {{ filas().length }} préstamo(s)</p> }
         </mat-card-content>
       </mat-card>
 
@@ -106,8 +81,11 @@ import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
         </mat-card>
       }
 
-      @if (!cargando() && !filas().length && !error()) {
-        <mat-card><mat-card-content class="vacio"><mat-icon>task_alt</mat-icon><p>No hay préstamos por desembolsar.</p></mat-card-content></mat-card>
+      @if (!buscado() && !cargando() && !error()) {
+        <mat-card><mat-card-content class="vacio"><mat-icon>search</mat-icon><p>{{ textoSinBuscar }}</p></mat-card-content></mat-card>
+      }
+      @if (buscado() && !cargando() && !filtradas().length && !error()) {
+        <mat-card><mat-card-content class="vacio"><mat-icon>task_alt</mat-icon><p>No hay préstamos por desembolsar con estos filtros.</p></mat-card-content></mat-card>
       }
 
       @if (filtradas().length) {
@@ -172,22 +150,30 @@ export class PorDesembolsarComponent implements OnInit {
   /** Aprobados que no se pueden desembolsar (pestaña «Observados»); el aviso no bloquea nada si falla. */
   observados = signal(0);
 
-  tipo = signal<string | null>(null);
+  readonly textoSinBuscar = TEXTO_SIN_BUSCAR;
+  buscado = signal(false);
+  tipo = signal<number | null>(null);
   operacion = signal<string | null>(null);
-  filial = signal<string | null>(null);
+  filial = signal<number | null>(null);
   texto = signal('');
+  desde = signal('');
+  hasta = signal('');
+  /** Lo que se mandó al BE en la última búsqueda: las acciones la repiten tal cual. */
+  private ultima: { tipo: number | null; operacion: string | null } = { tipo: null, operacion: null };
   abierta = signal<number | null>(null);
   sel = signal<Set<number>>(new Set());
 
-  tipos = computed(() => [...new Set(this.filas().map((p) => p.tipoPrestamo))].sort());
-  filiales = computed(() => [...new Set(this.filas().map((p) => p.filial).filter((x): x is string => !!x))].sort());
   unSoloNivel = computed(() => this.nivelesActivos() === 1);
 
+  /** Tipo y operación van al BE; filial, texto y fecha de aprobación se aplican aquí. */
   filtradas = computed(() => {
-    const t = this.tipo(), o = this.operacion(), fi = this.filial(), q = norm(this.texto());
-    return this.filas().filter((p) =>
-      (!t || p.tipoPrestamo === t) && (!o || p.operacion === o) && (!fi || p.filial === fi) &&
-      (!q || norm([p.socio, p.cedula, p.numeroOperacion, p.tipoPrestamo, p.producto].join(' | ')).includes(q)));
+    const t = this.tipo(), o = this.operacion(), fi = this.filial(), q = norm(this.texto()), d = this.desde(), h = this.hasta();
+    return this.filas().filter((p) => {
+      const fa = aIsoFecha(p.fechaAprobacion);
+      return (!t || p.idTipoPrestamo === t) && (!o || p.operacion === o) && (!fi || p.idFilial === fi) &&
+        (!d || (fa && fa >= d)) && (!h || (fa && fa <= h)) &&
+        (!q || norm([p.socio, p.cedula, p.numeroOperacion].join(' | ')).includes(q));
+    });
   });
   seleccionados = computed(() => this.filas().filter((p) => this.sel().has(p.idPrestamo)));
   totalSeleccionado = computed(() => this.seleccionados().reduce((s, p) => s + (Number(p.neto) || 0), 0));
@@ -204,6 +190,12 @@ export class PorDesembolsarComponent implements OnInit {
   algunosMarcados = computed(() => !this.todosMarcados() && this.filtradas().some((p) => this.sel().has(p.idPrestamo)));
 
   ngOnInit(): void {
+    // Nada se consulta al abrir: los datos salen con «Buscar».
+  }
+
+  buscar(): void {
+    this.ultima = { tipo: this.tipo(), operacion: this.operacion() };
+    this.buscado.set(true);
     this.cargar();
     const idEmpresa = empresaSesionCodigo();
     if (idEmpresa != null) {
@@ -215,12 +207,21 @@ export class PorDesembolsarComponent implements OnInit {
     }
   }
 
+  limpiar(): void {
+    this.buscado.set(false);
+    this.filas.set([]);
+    this.sel.set(new Set());
+    this.abierta.set(null);
+    this.observados.set(0);
+    this.error.set('');
+  }
+
   cargar(): void {
     const idEmpresa = empresaSesionCodigo();
     if (idEmpresa == null) { this.error.set('No hay una empresa en la sesión.'); return; }
     this.cargando.set(true);
     this.error.set('');
-    this.servicio.porDesembolsar(idEmpresa).subscribe({
+    this.servicio.porDesembolsar(idEmpresa, this.ultima.tipo, this.ultima.operacion).subscribe({
       next: (r) => {
         this.filas.set(r ?? []);
         const vivos = new Set((r ?? []).map((p) => p.idPrestamo));

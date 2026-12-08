@@ -46,3 +46,11 @@ export const ESTILOS_DESEMBOLSO = `
   h4 { margin: 14px 0 6px; }
   .acciones { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
 `;
+
+/** LocalDate/LocalDateTime de Jackson (`[y,m,d,…]`) o texto → `yyyy-MM-dd`, sin pasar por Date (no hay corrimiento de zona). */
+export function aIsoFecha(v: unknown): string {
+  if (Array.isArray(v) && v.length >= 3) return `${v[0]}-${String(v[1]).padStart(2, '0')}-${String(v[2]).padStart(2, '0')}`;
+  return typeof v === 'string' ? v.slice(0, 10) : '';
+}
+
+export const TEXTO_SIN_BUSCAR = 'Indique los filtros y pulse Buscar';

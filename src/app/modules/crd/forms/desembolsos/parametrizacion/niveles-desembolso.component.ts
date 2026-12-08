@@ -26,7 +26,7 @@ import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
   template: `
     <div class="pg">
       <header class="titulo">
-        <h2><mat-icon>admin_panel_settings</mat-icon> Niveles de desembolso</h2>
+        <h2><mat-icon>admin_panel_settings</mat-icon> Aprobación de desembolsos</h2>
         <span class="espacio"></span>
         <button mat-button type="button" (click)="cargar()" [disabled]="cargando()"><mat-icon>refresh</mat-icon> Actualizar</button>
       </header>

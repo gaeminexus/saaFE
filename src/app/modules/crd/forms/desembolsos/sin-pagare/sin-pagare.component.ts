@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -16,35 +16,35 @@ import { NOMBRE_OPERACION_DESEMBOLSO, PrestamoPorDesembolsar } from '../../../mo
 import { DesembolsoService, textoErrorDesembolso } from '../../../service/desembolso.service';
 import { PrestamoService } from '../../../service/prestamo.service';
 import { AprobacionDetalleComponent } from '../aprobacion-detalle.component';
-import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
+import { FiltrosDesembolsoComponent } from '../filtros-desembolso.component';
+import { ESTILOS_DESEMBOLSO, TEXTO_SIN_BUSCAR, aIsoFecha, norm } from '../desembolso-util';
 
 /** Aprobados a los que solo les falta el pagaré firmado. Solo lectura; el enlace lleva al préstamo para registrarlo. */
 @Component({
   selector: 'app-sin-pagare',
   standalone: true,
   imports: [CommonModule, FormsModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatIconModule, MatInputModule,
-    MatProgressSpinnerModule, MatTooltipModule, AprobacionDetalleComponent],
+    MatProgressSpinnerModule, MatTooltipModule, AprobacionDetalleComponent, FiltrosDesembolsoComponent],
   template: `
     <div class="pg">
       <header class="titulo">
         <h2><mat-icon>draw</mat-icon> Aprobados sin pagaré</h2>
         <span class="espacio"></span>
-        <button mat-button type="button" (click)="cargar()" [disabled]="cargando()"><mat-icon>refresh</mat-icon> Actualizar</button>
       </header>
       <mat-card>
-        <mat-card-content class="filtros">
-          <mat-form-field appearance="outline" class="buscar">
-            <mat-label>Buscar (socio, cédula, operación…)</mat-label>
-            <input matInput [ngModel]="texto()" (ngModelChange)="texto.set($event ?? '')" name="sTxt" autocomplete="off" />
-          </mat-form-field>
-          <span class="espacio"></span>
-          <span class="nota">Entran a un desembolso cuando el pagaré firmado esté registrado en el préstamo.</span>
+        <mat-card-content>
+          <app-filtros-desembolso [ocupado]="cargando()" [(tipo)]="tipo" [(filial)]="filial" [(texto)]="texto" [(desde)]="desde" [(hasta)]="hasta"
+            (buscar)="buscar()" (limpiar)="limpiar()"></app-filtros-desembolso>
+          <p class="nota">Entran a un desembolso cuando el pagaré firmado esté registrado en el préstamo.@if (buscado()) { <b> {{ filtradas().length }} de {{ filas().length }} préstamo(s)</b> }</p>
         </mat-card-content>
       </mat-card>
       @if (error()) { <p class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></p> }
       @if (cargando()) { <div class="centro"><mat-spinner diameter="32"></mat-spinner></div> }
-      @if (!cargando() && !filas().length && !error()) {
-        <mat-card><mat-card-content class="vacio"><mat-icon>task_alt</mat-icon><p>Todos los aprobados tienen su pagaré.</p></mat-card-content></mat-card>
+      @if (!buscado() && !cargando() && !error()) {
+        <mat-card><mat-card-content class="vacio"><mat-icon>search</mat-icon><p>{{ textoSinBuscar }}</p></mat-card-content></mat-card>
+      }
+      @if (buscado() && !cargando() && !filtradas().length && !error()) {
+        <mat-card><mat-card-content class="vacio"><mat-icon>task_alt</mat-icon><p>No hay aprobados sin pagaré con estos filtros.</p></mat-card-content></mat-card>
       }
       @if (filtradas().length) {
         <mat-card><mat-card-content>
@@ -73,7 +73,7 @@ import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
   `,
   styles: [ESTILOS_DESEMBOLSO + `.buscar { min-width: 260px; flex: 1 1 260px; max-width: 420px; }`],
 })
-export class SinPagareComponent implements OnInit {
+export class SinPagareComponent {
   private servicio = inject(DesembolsoService);
   private prestamos = inject(PrestamoService);
   private funciones = inject(FuncionesDatosService);
@@ -83,14 +83,28 @@ export class SinPagareComponent implements OnInit {
   cargando = signal(false);
   error = signal('');
   filas = signal<PrestamoPorDesembolsar[]>([]);
+  readonly textoSinBuscar = TEXTO_SIN_BUSCAR;
+  buscado = signal(false);
+  tipo = signal<number | null>(null);
+  filial = signal<number | null>(null);
   texto = signal('');
+  desde = signal('');
+  hasta = signal('');
   abierta = signal<number | null>(null);
+  /** Tipo, filial, texto y fecha de aprobación se aplican aquí: el BE no filtra estas listas. */
   filtradas = computed(() => {
-    const q = norm(this.texto());
-    return q ? this.filas().filter((p) => norm([p.socio, p.cedula, p.numeroOperacion, p.tipoPrestamo].join(' | ')).includes(q)) : this.filas();
+    const t = this.tipo(), fi = this.filial(), q = norm(this.texto()), d = this.desde(), h = this.hasta();
+    return this.filas().filter((p) => {
+      const fa = aIsoFecha(p.fechaAprobacion);
+      return (!t || p.idTipoPrestamo === t) && (!fi || p.idFilial === fi) && (!d || (fa && fa >= d)) && (!h || (fa && fa <= h)) &&
+        (!q || norm([p.socio, p.cedula, p.numeroOperacion].join(' | ')).includes(q));
+    });
   });
 
-  ngOnInit(): void { this.cargar(); }
+  buscar(): void { this.buscado.set(true); this.cargar(); }
+
+  limpiar(): void { this.buscado.set(false); this.filas.set([]); this.abierta.set(null); this.error.set(''); }
+
 
   cargar(): void {
     const idEmpresa = empresaSesionCodigo();

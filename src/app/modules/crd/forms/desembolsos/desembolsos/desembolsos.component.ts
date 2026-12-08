@@ -33,7 +33,7 @@ import {
   PrestamoDeDesembolso,
 } from '../../../model/desembolso/desembolso';
 import { DesembolsoService, textoErrorDesembolso } from '../../../service/desembolso.service';
-import { ESTILOS_DESEMBOLSO, abrirPdf } from '../desembolso-util';
+import { ESTILOS_DESEMBOLSO, TEXTO_SIN_BUSCAR, abrirPdf, norm } from '../desembolso-util';
 
 /** Lista de desembolsos y su detalle: autorizar por nivel, devolver, anular, retirar un préstamo e imprimir el acta. */
 @Component({
@@ -46,37 +46,45 @@ import { ESTILOS_DESEMBOLSO, abrirPdf } from '../desembolso-util';
       <header class="titulo">
         <h2><mat-icon>receipt_long</mat-icon> Desembolsos</h2>
         <span class="espacio"></span>
-        <button mat-button type="button" (click)="cargar()" [disabled]="cargando()"><mat-icon>refresh</mat-icon> Actualizar</button>
       </header>
 
       <mat-card><mat-card-content class="filtros">
         <mat-form-field appearance="outline">
           <mat-label>Estado</mat-label>
-          <mat-select [ngModel]="estado()" (ngModelChange)="estado.set($event); cargar()" name="dEst">
+          <mat-select [ngModel]="estado()" (ngModelChange)="estado.set($event)" name="dEst">
             <mat-option [value]="null">Todos</mat-option>
             @for (e of estadosLista; track e.id) { <mat-option [value]="e.id">{{ e.nombre }}</mat-option> }
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Creado desde</mat-label>
-          <input matInput type="date" [ngModel]="desde()" (ngModelChange)="desde.set($event); cargar()" name="dDes" />
+          <input matInput type="date" [ngModel]="desde()" (ngModelChange)="desde.set($event ?? '')" name="dDes" />
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Creado hasta</mat-label>
-          <input matInput type="date" [ngModel]="hasta()" (ngModelChange)="hasta.set($event); cargar()" name="dHas" />
+          <input matInput type="date" [ngModel]="hasta()" (ngModelChange)="hasta.set($event ?? '')" name="dHas" />
         </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>N° de desembolso</mat-label>
+          <input matInput [ngModel]="numero()" (ngModelChange)="numero.set($event ?? '')" (keyup.enter)="buscar()" name="dNum" placeholder="Ej. DES-001-2026" autocomplete="off" />
+        </mat-form-field>
+        <button mat-flat-button color="primary" type="button" (click)="buscar()" [disabled]="cargando()"><mat-icon>search</mat-icon> Buscar</button>
+        <button mat-button type="button" (click)="limpiar()" [disabled]="cargando()"><mat-icon>filter_alt_off</mat-icon> Limpiar</button>
       </mat-card-content></mat-card>
 
       @if (error()) { <p class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></p> }
       @if (cargando()) { <div class="centro"><mat-spinner diameter="32"></mat-spinner></div> }
-      @if (!cargando() && !lista().length && !error()) {
+      @if (!buscado() && !cargando() && !error() && !detalle()) {
+        <mat-card><mat-card-content class="vacio"><mat-icon>search</mat-icon><p>{{ textoSinBuscar }}</p></mat-card-content></mat-card>
+      }
+      @if (buscado() && !cargando() && !visibles().length && !error()) {
         <mat-card><mat-card-content class="vacio"><mat-icon>inbox</mat-icon><p>No hay desembolsos con estos filtros.</p></mat-card-content></mat-card>
       }
 
-      @if (lista().length) {
+      @if (visibles().length || detalle()) {
         <div class="split">
           <mat-card class="lista"><mat-card-content>
-            @for (c of lista(); track c.idDesembolso) {
+            @for (c of visibles(); track c.idDesembolso) {
               <button type="button" class="item" [class.activa]="detalle()?.desembolso?.idDesembolso === c.idDesembolso" (click)="abrir(c.idDesembolso)">
                 <span class="n">{{ c.numero }}</span>
                 <span class="monto">{{ c.montoTotal | number: '1.2-2' }}</span>
@@ -226,15 +234,39 @@ export class DesembolsosComponent implements OnInit {
   estado = signal<number | null>(null);
   desde = signal('');
   hasta = signal('');
+  numero = signal('');
+  readonly textoSinBuscar = TEXTO_SIN_BUSCAR;
+  buscado = signal(false);
+  /** Lo que se mandó al BE en la última búsqueda: las acciones la repiten tal cual. */
+  private ultima: { estado: number | null; desde: string; hasta: string } = { estado: null, desde: '', hasta: '' };
+  /** El número se filtra aquí; estado, desde y hasta van al BE. */
+  visibles = computed(() => {
+    const q = norm(this.numero().trim());
+    return q ? this.lista().filter((c) => norm(c.numero).includes(q)) : this.lista();
+  });
   progEdit = '';
   obsEdit = '';
 
   private miId = computed(() => idUsuarioSesion());
 
   ngOnInit(): void {
-    this.cargar();
+    // Nada se consulta al abrir, salvo que se llegue con ?id= (enlace desde otro desembolso o el resumen): entonces solo el detalle.
     const id = Number(this.ruta.snapshot.queryParamMap.get('id'));
     if (id) this.abrir(id);
+  }
+
+  buscar(): void {
+    this.ultima = { estado: this.estado(), desde: this.desde(), hasta: this.hasta() };
+    this.buscado.set(true);
+    this.cargar();
+  }
+
+  limpiar(): void {
+    this.estado.set(null); this.desde.set(''); this.hasta.set(''); this.numero.set('');
+    this.buscado.set(false);
+    this.lista.set([]);
+    this.detalle.set(null);
+    this.error.set('');
   }
 
   cargar(): void {
@@ -242,7 +274,7 @@ export class DesembolsosComponent implements OnInit {
     if (idEmpresa == null) { this.error.set('No hay una empresa en la sesión.'); return; }
     this.cargando.set(true);
     this.error.set('');
-    this.servicio.listar(idEmpresa, this.estado(), this.desde() || null, this.hasta() || null).subscribe({
+    this.servicio.listar(idEmpresa, this.ultima.estado, this.ultima.desde || null, this.ultima.hasta || null).subscribe({
       next: (r) => { this.lista.set(r ?? []); this.cargando.set(false); },
       error: (e) => { this.error.set(textoErrorDesembolso(e)); this.cargando.set(false); },
     });
