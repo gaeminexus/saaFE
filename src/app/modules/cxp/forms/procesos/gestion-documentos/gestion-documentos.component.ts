@@ -30,6 +30,8 @@ import { DocumentoCxpService } from '../../../service/documento-cxp.service';
 import { ClasificarProductosDialogComponent, ClasificarProductosDialogResult } from '../dialogs/clasificar-productos-dialog/clasificar-productos-dialog.component';
 import { CentroCostoDialogComponent, CentroCostoDialogResult } from '../../../../../shared/components/centro-costo-dialog/centro-costo-dialog.component';
 import { RegistrarDocumentoDialogComponent, RegistrarDocumentoDialogResult } from '../dialogs/registrar-documento-dialog/registrar-documento-dialog.component';
+import { AvisoDocumentoDialogComponent } from '../dialogs/aviso-documento-dialog/aviso-documento-dialog.component';
+import { RecontabilizarComoDialogComponent, RecontabilizarComoResult } from '../dialogs/recontabilizar-como-dialog/recontabilizar-como-dialog.component';
 import { SubirXmlDialogComponent, SubirXmlDialogResult } from '../dialogs/subir-xml-dialog/subir-xml-dialog.component';
 import { ReembolsosFacturaComponent } from '../reembolsos-factura/reembolsos-factura.component';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
@@ -1078,6 +1080,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       idUsuario: idUsuario,
       esIntermediario: opciones.esIntermediario || undefined,
       idProductoIntermediario: opciones.esIntermediario ? (opciones.idProductoIntermediario ?? undefined) : undefined,
+      esSeguro: opciones.esSeguro || undefined,
       observacionAdicional: opciones.observacionAdicional || undefined,
       ...(opciones.idCentroCosto != null ? { idCentroCosto: opciones.idCentroCosto } : {}),
       ...(opciones.codigoSustento ? { codigoSustento: opciones.codigoSustento } : {}),
@@ -1231,6 +1234,44 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
         this.mostrarErrorDialog('No se pudo recontabilizar', this.extraerMensajeError(err));
       },
     });
+  }
+
+  /** Solo factura de compra: las marcas de intermediario y seguros viven en ella. */
+  puedeRecontabilizarComo(doc: DocumentoCxp): boolean {
+    return this.esDecontabilizado(doc) && doc.tipoTablaDestino === 'FACTURA_COMPRA' && !!doc.idDocumentoBD;
+  }
+
+  recontabilizarComo(doc: DocumentoCxp): void {
+    if (this.idUsuario == null) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CXP_REGISTRAR_DOCUMENTO,
+      () => {
+        this.dialog
+          .open(RecontabilizarComoDialogComponent, { data: { documento: doc }, width: '540px', maxWidth: '95vw' })
+          .afterClosed()
+          .subscribe((marca: RecontabilizarComoResult | null) => {
+            if (!marca) return;
+            this.procesando.set(true);
+            this.processService.recontabilizarComo(doc.id, marca).subscribe({
+              next: (resp) => {
+                this.procesando.set(false);
+                this.mostrarExito(resp?.mensaje || 'Documento recontabilizado');
+                // P. ej. una factura con pagos que no se pudo bloquear: hay que cerrarlo a mano.
+                if (resp?.aviso) {
+                  this.dialog.open(AvisoDocumentoDialogComponent, { data: { aviso: resp.aviso }, width: '520px', maxWidth: '95vw', disableClose: true });
+                }
+                this.cargar();
+              },
+              error: (err) => {
+                this.procesando.set(false);
+                this.mostrarErrorDialog('No se pudo recontabilizar', this.extraerMensajeError(err));
+                this.cargar();
+              },
+            });
+          });
+      },
+      (mensaje) => this.mostrarError(mensaje.toUpperCase()),
+    );
   }
 
   // ─── RESOLVER NOVEDAD ───────────────────────────────────

@@ -345,6 +345,12 @@
                         <mat-icon>receipt_long</mat-icon> Recontabilizar
                       </button>
                     }
+                    @if (puedeRecontabilizarComo(d)) {
+                      <button mat-stroked-button (click)="recontabilizarComo(d)" [disabled]="procesando()"
+                              matTooltip="Elegir cómo se contabiliza (normal, intermediario o seguros) y regenerar el asiento">
+                        <mat-icon>swap_horiz</mat-icon> Recontabilizar como…
+                      </button>
+                    }
                     @if (d.estadoDocumento === 5) {
                       <button mat-stroked-button (click)="resolverNovedad(d, 'MANTENER')" [disabled]="procesando()">
                         <mat-icon>check_circle</mat-icon> Mantener
