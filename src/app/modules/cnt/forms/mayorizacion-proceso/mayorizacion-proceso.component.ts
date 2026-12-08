@@ -56,14 +56,18 @@ export class MayorizacionProcesoComponent implements OnInit {
 
   cargarProcesosMayorizacion(): void {
     const detalles = this.detalleRubroService.getDetallesByParent(RUBRO_PROCESOS_MAYORIZACION);
-    this.tiposProceso = detalles.map(detalle => ({
-      value: detalle.codigoAlterno, // 1=Mayorizar, 2=Mayorizar Cierre, 3=Desmayorizar
-      label: detalle.descripcion
-    }));
+    // Solo los activos: ASOPREP no usa MAYORIZACION CIERRE (2) ni DESMAYORIZACION CIERRE (4), que quedan con estado 0.
+    this.tiposProceso = detalles
+      .filter(detalle => detalle.estado === 1)
+      .map(detalle => ({
+        value: detalle.codigoAlterno, // 1=Mayorizar, 3=Desmayorizar (2 y 4 inactivos)
+        label: detalle.descripcion
+      }));
 
-    // Establecer proceso 1 (Mayorizar) como default si existe
+    // Default: proceso 1 (Mayorizar) si sigue activo; si no, el primero que quede.
     if (this.tiposProceso.length > 0) {
-      this.formProceso.patchValue({ proceso: 1 });
+      const porDefecto = this.tiposProceso.find(t => Number(t.value) === 1) ?? this.tiposProceso[0];
+      this.formProceso.patchValue({ proceso: porDefecto.value });
     }
   }
 
