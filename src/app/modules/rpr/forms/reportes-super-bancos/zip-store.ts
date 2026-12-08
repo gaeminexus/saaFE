@@ -1,3 +1,4 @@
+import { sha1HexMayus } from '../../../../shared/utils/hash.util';
 /**
  * Escritor de .zip «store» (sin compresión), sin dependencias: CRC-32, rutas con «/» y nombres en UTF-8
  * (bit 11 de las banderas). Basta para empaquetar los archivos de la Superintendencia (el .zip no los comprime,
@@ -105,8 +106,10 @@ export function crearZip(entradas: EntradaZip[], fecha: Date = new Date()): Blob
   return new Blob([crearZipBytes(entradas, fecha) as BlobPart], { type: 'application/zip' });
 }
 
-/** SHA-1 en hexadecimal mayúsculas (`crypto.subtle`), como lo imprimen los scripts del cuadre. */
+/**
+ * SHA-1 en hexadecimal mayúsculas, como lo imprimen los scripts del cuadre. TS puro: `crypto.subtle` no existe
+ * cuando la app se abre por http y el hash saldría vacío.
+ */
 export async function sha1Hex(datos: Uint8Array): Promise<string> {
-  const h = await crypto.subtle.digest('SHA-1', datos as BufferSource);
-  return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return sha1HexMayus(datos);
 }
