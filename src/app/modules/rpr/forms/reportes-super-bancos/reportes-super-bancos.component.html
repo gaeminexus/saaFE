@@ -287,7 +287,8 @@
       <div class="acciones acciones-secundarias">
         <button mat-stroked-button color="primary"
                 (click)="descargarTodosTxt()"
-                [disabled]="descargandoTodos()">
+                [disabled]="descargandoTodos() || mesAbierto() !== false"
+                [matTooltip]="mesAbierto() !== false ? motivoMesAbierto : ''">
           @if (descargandoTodos()) {
             <mat-spinner diameter="18" style="display:inline-block;margin-right:6px"></mat-spinner>
           } @else {
@@ -295,6 +296,9 @@
           }
           Descargar todos los TXT
         </button>
+        @if (mesAbierto() !== false) {
+          <span class="nota-mes-abierto"><mat-icon>lock</mat-icon> {{ motivoMesAbierto }}</span>
+        }
       </div>
     }
 
@@ -310,7 +314,9 @@
             {{ estadoEjrdLabel[detalleSeleccionado()!.estado] ?? detalleSeleccionado()!.estado }}
           </span>
           <span class="rp-flex-sep"></span>
-          <button mat-stroked-button color="primary" (click)="descargarTxt()">
+          <button mat-stroked-button color="primary" (click)="descargarTxt()"
+                  [disabled]="mesAbierto() !== false"
+                  [matTooltip]="mesAbierto() !== false ? motivoMesAbierto : ''">
             <mat-icon>download</mat-icon> Descargar TXT
           </button>
           <button mat-icon-button (click)="seleccionarDetalle(detalleSeleccionado()!)" matTooltip="Cerrar">
@@ -370,6 +376,7 @@
       [mes]="mesSeleccionado()"
       [anio]="anioSeleccionado()"
       [estadoG]="estadoG()"
-      [archivosG]="proveedorArchivosG" />
+      [archivosG]="proveedorArchivosG"
+      [mesAbierto]="mesAbierto()" />
   </mat-card-content>
 </mat-card>

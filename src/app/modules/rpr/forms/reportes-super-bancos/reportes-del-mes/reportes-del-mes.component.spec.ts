@@ -15,10 +15,11 @@ describe('ReportesDelMesComponent (C36)', () => {
   /** Bytes de prueba con lo que rompería una recodificación: Ñ en latin1 (0xD1), TAB y CRLF, sin salto final. */
   const BYTES = new Uint8Array([0x42, 0x31, 0x37, 0x09, 0x33, 0x39, 0x36, 0x38, 0x0d, 0x0a, 0xd1, 0x09, 0x30]);
 
-  function crear(mes: number, anio: number) {
+  function crear(mes: number, anio: number, mesAbierto: boolean | null = false) {
     const fixture = TestBed.createComponent(ReportesDelMesComponent);
     fixture.componentRef.setInput('mes', mes);
     fixture.componentRef.setInput('anio', anio);
+    fixture.componentRef.setInput('mesAbierto', mesAbierto);
     fixture.detectChanges();
     return fixture.componentInstance;
   }
@@ -126,6 +127,21 @@ describe('ReportesDelMesComponent (C36)', () => {
     let nombre = '';
     (c as any).archivoQ01().subscribe((a: any[]) => (nombre = a[0].nombre));
     expect(nombre).toBe('Q01M396830042026_PRELIMINAR.txt');
+  });
+
+  it('período contable abierto: B17 y Q01 quedan bloqueados con su texto; los demás reportes no se tocan', () => {
+    const c = crear(6, 2025, true);
+    c.revisar();
+    const definitivo = http.expectOne((r) => r.url.endsWith('/esrp/generar') && r.body.codigoEstructura === 'B17');
+    cerrarOtros();
+    definitivo.flush(resultadoB17('B17M396830062025.txt', false));
+    for (const clave of ['B17', 'Q01']) {
+      const f = c.filas().find((x) => x.clave === clave)!;
+      expect(f.estado).toBe('bloqueado');
+      expect(f.motivo).toContain('Se descarga cuando el período contable del mes esté cerrado');
+      expect(c.descargable(f)).toBeFalse();
+    }
+    expect(c.filas().find((x) => x.clave === 'ESF')!.estado).not.toBe('bloqueado');
   });
 
   it('«Descargar paquete» está deshabilitado y dice por qué mientras no haya B17 y G definitivas', () => {
