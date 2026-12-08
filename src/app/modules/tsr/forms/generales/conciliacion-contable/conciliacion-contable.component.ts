@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
@@ -21,7 +22,7 @@ import { CuentaBancaria } from '../../../model/cuenta-bancaria';
 import { DetalleAsientoConciliacion } from '../../../model/detalle-asiento-conciliacion';
 import { DetalleExtractoBancario } from '../../../model/detalle-extracto-bancario';
 import { GrupoConciliacionAsiento } from '../../../model/grupo-conciliacion-asiento';
-import { GrupoConciliacionContable } from '../../../model/grupo-conciliacion-contable';
+import { esGrupoAjuste, GrupoConciliacionContable } from '../../../model/grupo-conciliacion-contable';
 import { GrupoConciliacionExtracto } from '../../../model/grupo-conciliacion-extracto';
 import { ResumenConciliacionCuenta } from '../../../model/resumen-conciliacion-cuenta';
 import { SugerenciaConciliacionContable } from '../../../model/sugerencia-conciliacion-contable';
@@ -30,6 +31,11 @@ import { ControlExtractoBancarioService } from '../../../service/control-extract
 import { GrupoConciliacionAsientoService } from '../../../service/grupo-conciliacion-asiento.service';
 import { GrupoConciliacionExtractoService } from '../../../service/grupo-conciliacion-extracto.service';
 import { ReportesTesoreria } from '../descarga-reporte';
+import {
+  AjusteConciliacionDialogComponent,
+  AjusteConciliacionDialogData,
+  AjusteConciliacionResultado,
+} from './ajuste-conciliacion-dialog/ajuste-conciliacion-dialog.component';
 import { textoDeError } from '../texto-error';
 
 const TOLERANCIA_MONETARIA = 0.01;
@@ -98,6 +104,7 @@ export class ConciliacionContableComponent implements OnInit {
     private appStateService: AppStateService,
     private usuarioService: UsuarioService,
     private snackBar: MatSnackBar,
+    private dialog: MatDialog,
     private funcionesDatosService: FuncionesDatosService,
     private exportService: ExportService,
     private jasperService: JasperReportesService
@@ -477,6 +484,54 @@ export class ConciliacionContableComponent implements OnInit {
       this.seleccionAsiento.size > 0 &&
       Math.abs(this.diferenciaSeleccion) <= TOLERANCIA_MONETARIA
     );
+  }
+
+  /** Ajuste: al menos una línea de contabilidad y NINGUNA de extracto. */
+  get puedeConciliarAjuste(): boolean {
+    return !this.periodoActualCerrado && this.seleccionAsiento.size > 0 && this.seleccionExtracto.size === 0;
+  }
+
+  /** Los grupos de ajuste tienen diferencia ≠ 0 por diseño: nada que pintar como error. */
+  esAjuste(grupo: GrupoConciliacionContable): boolean {
+    return esGrupoAjuste(grupo);
+  }
+
+  /** Valor a mostrar de un grupo: el del extracto, o el de contabilidad si es un ajuste (extracto = 0). */
+  valorGrupo(grupo: GrupoConciliacionContable): number {
+    return this.esAjuste(grupo) ? grupo.valorAsiento : grupo.valorExtracto;
+  }
+
+  textoAjuste(grupo: GrupoConciliacionContable): string {
+    return `Motivo: ${grupo.motivoAjuste || '—'} · Referencia: ${grupo.referenciaAjuste || '—'}`;
+  }
+
+  conciliarComoAjuste(): void {
+    if (!this.cuentaSeleccionada || !this.periodoSeleccionado || !this.puedeConciliarAjuste) {
+      return;
+    }
+    const cuenta = this.cuentaSeleccionada;
+    const periodo = this.periodoSeleccionado;
+    const ids = Array.from(this.seleccionAsiento);
+    const data: AjusteConciliacionDialogData = { lineas: ids.length, suma: this.sumaSeleccionAsiento };
+    this.dialog
+      .open(AjusteConciliacionDialogComponent, { width: '520px', data })
+      .afterClosed()
+      .subscribe((r: AjusteConciliacionResultado | null | undefined) => {
+        if (!r) return;
+        this.isConciliando = true;
+        this.conciliacionContableService.conciliarAjuste(cuenta, periodo, ids, r.motivo, r.referencia).subscribe({
+          next: () => {
+            this.isConciliando = false;
+            this.snackBar.open('Ajuste conciliado correctamente', 'Cerrar', { duration: 4000 });
+            this.limpiarSeleccion();
+            this.cargarDatos();
+          },
+          error: (error) => {
+            this.isConciliando = false;
+            this.snackBar.open(`Error al conciliar el ajuste: ${textoDeError(error)}`, 'Cerrar', { duration: 8000 });
+          },
+        });
+      });
   }
 
   conciliarSeleccionados(): void {

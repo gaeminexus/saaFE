@@ -25,4 +25,10 @@ export interface ResumenConciliacionCuenta {
    * `/exbc/recargar`. Opcional: el backend viejo no lo manda.
    */
   idExtractoPeriodo?: number | null;
+  /** Grupos de ajuste (solo contabilidad) activos en el período. Viejo BE: no viene. */
+  totalGruposAjuste?: number | null;
+  /** Líneas de asiento conciliadas por ajuste. */
+  totalLineasAjuste?: number | null;
+  /** Avisos informativos sobre los ajustes. No bloquean nada. */
+  avisosAjuste?: string[] | null;
 }

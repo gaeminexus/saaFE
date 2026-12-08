@@ -67,6 +67,14 @@ export interface ConciliadoDelMes {
   valorAsiento: number;
   fechaConciliacion: unknown;
   usuarioConcilia: string;
+  /** 1 = normal, 2 = ajuste (solo contabilidad). Viejo BE: no viene. */
+  tipoGrupo?: number | null;
+  /** Motivo del ajuste (solo tipoGrupo = 2). */
+  motivo?: string | null;
+  /** Referencia del ajuste (solo tipoGrupo = 2). */
+  referencia?: string | null;
+  /** Cantidad de líneas de asiento del grupo (solo en los de ajuste). */
+  lineasAsiento?: number | null;
 }
 
 /** Línea de extracto sin registrar en libros — candidata a tipo 3/4. */
@@ -124,6 +132,8 @@ export interface PrepararCierreResponse {
   /** Puede venir null si no hay ninguna fila de extracto en el período. Es una SUGERENCIA editable, no un hecho fijo — el usuario la confirma o corrige antes de cerrar. */
   saldoExtractoSugerido: number | null;
   diferenciaSugerida: number | null;
+  /** Avisos informativos de los grupos de ajuste. No bloquean nada. */
+  avisos?: string[];
 }
 
 /**
@@ -161,6 +171,10 @@ export interface CerrarConciliacionResponse {
   fechaCierre: unknown;
   usuarioCierre: string;
   partidasDeclaradas: number;
+  /** Avisos informativos de los grupos de ajuste. No bloquean nada. */
+  avisos?: string[];
+  /** Grupos de ajuste del período al momento del cierre. */
+  gruposAjuste?: ConciliadoDelMes[];
 }
 
 export interface AnularCierreRequest {
