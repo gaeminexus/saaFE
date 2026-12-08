@@ -29,7 +29,7 @@ import { EstadoCivilService } from '../../../service/estado-civil.service';
 import { TipoParticipeService } from '../../../service/tipo-participe.service';
 import { CodigoEstadoParticipe, EstadoParticipe, esEstadoVigente } from '../../../model/estado-participe';
 import { EstadoParticipeService } from '../../../service/estado-participe.service';
-import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
+import { FuncionesDatosService, TipoFormatoFechaBackend } from '../../../../../shared/services/funciones-datos.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 
 /**
@@ -82,11 +82,13 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
   @ViewChild('fechaIngresoFondoInput', { read: ElementRef }) fechaIngresoFondoInputRef!: ElementRef<HTMLInputElement>;
   @ViewChild('fechaFallecimientoInput', { read: ElementRef }) fechaFallecimientoInputRef!: ElementRef<HTMLInputElement>;
   @ViewChild('fechaSalidaInput', { read: ElementRef }) fechaSalidaInputRef!: ElementRef<HTMLInputElement>;
+  @ViewChild('fechaJubilacionInput', { read: ElementRef }) fechaJubilacionInputRef!: ElementRef<HTMLInputElement>;
   private _rawFechaNacimiento = '';
   private _rawFechaIngresoTrabajo = '';
   private _rawFechaIngresoFondo = '';
   private _rawFechaFallecimiento = '';
   private _rawFechaSalida = '';
+  private _rawFechaJubilacion = '';
 
   // Inputs para filtrado y configuración
   @Input() codigoEntidad?: number; // Código específico de entidad a filtrar
@@ -287,6 +289,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       razonSocial: ['', [Validators.required, Validators.maxLength(200)]],
       nombreComercial: ['', [Validators.maxLength(200)]],
       fechaNacimiento: [null, [Validators.required]],
+      fechaJubilacion: [null],
       sexo: [null as 'M' | 'F' | null, [Validators.required]],
       estadoCivil: [null as EstadoCivil | null, [Validators.required]],
 
@@ -478,6 +481,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       razonSocial: entidad.razonSocial,
       nombreComercial: entidad.nombreComercial,
       fechaNacimiento: this.convertirFecha(entidad.fechaNacimiento) || (entidad.fechaNacimiento ? new Date(entidad.fechaNacimiento) : null),
+      fechaJubilacion: this.convertirFecha(entidad.fechaJubilacion),
       correoPersonal: entidad.correoPersonal,
       correoInstitucional: entidad.correoInstitucional,
       telefono: entidad.telefono,
@@ -697,6 +701,8 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       tipoVivienda: formValue.tipoVivienda || undefined,
       sexo: formValue.sexo || null,
       fechaNacimiento: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaNacimiento) as any,
+      // Campo de la ENTIDAD (ENTDFCJB), no del partícipe: viaja como yyyy-MM-dd o null si se vacía.
+      fechaJubilacion: (this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaJubilacion, TipoFormatoFechaBackend.SOLO_FECHA) as any) || null,
       cargasFamiliares: Number(formValue.numeroCargasFamiliares || 0),
       tieneCorreoPersonal: formValue.tieneCorreoPersonal ? 1 : 0,
       tieneCorreoTrabajo: formValue.tieneCorreoTrabajo ? 1 : 0,
@@ -927,6 +933,20 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
 
   onFechaSalidaPickerChange(date: Date | null | undefined): void {
     this.aplicarFechaPicker(date, 'fechaSalida', this.fechaSalidaInputRef);
+  }
+
+  capturarFechaJubilacionRaw(event: Event): void {
+    this._rawFechaJubilacion = (event.target as HTMLInputElement).value;
+  }
+
+  syncFechaJubilacionFromRaw(event: FocusEvent): void {
+    const rawValue = (this._rawFechaJubilacion || (event.target as HTMLInputElement)?.value || '').trim();
+    this._rawFechaJubilacion = '';
+    this.parseYAplicarFechaRaw(rawValue, 'fechaJubilacion', this.fechaJubilacionInputRef);
+  }
+
+  onFechaJubilacionPickerChange(date: Date | null | undefined): void {
+    this.aplicarFechaPicker(date, 'fechaJubilacion', this.fechaJubilacionInputRef);
   }
 
   /**

@@ -363,6 +363,24 @@
                   <mat-checkbox formControlName="migrado">Registro migrado</mat-checkbox>
                 </div>
               </div>
+
+              <div class="form-row">
+                <mat-form-field appearance="fill" class="half-width">
+                  <mat-label>Fecha Jubilación</mat-label>
+                  <input
+                    #fechaJubilacionInput
+                    matInput
+                    [matDatepicker]="pickerJubilacion"
+                    formControlName="fechaJubilacion"
+                    placeholder="dd/mm/aaaa"
+                    (input)="capturarFechaJubilacionRaw($event)"
+                    (dateChange)="onFechaJubilacionPickerChange($event.value)"
+                    (blur)="syncFechaJubilacionFromRaw($event)">
+                  <mat-datepicker-toggle matIconSuffix [for]="pickerJubilacion"></mat-datepicker-toggle>
+                  <mat-datepicker #pickerJubilacion></mat-datepicker>
+                  <mat-hint>Opcional. Fecha de jubilación de la entidad.</mat-hint>
+                </mat-form-field>
+              </div>
             </mat-card-content>
           </mat-card>
         </mat-step>
