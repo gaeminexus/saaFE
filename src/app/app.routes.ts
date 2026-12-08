@@ -1409,6 +1409,31 @@ export const routes: Routes = [
         canActivate: [authGuard],
       },
       {
+        path: 'por-desembolsar',
+        loadComponent: () => import('./modules/crd/forms/desembolsos/por-desembolsar/por-desembolsar.component').then((m) => m.PorDesembolsarComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'desembolso-sin-pagare',
+        loadComponent: () => import('./modules/crd/forms/desembolsos/sin-pagare/sin-pagare.component').then((m) => m.SinPagareComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'desembolsos',
+        loadComponent: () => import('./modules/crd/forms/desembolsos/desembolsos/desembolsos.component').then((m) => m.DesembolsosComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'desembolso-resumen',
+        loadComponent: () => import('./modules/crd/forms/desembolsos/resumen/resumen-desembolsos.component').then((m) => m.ResumenDesembolsosComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'desembolso-niveles',
+        loadComponent: () => import('./modules/crd/forms/desembolsos/parametrizacion/niveles-desembolso.component').then((m) => m.NivelesDesembolsoComponent),
+        canActivate: [authGuard],
+      },
+      {
         path: 'sesion-comite',
         loadComponent: () => import('./modules/crd/forms/solicitudes/sesion-comite/sesion-comite.component').then((m) => m.SesionComiteComponent),
         canActivate: [authGuard],

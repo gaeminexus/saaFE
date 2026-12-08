@@ -98,19 +98,24 @@ export class AprobacionPagosComponent implements OnInit {
   filtroHasta = signal<string>('');
   /** N° de pago exacto — filtro en cliente, ya está todo cargado. */
   filtroNumero = signal<number | null>(null);
+  /** N° de desembolso (p. ej. DES-001-2026): contiene, sin distinguir mayúsculas. */
+  filtroDesembolso = signal<string>('');
 
   pagos = signal<PagoPorAprobar[]>([]);
   /** Lo que de verdad pinta la tabla — con el filtro de N° de pago aplicado. */
   pagosFiltrados = computed<PagoPorAprobar[]>(() => {
     const numero = this.filtroNumero();
-    const base = this.pagos();
-    return numero != null ? base.filter((p) => p.id === numero) : base;
+    const des = this.filtroDesembolso().trim().toLowerCase();
+    let base = this.pagos();
+    if (numero != null) base = base.filter((p) => p.id === numero);
+    if (des) base = base.filter((p) => (p.numeroDesembolso ?? '').toLowerCase().includes(des));
+    return base;
   });
   seleccionados = signal<Set<number>>(new Set());
   cargando = signal(false);
   errorCarga = signal('');
 
-  columnas = ['sel', 'numero', 'origen', 'beneficiario', 'concepto', 'pagare', 'valor', 'fechaSolicitada', 'acciones'];
+  columnas = ['sel', 'numero', 'numeroDesembolso', 'origen', 'beneficiario', 'concepto', 'pagare', 'valor', 'fechaSolicitada', 'acciones'];
 
   /** Id del pago cuya anulación está en curso — deshabilita solo el botón de esa fila. */
   anulando = signal<number | null>(null);
@@ -272,6 +277,7 @@ export class AprobacionPagosComponent implements OnInit {
     this.filtroDesde.set('');
     this.filtroHasta.set('');
     this.filtroNumero.set(null);
+    this.filtroDesembolso.set('');
     this.buscar();
   }
 

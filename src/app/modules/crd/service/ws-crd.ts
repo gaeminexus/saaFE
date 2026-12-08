@@ -109,6 +109,7 @@ export class ServiciosCrd {
   public static RS_ACCN = `${API_URL}/accn`; // AcuerdoCondonacion — acuerdos de pago con condonación (docs/crd/API-ACUERDOS-CONDONACION.md)
   public static RS_RVSG = `${API_URL}/rvsg`; // RecepcionValorSeguro — valores de seguro (sepelio) recibidos (docs/crd/API-RECEPCION-VALORES-SEGURO.md)
   public static RS_DSFL = `${API_URL}/dsfl`; // DesgravamenFallecimiento — desgravamen del fallecido (tipo 1) y devolución de lo descontado tras el deceso (tipo 2) (docs/logica-negocio/crd/API-FALLECIMIENTO-PARTICIPE.md)
+  public static RS_DSMB = `${API_URL}/dsmb`; // Orden de desembolso por acta (docs/logica-negocio/crd/API-ORDEN-DESEMBOLSO.md)
   public static RS_SLPR = `${API_URL}/slpr`; // SolicitudPrestamo — módulo de solicitudes separado del préstamo (docs/logica-negocio/crd/API-SOLICITUDES.md)
   public static RS_CPHD = `${API_URL}/cphd`; // CuentaPorCobrarHerederos — faltante del desgravamen por fallecimiento (docs/logica-negocio/crd/API-FALLECIMIENTO-PARTICIPE.md)
   public static RS_SSCM = `${API_URL}/sscm`; // SesionComite — sesión de comité y acta (docs/logica-negocio/crd/API-SESION-COMITE.md)

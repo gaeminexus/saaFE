@@ -310,6 +310,8 @@ export interface PagoPorAprobar {
   tieneCuentaDestino?: boolean;
   /** Texto para mostrar (banco — número de cuenta), `null` si no tiene. */
   cuentaDestino?: string | null;
+  /** «DES-001-2026» si la orden salió de un desembolso por acta; `null`/ausente si no (campo aditivo del BE). */
+  numeroDesembolso?: string | null;
 }
 
 /**
