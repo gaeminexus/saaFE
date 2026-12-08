@@ -44,4 +44,19 @@ describe('zip-store (escritor .zip sin compresión)', () => {
   it('el SHA-1 de «abc» es A9993E364706816ABA3E25717850C26C9CD0D89D', async () => {
     expect(await sha1Hex(texto('abc'))).toBe('A9993E364706816ABA3E25717850C26C9CD0D89D');
   });
+
+  it('el SHA-1 sale igual con crypto.subtle simulado ausente (http)', async () => {
+    spyOnProperty(crypto, 'subtle', 'get').and.returnValue(undefined as unknown as SubtleCrypto);
+    expect(await sha1Hex(texto('abc'))).toBe('A9993E364706816ABA3E25717850C26C9CD0D89D');
+  });
+
+  it('SHA-1 de vacío y de los 112 bytes del vector NIST', async () => {
+    expect(await sha1Hex(new Uint8Array(0))).toBe('DA39A3EE5E6B4B0D3255BFEF95601890AFD80709');
+    const s = 'abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu';
+    expect(await sha1Hex(texto(s))).toBe('A49B2446A02C645BF419F995B67091253A04A259');
+  });
+
+  it('SHA-1 de un millón de «a»', async () => {
+    expect(await sha1Hex(new Uint8Array(1_000_000).fill(0x61))).toBe('34AA973CD4C4DAA4F61EEB2BDBAD27316534016F');
+  });
 });

@@ -1,3 +1,4 @@
+import { sha256HexDeArchivo } from '../../../../shared/utils/hash.util';
 import { CommonModule } from '@angular/common';
 import { Component, Inject, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -1070,10 +1071,9 @@ export class HechoCreditoV2DialogComponent {
     this.error.set(null);
     let hash: string | null = null;
     try {
-      const digest = await crypto.subtle.digest('SHA-256', await archivo.arrayBuffer());
-      hash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      hash = await sha256HexDeArchivo(archivo); // TS puro: no depende de crypto.subtle (no existe por http)
     } catch {
-      hash = null;
+      hash = null; // no se pudo leer el archivo
     }
     this.fileService.uploadFileCustomPath(archivo, this.data.rutaSubida).subscribe({
       next: (r) => {
