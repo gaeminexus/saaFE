@@ -19,6 +19,7 @@ import { Router } from '@angular/router';
 import { Observable, finalize, forkJoin, map, of } from 'rxjs';
 
 import { MotivoAnularPrestamoDialogComponent } from './motivo-anular-prestamo-dialog.component';
+import { PagareFirmadoComponent } from '../pagare-firmado/pagare-firmado.component';
 import {
   ConfirmDialogComponent,
   ConfirmDialogData,
@@ -122,6 +123,7 @@ const CLASES_ESTADO_PRESTAMO: Record<number, string> = {
   imports: [
     CommonModule,
     ReactiveFormsModule,
+    PagareFirmadoComponent,
     MatCardModule,
     MatFormFieldModule,
     MatInputModule,
@@ -681,7 +683,7 @@ export class PrestamoEditComponent implements OnInit {
     this.cargarSustituibles();
   }
 
-  private codigoEntidadSeleccionada(): number | null {
+  codigoEntidadSeleccionada(): number | null {
     const codigo = this.form.controls.participe.value;
     return this.participesOptions().find((p) => p.codigoParticipe === codigo)?.codigoEntidad ?? null;
   }
@@ -710,7 +712,9 @@ export class PrestamoEditComponent implements OnInit {
 
   /** Etiqueta de una fila de la lista de originales. */
   etiquetaSustituible(s: PrestamoSustituible): string {
-    return `N° ${s.idAsoprep ?? s.idPrestamo} · ${s.producto} · VS $${s.valorSustitucion.toFixed(2)}`;
+    const base = `N° ${s.idAsoprep ?? s.idPrestamo} · ${s.producto}`;
+    // Sin valor (préstamo que no se pudo evaluar) no se inventa un VS.
+    return s.valorSustitucion == null ? base : `${base} · VS $${Number(s.valorSustitucion).toFixed(2)}`;
   }
 
   /**
@@ -750,7 +754,7 @@ export class PrestamoEditComponent implements OnInit {
       error: () => {},
     });
     if (this.tipoOperacion() === 'REESTRUCTURACION') {
-      monto.setValue(elegido.valorSustitucion);
+      monto.setValue(elegido.valorSustitucion ?? null);
       monto.disable();
     }
   }

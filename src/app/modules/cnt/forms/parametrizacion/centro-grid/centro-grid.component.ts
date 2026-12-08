@@ -13,6 +13,7 @@ import { PermisosService } from '../../../../../shared/services/permisos.service
 import { Permisos } from '../../../../../shared/model/permisos';
 import { CentroCosto } from '../../../model/centro-costo';
 import { CentroCostoService } from '../../../service/centro-costo.service';
+import { CentroCostoCxpDialogComponent } from '../../../dialog/centro-costo-cxp/centro-costo-cxp-dialog.component';
 import { CentroGridFormComponent } from './centro-grid-form.component';
 
 @Component({
@@ -241,6 +242,15 @@ export class CentroGridComponent implements OnInit, AfterViewInit, AfterViewChec
           }
         });
       },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  /** Sustentos permitidos y cuenta del IVA por tarifa (CXP). */
+  onConfigCxp(centroCosto: CentroCosto): void {
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CNT_FORMULARIO_CENTRO_GRID,
+      () => this.dialog.open(CentroCostoCxpDialogComponent, { width: '720px', maxHeight: '90vh', data: { centro: centroCosto } }),
       (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
     );
   }

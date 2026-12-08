@@ -45,6 +45,8 @@ export interface NotaVentaCompraManualRequest {
   observacion?: string;
   /** N-8 (b2): centro de costo del documento (activo, de movimiento). */
   idCentroCosto?: number;
+  /** Sustento tributario (ATS Tabla 5, 2 dígitos); opcional, el BE lo exige si el centro tiene códigos. */
+  codigoSustento?: string;
   subtotal: number;
   subcero?: number;
   descuento?: number;

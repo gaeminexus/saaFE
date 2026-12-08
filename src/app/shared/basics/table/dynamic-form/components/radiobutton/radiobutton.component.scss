@@ -22,6 +22,18 @@ mat-radio-group {
   gap: 10px;
 }
 
+mat-radio-group.en-linea {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0;
+}
+
+.radio-ayuda {
+  color: rgba(0, 0, 0, 0.6);
+  font-size: 12px;
+}
+
 .validation-error {
   font-size: 12px;
   color: #f44336;

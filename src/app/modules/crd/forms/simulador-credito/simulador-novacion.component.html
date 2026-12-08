@@ -32,7 +32,7 @@
           <mat-select [(ngModel)]="idOriginal" name="idOriginal" (selectionChange)="alElegirOriginal()">
             @for (p of prestamos(); track p.idPrestamo) {
               <mat-option [value]="p.idPrestamo" [disabled]="!p.puede">
-                N° {{ p.idAsoprep ?? p.idPrestamo }} · {{ p.producto }} · VS {{ formatMoneda(p.valorSustitucion) }}
+                N° {{ p.idAsoprep ?? p.idPrestamo }} · {{ p.producto }}@if (p.valorSustitucion != null) { · VS {{ formatMoneda(p.valorSustitucion) }} }
                 @if (!p.puede) { · {{ p.motivo }} }
               </mat-option>
             }
@@ -44,7 +44,7 @@
           <span matTextPrefix>$&nbsp;</span>
           <input matInput type="number" min="0" step="0.01" [(ngModel)]="monto" name="montoNovacion" />
           @if (original; as o) {
-            <mat-hint>Debe ser mayor que el VS ({{ formatMoneda(o.valorSustitucion) }})</mat-hint>
+            @if (o.valorSustitucion != null) { <mat-hint>Debe ser mayor que el VS ({{ formatMoneda(o.valorSustitucion) }})</mat-hint> }
           }
           @if (montoInvalido) {
             <mat-error>El monto debe ser mayor que el valor de sustitución</mat-error>

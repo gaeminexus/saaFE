@@ -1,5 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { catchError, forkJoin, map, of } from 'rxjs';
+import { PrestamoService } from '../../../../crd/service/prestamo.service';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -76,6 +78,7 @@ import { PagoProgramadoService } from '../../../../cxp/service/pago-programado.s
 })
 export class AprobacionPagosComponent implements OnInit {
   private pagoS = inject(PagoProgramadoService);
+  private prestamoS = inject(PrestamoService);
   private cuentaS = inject(CuentaBancariaService);
   private appState = inject(AppStateService);
   private snackBar = inject(MatSnackBar);
@@ -107,7 +110,7 @@ export class AprobacionPagosComponent implements OnInit {
   cargando = signal(false);
   errorCarga = signal('');
 
-  columnas = ['sel', 'numero', 'origen', 'beneficiario', 'concepto', 'valor', 'fechaSolicitada', 'acciones'];
+  columnas = ['sel', 'numero', 'origen', 'beneficiario', 'concepto', 'pagare', 'valor', 'fechaSolicitada', 'acciones'];
 
   /** Id del pago cuya anulación está en curso — deshabilita solo el botón de esa fila. */
   anulando = signal<number | null>(null);
@@ -222,6 +225,7 @@ export class AprobacionPagosComponent implements OnInit {
         this.pagos.set(Array.isArray(data) ? data : []);
         this.seleccionados.set(new Set());
         this.cargando.set(false);
+        this.cargarPagares();
       },
       error: (err) => {
         this.cargando.set(false);
@@ -229,6 +233,38 @@ export class AprobacionPagosComponent implements OnInit {
         this.errorCarga.set(mensajeDeError(err, 'No se pudieron cargar los pagos por aprobar'));
       },
     });
+  }
+
+  // ---- Pagaré firmado (solo informa; el candado es del backend) ----
+  /** idPréstamo → true/false (registrado) o null si la consulta falló. Caché mientras dure la pantalla. */
+  private pagares = signal<Map<number, boolean | null>>(new Map());
+
+  private idPrestamoDesembolso(p: PagoPorAprobar): number | null {
+    const f = p as PagoPorAprobar & { origenExterno?: string | null; idOrigen?: number | null };
+    return f.origenExterno === 'CRD_DESEMBOLSO_PRESTAMO' && f.idOrigen ? Number(f.idOrigen) : null;
+  }
+
+  /** Una consulta por préstamo que aún no está en la caché, todas en paralelo; si una falla queda «—». */
+  private cargarPagares(): void {
+    const cache = this.pagares();
+    const ids = [...new Set(this.pagos().map((p) => this.idPrestamoDesembolso(p)).filter((x): x is number => x != null && !cache.has(x)))];
+    if (!ids.length) return;
+    forkJoin(
+      ids.map((id) =>
+        this.prestamoS.pagareFirmado(id).pipe(
+          map((r) => [id, !!r?.registrado] as [number, boolean | null]),
+          catchError(() => of([id, null] as [number, boolean | null])),
+        ),
+      ),
+    ).subscribe((pares) => this.pagares.update((m) => new Map([...m, ...pares])));
+  }
+
+  /** «Sí» / «No» / «—» (falló o aún no llega); vacío si la fila no es un desembolso de préstamo. */
+  textoPagare(p: PagoPorAprobar): string {
+    const id = this.idPrestamoDesembolso(p);
+    if (id == null) return '';
+    const v = this.pagares().get(id);
+    return v === undefined || v === null ? '—' : v ? 'Sí' : 'No';
   }
 
   limpiarFiltros(): void {

@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
+import { avisarPagoRetroactivo } from '../../../../dialog/pagos/aviso-pago-retroactivo-dialog.component';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { forkJoin, of } from 'rxjs';
 
@@ -746,6 +748,14 @@ export class JubilarParticipeComponent {
 
   // ---- paso 1: cruce contra préstamos ----
 
+  private dialog = inject(MatDialog);
+  private avisosRetroactivos: string[] = [];
+
+  private mostrarAvisosRetroactivos(): void {
+    avisarPagoRetroactivo(this.dialog, this.avisosRetroactivos);
+    this.avisosRetroactivos = [];
+  }
+
   private ejecutarCrucePrestamo(
     asignaciones: AsignacionPrestamo[],
     indice: number,
@@ -756,6 +766,7 @@ export class JubilarParticipeComponent {
     continuar: (ok: boolean) => void,
   ): void {
     if (indice >= asignaciones.length) {
+      this.mostrarAvisosRetroactivos();
       continuar(true);
       return;
     }
@@ -781,8 +792,13 @@ export class JubilarParticipeComponent {
             `No se pudo cruzar el préstamo ${etiquetaPrestamo} contra aportes: ${mensajeDeRespuesta(resp)} ` +
               (indice > 0 ? `Ya se cruzaron ${indice} préstamo(s) anterior(es) — no reintente desde cero.` : ''),
           );
+          // Los cruces anteriores sí quedaron registrados: sus avisos se muestran igual.
+          this.mostrarAvisosRetroactivos();
           continuar(false);
           return;
+        }
+        if (resp.resultado.avisoPagoRetroactivo) {
+          this.avisosRetroactivos.push(`Préstamo ${etiquetaPrestamo}: ${resp.resultado.avisoPagoRetroactivo}`);
         }
         this.ejecutarCrucePrestamo(asignaciones, indice + 1, pozo, idEmpresa, usuario, fecha, continuar);
       });

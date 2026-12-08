@@ -1,0 +1,32 @@
+.rd { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0; }
+.cabecera { display: flex; align-items: center; gap: 12px; }
+.cabecera mat-icon { font-size: 36px; width: 36px; height: 36px; color: #667eea; }
+.cabecera h1 { margin: 0; font-size: 22px; }
+.filtros { display: flex; flex-wrap: wrap; gap: 8px 16px; padding-top: 8px; }
+.filtros mat-form-field { min-width: 200px; }
+.filtros .titular { min-width: 320px; }
+.aviso { color: #8a5a00; }
+.error { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 6px; background: #fdecea; color: #611a15; }
+.acciones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.acciones mat-spinner { display: inline-block; margin-right: 8px; vertical-align: middle; }
+
+.resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; }
+.resumen .empuja { flex: 1; }
+.tabla-scroll { overflow: auto; max-height: 65vh; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { padding: 5px 8px; text-align: left; border-bottom: 1px solid #e0e0e0; vertical-align: top; }
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tabla-scroll > table > thead th { position: sticky; top: 0; z-index: 1; background: #eef0fb; }
+tfoot td { position: sticky; bottom: 0; background: #eef0fb; font-weight: 700; }
+.tercero td { background: #f5f5f5; font-weight: 600; }
+.documento.expandible { cursor: pointer; }
+.documento.descuadre td { background: #fff4e5; }
+.saldo { font-weight: 600; }
+.flecha { display: inline-block; width: 18px; padding: 0; border: 0; background: none; cursor: pointer; color: inherit; }
+.chip-descuadre { display: inline-block; padding: 0 6px; border-radius: 8px; background: #ffe0b2; color: #6d3b00; font-size: 11px; white-space: nowrap; }
+.movimientos > td { padding: 4px 8px 8px 34px; background: #fafafa; }
+.movimientos table { width: auto; min-width: 60%; }
+.anexo-titulo td { font-style: italic; color: #555; }
+.anexo td { color: #555; }
+.en-tramite td { opacity: 0.55; font-style: italic; }
+.total-anexo { margin: 8px 0 0; text-align: right; }

@@ -347,14 +347,39 @@
               >
                 <mat-icon>person_play</mat-icon>
               </button>
-              <button
-                mat-icon-button
-                color="primary"
-                (click)="cambiarEstado(entidad)"
-                [matTooltip]="'Cambiar estado (Actual: ' + obtenerNombreEstado(entidad.idEstado) + ')'"
-              >
-                <mat-icon>swap_horiz</mat-icon>
-              </button>
+              @if (puedePasarACesante(entidad)) {
+                <button mat-icon-button color="warn" (click)="pasarACesante(entidad)" matTooltip="Pasar a cesante">
+                  <mat-icon>person_off</mat-icon>
+                </button>
+              }
+              @if (puedeReintegrar(entidad)) {
+                <button mat-icon-button color="primary" (click)="reintegrarActivo(entidad)" matTooltip="Reintegrar a activo">
+                  <mat-icon>person_add</mat-icon>
+                </button>
+              }
+              @if (esFallecido(entidad)) {
+                <button mat-icon-button color="primary" (click)="desgravamenFallecimiento(entidad)" matTooltip="Desgravamen por fallecimiento">
+                  <mat-icon>health_and_safety</mat-icon>
+                </button>
+                <button mat-icon-button color="primary" (click)="descuentosPostDeceso(entidad)" matTooltip="Descuentos posteriores al deceso">
+                  <mat-icon>undo</mat-icon>
+                </button>
+              }
+              @if (puedeRegistrarFallecimiento(entidad)) {
+                <button mat-icon-button (click)="registrarFallecimiento(entidad)" matTooltip="Registrar fallecimiento">
+                  <mat-icon>sentiment_very_dissatisfied</mat-icon>
+                </button>
+              }
+              @if (estadosManuales().length) {
+                <button
+                  mat-icon-button
+                  color="primary"
+                  (click)="cambiarEstado(entidad)"
+                  [matTooltip]="'Cambiar estado (Actual: ' + obtenerNombreEstado(entidad.idEstado) + ')'"
+                >
+                  <mat-icon>swap_horiz</mat-icon>
+                </button>
+              }
             </td>
           </ng-container>
 

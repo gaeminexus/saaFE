@@ -38,7 +38,7 @@
               <button type="button" class="fila-item"
                       [class.activa]="filaSeleccionada() === fila"
                       (click)="seleccionar(fila)">
-                <span class="fi-tipo" [class.petro]="fila.tipo === 'CARGA_PETRO'" [class.seguro]="fila.tipo === 'RECEPCION_SEGURO'">
+                <span class="fi-tipo" [class.petro]="fila.tipo === 'CARGA_PETRO'" [class.seguro]="fila.tipo === 'RECEPCION_SEGURO' || fila.tipo === 'FALLECIMIENTO' || fila.tipo === 'CUENTA_HEREDEROS'">
                   {{ etiquetaTipo(fila.tipo) }}
                 </span>
                 <span class="fi-desc">{{ fila.descripcion }}</span>
@@ -122,6 +122,112 @@
               </div>
             } @else {
               <div class="error-text"><mat-icon>error_outline</mat-icon><span>No se encontró el detalle de esta recepción. Actualice la bandeja.</span></div>
+            }
+          } @else if (filaSeleccionada()!.tipo === 'CUENTA_HEREDEROS') {
+            @if (movSeleccionado(); as m) {
+              <div class="pg-aviso-bandeja">
+                <b>Cuenta por cobrar a los herederos: {{ tipoMovimientoCphd[m.tipoMovimiento] }}.</b> Al aprobar se genera su asiento
+                y se actualiza el saldo de la cuenta {{ m.idCuenta }}.
+              </div>
+              <div class="dc-datos">
+                <div class="dc-item"><span class="l">Partícipe</span><span class="v">{{ m.nombreParticipe }} · {{ m.cedulaParticipe }}</span></div>
+                <div class="dc-item"><span class="l">Cuenta</span><span class="v">{{ m.idCuenta }}</span></div>
+                <div class="dc-item"><span class="l">Valor</span><span class="v">{{ formatMoneda(m.valor) }}</span></div>
+                <div class="dc-item"><span class="l">Fecha</span><span class="v">{{ formatFecha(m.fecha) }}</span></div>
+                <div class="dc-item"><span class="l">Registró</span><span class="v">{{ m.usuarioRegistro }} &middot; {{ formatFecha(m.fechaRegistro) }}</span></div>
+              </div>
+              @if (cargandoMov()) {
+                <div class="loading-spinner-container"><mat-spinner diameter="30"></mat-spinner></div>
+              } @else if (errorMov(); as e) {
+                <div class="error-text"><mat-icon>error_outline</mat-icon><span>{{ e }}</span></div>
+              } @else if (detalleMov(); as d) {
+                <div class="dc-datos">
+                  @if (d.referencia) { <div class="dc-item"><span class="l">Referencia</span><span class="v">{{ d.referencia }}</span></div> }
+                  @if (d.usuarioResponsable) { <div class="dc-item"><span class="l">Responsable de la decisión</span><span class="v">{{ d.usuarioResponsable }}</span></div> }
+                  @if (d.motivo) { <div class="dc-item ancho-total"><span class="l">Motivo</span><span class="v">{{ d.motivo }}</span></div> }
+                </div>
+                @if (d.rutaRespaldo) {
+                  <div class="section-label">Comprobante</div>
+                  <app-comprobante-viewer [ruta]="d.rutaRespaldo"></app-comprobante-viewer>
+                }
+              }
+              <div class="dc-acciones">
+                <button mat-button [disabled]="procesando()" (click)="anularMovimiento()"><mat-icon>delete_outline</mat-icon> Anular</button>
+                <button mat-stroked-button color="warn" [disabled]="procesando()" (click)="rechazarMovimiento()"><mat-icon>block</mat-icon> Rechazar</button>
+                <button mat-raised-button color="primary" [disabled]="procesando()" (click)="aprobarMovimiento()">
+                  @if (procesando()) { <mat-spinner diameter="18"></mat-spinner> } @else { <ng-container><mat-icon>check_circle</mat-icon> Aprobar</ng-container> }
+                </button>
+              </div>
+            } @else {
+              <div class="error-text"><mat-icon>error_outline</mat-icon><span>No se encontró el movimiento. Actualice la bandeja.</span></div>
+            }
+          } @else if (filaSeleccionada()!.tipo === 'FALLECIMIENTO') {
+            @if (dsflSeleccionado(); as f) {
+              <div class="pg-aviso-bandeja">
+                @if (f.tipoRegistro === 1) {
+                  <b>Desgravamen por fallecimiento.</b> Al aprobar se cobra el préstamo con lo recibido de la aseguradora, se aplica el
+                  faltante desde la cuenta individual y el exceso va al destino elegido, todo en una sola transacción.
+                } @else {
+                  <b>Devolución de lo descontado después del deceso.</b> Al aprobar, los aportes incluidos se reclasifican al tipo
+                  «por entregar» con su asiento.
+                }
+              </div>
+              <div class="dc-datos">
+                <div class="dc-item"><span class="l">Partícipe</span><span class="v">{{ f.nombreParticipe }} · {{ f.cedulaParticipe }}</span></div>
+                @if (f.tipoRegistro === 1) {
+                  <div class="dc-item"><span class="l">Préstamo</span><span class="v">Operación {{ f.idAsoprep ?? f.idPrestamo }}</span></div>
+                } @else {
+                  <div class="dc-item"><span class="l">Aportes incluidos</span><span class="v">{{ f.cantidadAportes }} · {{ f.alcance }}</span></div>
+                }
+                <div class="dc-item"><span class="l">Valor</span><span class="v">{{ formatMoneda(f.valor) }}</span></div>
+                <div class="dc-item"><span class="l">{{ f.tipoRegistro === 1 ? 'Fecha del crédito' : 'Fecha' }}</span><span class="v">{{ formatFecha(f.fecha) }}</span></div>
+                <div class="dc-item"><span class="l">Registró</span><span class="v">{{ f.usuarioRegistro }} &middot; {{ formatFecha(f.fechaRegistro) }}</span></div>
+              </div>
+
+              @if (cargandoDsfl()) {
+                <div class="loading-spinner-container"><mat-spinner diameter="30"></mat-spinner></div>
+              } @else if (errorDsfl(); as e) {
+                <div class="error-text"><mat-icon>error_outline</mat-icon><span>{{ e }}</span></div>
+              } @else if (detalleDsfl(); as d) {
+                @if (d.tipoRegistro === 1) {
+                  <div class="section-label">Reparto</div>
+                  <div class="dc-datos">
+                    <div class="dc-item"><span class="l">Recibido</span><span class="v">{{ formatMoneda(d.valorRecibido) }}</span></div>
+                    <div class="dc-item"><span class="l">Valor a la fecha del deceso</span><span class="v">{{ formatMoneda(d.valorADeceso) }}</span></div>
+                    <div class="dc-item"><span class="l">Aplicado</span><span class="v">{{ formatMoneda(d.valorAplicado) }}</span></div>
+                    <div class="dc-item"><span class="l">Desde cesantía</span><span class="v">{{ formatMoneda(d.valorDesdeCesantia) }}</span></div>
+                    <div class="dc-item"><span class="l">Desde jubilación</span><span class="v">{{ formatMoneda(d.valorDesdeJubilacion) }}</span></div>
+                    <div class="dc-item"><span class="l">Pasa a cuenta por cobrar a herederos</span><span class="v">{{ formatMoneda(d.valorPorCobrar) }}</span></div>
+                    <div class="dc-item"><span class="l">Exceso</span><span class="v">{{ formatMoneda(d.valorExceso) }} · {{ nombreDestinoExceso(d.destinoExceso) }}</span></div>
+                    <div class="dc-item"><span class="l">Referencia</span><span class="v">{{ d.referencia || 'No registrada' }}</span></div>
+                    @if (d.observacion) {
+                      <div class="dc-item ancho-total"><span class="l">Observación</span><span class="v">{{ d.observacion }}</span></div>
+                    }
+                  </div>
+                  <div class="section-label">Comprobante</div>
+                  <app-comprobante-viewer [ruta]="d.rutaRespaldo ?? null"></app-comprobante-viewer>
+                } @else if (d.observacion) {
+                  <div class="dc-datos"><div class="dc-item ancho-total"><span class="l">Observación</span><span class="v">{{ d.observacion }}</span></div></div>
+                }
+              }
+
+              <div class="dc-acciones">
+                <button mat-button [disabled]="procesando()" (click)="anularFallecimiento()">
+                  <mat-icon>delete_outline</mat-icon> Anular
+                </button>
+                <button mat-stroked-button color="warn" [disabled]="procesando()" (click)="rechazarFallecimiento()">
+                  <mat-icon>block</mat-icon> Rechazar
+                </button>
+                <button mat-raised-button color="primary" [disabled]="procesando()" (click)="aprobarFallecimiento()">
+                  @if (procesando()) {
+                    <mat-spinner diameter="18"></mat-spinner>
+                  } @else {
+                    <ng-container><mat-icon>check_circle</mat-icon> Aprobar</ng-container>
+                  }
+                </button>
+              </div>
+            } @else {
+              <div class="error-text"><mat-icon>error_outline</mat-icon><span>No se encontró el registro. Actualice la bandeja.</span></div>
             }
           } @else if (cargandoDetalle()) {
             <div class="loading-spinner-container"><mat-spinner diameter="36"></mat-spinner></div>

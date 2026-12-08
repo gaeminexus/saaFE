@@ -1046,6 +1046,12 @@ export const routes: Routes = [
         canActivate: [authGuard],
         data: { title: 'Cuentas por Cobrar', tipo: 'POR_COBRAR' },
       },
+      {
+        path: 'reportes/documentos',
+        loadComponent: () => import('./modules/cxp/forms/reportes/reporte-documentos/reporte-documentos.component').then((m) => m.ReporteDocumentosComponent),
+        canActivate: [authGuard],
+        data: { modulo: 'cxc' },
+      },
     ],
   },
   {
@@ -1177,6 +1183,12 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/cxp/forms/reportes/cartera/cartera.component').then((m) => m.CarteraComponent),
         canActivate: [authGuard],
         data: { title: 'Cuentas por Pagar', tipo: 'POR_PAGAR' },
+      },
+      {
+        path: 'reportes/documentos',
+        loadComponent: () => import('./modules/cxp/forms/reportes/reporte-documentos/reporte-documentos.component').then((m) => m.ReporteDocumentosComponent),
+        canActivate: [authGuard],
+        data: { modulo: 'cxp' },
       },
     ],
   },
@@ -1380,6 +1392,51 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/crd/forms/contrato/contrato-edit/contrato-edit.component').then((m) => m.ContratoEditComponent),
         canActivate: [authGuard],
         canDeactivate: [canDeactivateGuard],
+      },
+      {
+        path: 'solicitud-edit',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-edit/solicitud-edit.component').then((m) => m.SolicitudEditComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'solicitud-edit/:id',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-edit/solicitud-edit.component').then((m) => m.SolicitudEditComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'cuentas-herederos',
+        loadComponent: () => import('./modules/crd/forms/cuentas-herederos/cuentas-herederos.component').then((m) => m.CuentasHerederosComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'sesion-comite',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/sesion-comite/sesion-comite.component').then((m) => m.SesionComiteComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'solicitud-comite',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-comite/solicitud-comite.component').then((m) => m.SolicitudComiteComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'solicitud-comite/:id',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-comite/solicitud-comite.component').then((m) => m.SolicitudComiteComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'solicitud-bandeja',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-bandeja/solicitud-bandeja.component').then((m) => m.SolicitudBandejaComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'solicitud-consulta',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-consulta/solicitud-consulta.component').then((m) => m.SolicitudConsultaComponent),
+        canActivate: [authGuard],
+      },
+      {
+        path: 'solicitud-dash',
+        loadComponent: () => import('./modules/crd/forms/solicitudes/solicitud-dashboard/solicitud-dashboard.component').then((m) => m.SolicitudDashboardComponent),
+        canActivate: [authGuard],
       },
       {
         path: 'prestamo-edit',

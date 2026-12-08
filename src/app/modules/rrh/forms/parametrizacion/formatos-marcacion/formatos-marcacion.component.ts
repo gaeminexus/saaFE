@@ -28,6 +28,7 @@ import {
 } from '../utiles-parametrizacion';
 import { camposDetalleFormato, camposFormato } from './formatos-marcacion.campos';
 import { opcionesAviso } from '../../comunes/avisos';
+import { sinAdornos } from '../../comunes/cuerpo-entidad';
 
 /**
  * Formatos del archivo del reloj biométrico (RHH.FMRC) y su mapeo campo a campo (RHH.DFMR).
@@ -132,7 +133,7 @@ export class FormatosMarcacionComponent implements OnInit {
       fSize: 'em-1',
       row_size: 's08',
       onBeforeSave: (datos: any) => ({
-        ...datos,
+        ...sinAdornos<any>(datos),
         empresa: referenciaEmpresa(),
         tipoFormato: extraerCodigo(datos.tipoFormato),
         estado: extraerCodigo(datos.estado),
@@ -175,7 +176,7 @@ export class FormatosMarcacionComponent implements OnInit {
       fSize: 'em-1',
       row_size: 's08',
       onBeforeSave: (datos: any) => ({
-        ...datos,
+        ...sinAdornos<any>(datos),
         formato: { codigo: formato.codigo },
         campo: extraerCodigo(datos.campo),
         obligatorio: extraerCodigo(datos.obligatorio),

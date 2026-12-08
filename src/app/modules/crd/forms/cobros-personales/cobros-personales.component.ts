@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { avisarPagoRetroactivo } from '../../dialog/pagos/aviso-pago-retroactivo-dialog.component';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, forkJoin, of } from 'rxjs';
 
@@ -1638,6 +1639,7 @@ export class CobrosPersonalesComponent implements OnDestroy {
           this.registrarAportesDelSocio(idEmpresa, entidad.codigo, aportes, usuario, observacion, fecha, rutaDocumentoRespaldo, (registrados) => {
             this.registrando.set(false);
             this.mostrarRecibo('PAGO_APORTES', resp.mensaje, fecha, pago, movimientos, registrados, rutaDocumentoRespaldo);
+            avisarPagoRetroactivo(this.dialog, [pago.avisoPagoRetroactivo]);
           });
         });
       return;

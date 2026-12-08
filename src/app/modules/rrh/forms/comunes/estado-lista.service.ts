@@ -8,6 +8,8 @@ export interface EstadoLista {
   scroll: number;
   /** Código de la fila que se estaba editando, para señalarla al volver. */
   destacado: number | null;
+  /** Vista elegida en las listas que filtran por grupo de estados (p. ej. Activos / Anulados / Todos). */
+  vista?: string;
 }
 
 const VACIO: EstadoLista = {

@@ -21,6 +21,7 @@ import {
   definicionCatalogo,
 } from './catalogos-rrh.config';
 import { opcionesAviso } from '../../comunes/avisos';
+import { sinAdornos } from '../../comunes/cuerpo-entidad';
 
 /**
  * Pantalla genérica de los catálogos de parametrización de RRHH que ya existían: cargos,
@@ -103,7 +104,7 @@ export class CatalogoRrhComponent implements OnInit {
       fSize: 'em-1',
       row_size: 's08',
       onBeforeSave: (datos: any) => ({
-        ...definicion.onBeforeSave(datos),
+        ...definicion.onBeforeSave(sinAdornos<any>(datos)),
         usuarioRegistro: usuarioSesion(),
       }),
       onDataUpdate: (data: any[]) => this.formatear(data ?? []),

@@ -16,12 +16,19 @@
     </button>
   </header>
 
+  <mat-button-toggle-group class="vistas" [value]="vista()" (change)="cambiarVista($event.value)"
+                           aria-label="Finiquitos a mostrar">
+    <mat-button-toggle value="activos">Activos</mat-button-toggle>
+    <mat-button-toggle value="anulados">Anulados</mat-button-toggle>
+    <mat-button-toggle value="todos">Todos</mat-button-toggle>
+  </mat-button-toggle-group>
+
   <app-tabla-rrh
     [columnas]="columnas"
-    [filas]="filas()"
+    [filas]="filasVisibles()"
     [cargando]="cargando()"
     [estadoInicial]="estadoLista"
-    mensajeVacio="Todavía no se ha calculado ningún finiquito."
+    [mensajeVacio]="filas().length ? 'No hay finiquitos en esta vista.' : 'Todavía no se ha calculado ningún finiquito.'"
     (editar)="abrir($event)"
     (estadoCambia)="recordarEstado($event)"
   >

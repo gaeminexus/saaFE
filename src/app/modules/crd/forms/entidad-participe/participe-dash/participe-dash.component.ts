@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, ViewChild, AfterViewInit, QueryList, ViewChildren } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, ViewChild, AfterViewInit, QueryList, ViewChildren, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSort } from '@angular/material/sort';
@@ -34,10 +34,6 @@ import { Permisos } from '../../../../../shared/model/permisos';
 import { ExportService } from '../../../../../shared/services/export.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
-import {
-  AuditoriaDialogComponent,
-  CambiarEstadoDialogData,
-} from '../../../dialog/auditoria-dialog/auditoria-dialog.component';
 import { AporteService } from '../../../service/aporte.service';
 import { AuditoriaService } from '../../../service/auditoria.service';
 import { ContratoService } from '../../../service/contrato.service';
@@ -59,6 +55,13 @@ import { EstadoCuotaPrestamoService } from '../../../service/estado-cuota-presta
 import { PagoPrestamoService } from '../../../service/pago-prestamo.service';
 import { ParticipeService } from '../../../service/participe.service';
 import { PrestamoService } from '../../../service/prestamo.service';
+import {
+  CLASE_ESTADO_SOLICITUD,
+  NOMBRE_ESTADO_SOLICITUD,
+  NOMBRE_OPERACION_SOLICITUD,
+  SolicitudPrestamo,
+} from '../../../model/solicitud/solicitud-prestamo';
+import { ErrorSolicitud, SolicitudPrestamoService } from '../../../service/solicitud-prestamo.service';
 import { TipoAporteService } from '../../../service/tipo-aporte.service';
 
 const ESTADO_ACTIVO = "1";
@@ -178,6 +181,58 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   // 500 por lista vacía no puede pintarse igual que una caída genuina.
   errorAportes: string | null = null;
   errorPrestamos: string | null = null;
+
+  // ---- Módulo de solicitudes: «ver todos» lista SOLO préstamos; las solicitudes van en su propia sección ----
+  private solicitudService = inject(SolicitudPrestamoService);
+  /** `true` si el módulo de solicitudes está habilitado en el servidor (saa.crd.solicitudesSeparadas). */
+  solicitudesHabilitadas = false;
+  solicitudes: SolicitudPrestamo[] = [];
+  mostrarSolicitudes = false;
+  readonly nombreEstadoSolicitud = NOMBRE_ESTADO_SOLICITUD;
+  readonly claseEstadoSolicitud = CLASE_ESTADO_SOLICITUD;
+  readonly nombreOperacionSolicitud = NOMBRE_OPERACION_SOLICITUD;
+
+  /** Estados de PRST que son solicitudes en trámite: GENERADO (1), PENDIENTE (6) y RECHAZADO (7). */
+  private readonly ESTADOS_DE_SOLICITUD_EN_PRST = new Set<number>([1, 6, 7]);
+
+  /**
+   * Los préstamos que se muestran. Con el módulo de solicitudes habilitado, las solicitudes que todavía viven en PRST
+   * (1, 6, 7) no se mezclan con los préstamos: se ven en la sección «Solicitudes». Apagado, todo como hoy.
+   */
+  private get prestamosBase(): Prestamo[] {
+    if (!this.solicitudesHabilitadas) return this.prestamos;
+    return this.prestamos.filter((p) => {
+      const codigo = this.obtenerCodigoEstadoPrestamo(p);
+      return codigo == null || !this.ESTADOS_DE_SOLICITUD_EN_PRST.has(codigo);
+    });
+  }
+
+  private cargarSolicitudes(idEntidad: number): void {
+    this.solicitudService.porEntidad(idEntidad).subscribe({
+      next: (lista) => {
+        this.solicitudesHabilitadas = true;
+        this.solicitudes = lista ?? [];
+      },
+      error: (e) => {
+        // 409 SOLICITUDES_NO_HABILITADAS (u otro fallo): el dashboard queda como hoy.
+        this.solicitudesHabilitadas = false;
+        this.solicitudes = [];
+        if (!(e instanceof ErrorSolicitud && e.moduloApagado)) console.warn("No se pudieron cargar las solicitudes del partícipe", e);
+      },
+    });
+  }
+
+  toggleSolicitudes(): void {
+    this.mostrarSolicitudes = !this.mostrarSolicitudes;
+  }
+
+  abrirSolicitud(s: SolicitudPrestamo): void {
+    this.router.navigate(['/menucreditos/solicitud-edit', s.codigo]);
+  }
+
+  formatoFechaSolicitud(f: unknown): string {
+    return this.funcionesDatos.formatoFecha(f, 2) || '—';
+  }
 
   constructor(
     private entidadService: EntidadService,
@@ -2054,6 +2109,7 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
 
     this.isLoadingPrestamos = true;
     this.errorPrestamos = null;
+    this.cargarSolicitudes(this.entidadEncontrada.codigo);
 
     this.prestamoService.porEntidad(this.entidadEncontrada.codigo).subscribe({
       next: (prestamos: any) => {
@@ -2152,6 +2208,7 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
 
     criterio = new DatosBusqueda();
     criterio.orderBy('fechaTransaccion');
+    criterio.setTipoOrden(DatosBusqueda.ORDER_DESC);
     criterioConsultaArray.push(criterio);
 
     this.isLoadingAportes = true;
@@ -2175,11 +2232,15 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
             fechaRegistro: this.convertirFecha(aporte.fechaRegistro) || aporte.fechaRegistro,
           }));
 
-          // Ordenar por fecha descendente (más recientes primero)
+          // Fecha desc; a igual fecha, período de devengo desc; al final, código desc.
           this.aportes.sort((a, b) => {
-            const fechaA = new Date(a.fechaTransaccion).getTime();
-            const fechaB = new Date(b.fechaTransaccion).getTime();
-            return fechaB - fechaA;
+            const fechaA = new Date(a.fechaTransaccion).getTime() || 0;
+            const fechaB = new Date(b.fechaTransaccion).getTime() || 0;
+            if (fechaB !== fechaA) return fechaB - fechaA;
+            const perA = mesDevengoAporte(a)?.clave ?? 0;
+            const perB = mesDevengoAporte(b)?.clave ?? 0;
+            if (perB !== perA) return perB - perA;
+            return (b.codigo || 0) - (a.codigo || 0);
           });
 
           // Agrupar por tipo de aporte
@@ -2233,8 +2294,43 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
     });
   }
 
+  /** Interruptor «Ocultar reversados» (encendido por defecto). */
+  ocultarReversados = true;
+
+  private static readonly TIPO_MOVIMIENTO_REVERSO = 5;
+
+  cambiarOcultarReversados(valor: boolean): void {
+    this.ocultarReversados = valor;
+    const abiertos = new Set(this.aportesPorTipo.filter((t) => t.expandido).map((t) => t.codigoTipo));
+    this.agruparAportesPorTipo();
+    this.aportesPorTipo.forEach((t) => (t.expandido = abiertos.has(t.codigoTipo)));
+  }
+
+  /**
+   * Aportes a mostrar. Con el interruptor encendido quita los reversos (tipo de movimiento 5) y los
+   * aportes que anulan (código en la glosa «reverso APRT n»). Un reverso cuyo original no está en la
+   * lista se deja visible, para que el par no desaparezca a medias.
+   */
+  private aportesVisibles(): Aporte[] {
+    if (!this.ocultarReversados) return this.aportes;
+    const reversoTipo = ParticipeDashComponent.TIPO_MOVIMIENTO_REVERSO;
+    const porCodigo = new Set(this.aportes.map((a) => Number(a.codigo)));
+    const ocultos = new Set<number>();
+    for (const a of this.aportes) {
+      if (Number((a as any).tipoMovimiento) !== reversoTipo) continue;
+      const m = /reverso\s+APRT\s*#?\s*(\d+)/i.exec(a.glosa || '');
+      const original = m ? Number(m[1]) : NaN;
+      if (!isNaN(original) && porCodigo.has(original)) {
+        ocultos.add(Number(a.codigo));
+        ocultos.add(original);
+      }
+    }
+    return this.aportes.filter((a) => !ocultos.has(Number(a.codigo)));
+  }
+
   agruparAportesPorTipo(): void {
     const tiposMap = new Map<number, AportesPorTipo>();
+    const visibles = new Set(this.aportesVisibles().map((a) => a.codigo));
 
     this.aportes.forEach((aporte) => {
       const codigoTipo = aporte.tipoAporte?.codigo || 0;
@@ -2275,8 +2371,11 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
       }
 
       const grupo = tiposMap.get(codigoTipo)!;
-      grupo.aportes.data.push(aporte);
+      // El total por tipo va sobre todo (cada par reverso/original suma cero)...
       grupo.totalValor += aporte.valor || 0;
+      // ...pero filas, conteos y última fecha, sobre lo que se muestra.
+      if (!visibles.has(aporte.codigo)) return;
+      grupo.aportes.data.push(aporte);
 
       const valor = aporte.valor || 0;
       const fecha = this.funcionesDatos.convertirFechaDesdeBackend(aporte.fechaTransaccion);
@@ -2325,7 +2424,7 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   get estadosDisponiblesFiltroPrestamo(): Array<{ codigo: number; nombre: string }> {
     const estadosMap = new Map<number, string>();
 
-    this.prestamos.forEach((prestamo) => {
+    this.prestamosBase.forEach((prestamo) => {
       const codigoEstado = this.obtenerCodigoEstadoPrestamo(prestamo);
       if (codigoEstado == null) {
         return;
@@ -2344,21 +2443,22 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   }
 
   get prestamosVisibles(): Prestamo[] {
-    if (!this.prestamos || this.prestamos.length === 0) {
+    const base = this.prestamosBase;
+    if (!base || base.length === 0) {
       return [];
     }
 
     if (this.filtroEstadoPrestamo !== 'TODOS') {
-      return this.prestamos.filter(
+      return base.filter(
         (prestamo) => this.obtenerCodigoEstadoPrestamo(prestamo) === this.filtroEstadoPrestamo
       );
     }
 
     if (this.mostrarTodosPrestamos) {
-      return this.prestamos;
+      return base;
     }
 
-    return this.prestamos.filter((prestamo) => this.esEstadoPrioritarioPrestamo(prestamo));
+    return base.filter((prestamo) => this.esEstadoPrioritarioPrestamo(prestamo));
   }
 
   toggleVerTodosPrestamos(): void {
@@ -2488,170 +2588,6 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   }
 
   /**
-   * Abre el diálogo para cambiar el estado de un préstamo
-   * @param prestamo Préstamo a modificar
-   * @param event Evento del click para evitar propagación
-   */
-  cambiarEstadoPrestamo(prestamo: Prestamo, event: Event): void {
-    // Evitar que el click propague al card
-    event.stopPropagation();
-
-    if (!prestamo || !prestamo.codigo) {
-      this.snackBar.open('No se puede cambiar el estado de este préstamo', 'Cerrar', {
-        duration: 3000,
-      });
-      return;
-    }
-
-    // Verificar que se hayan cargado los estados
-    if (!this.estadosPrestamo || this.estadosPrestamo.length === 0) {
-      this.snackBar.open('No se han cargado los estados disponibles', 'Cerrar', {
-        duration: 3000,
-      });
-      return;
-    }
-
-    const dialogData: CambiarEstadoDialogData = {
-      entidad: prestamo,
-      // El diálogo trabaja con la propiedad `codigo`; remapeamos a código alterno (PRSTIDST)
-      estadosDisponibles: this.estadosPrestamo.map((e) => ({
-        ...e,
-        codigo: e.codigoExterno ?? e.codigoAlterno ?? e.codigo,
-      })),
-      titulo: 'Cambiar Estado de Préstamo',
-      entidadTipo: 'Préstamo',
-      campoNombre: 'producto.nombre',
-      campoIdentificacion: 'codigo',
-      campoEstadoActual: 'idEstado',
-    };
-
-    this.permisosService.ejecutarSiPermitido(
-      Permisos.CRD_DASH_DEL_PARTICIPE_AUDITORIA,
-      () => {
-        const dialogRef = this.dialog.open(AuditoriaDialogComponent, {
-          width: '600px',
-          maxWidth: '90vw',
-          autoFocus: 'first-tabbable',
-          restoreFocus: true,
-          disableClose: false,
-          data: dialogData,
-        });
-
-        dialogRef.afterClosed().subscribe((result) => {
-          if (result && result.nuevoEstado !== undefined && result.motivo) {
-            this.ejecutarCambioEstadoPrestamo(prestamo, result.nuevoEstado, result.motivo);
-          }
-        });
-      },
-      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
-    );
-  }
-
-  /**
-   * Ejecuta el cambio de estado del préstamo
-   * @param prestamo Préstamo a actualizar
-   * @param nuevoEstadoCodigo Código del nuevo estado
-   * @param motivo Motivo del cambio
-   */
-  private ejecutarCambioEstadoPrestamo(
-    prestamo: Prestamo,
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    // Recuperar el préstamo completo desde el backend
-    this.prestamoService.getById(prestamo.codigo!.toString()).subscribe({
-      next: (prestamoCompleto) => {
-        if (!prestamoCompleto) {
-          this.snackBar.open('No se pudo recuperar el préstamo', 'Cerrar', { duration: 5000 });
-          return;
-        }
-
-        // Guardar estado anterior para auditoría
-        const estadoAnteriorCodigo =
-          prestamoCompleto?.idEstado ??
-          prestamoCompleto?.estadoPrestamo?.codigoExterno ??
-          prestamoCompleto?.estadoPrestamo?.codigoAlterno ??
-          prestamoCompleto?.estadoPrestamo?.codigo ??
-          0;
-        const estadoAnterior = {
-          codigo: estadoAnteriorCodigo,
-          nombre: this.obtenerNombreEstadoPrestamo(estadoAnteriorCodigo),
-        };
-
-        const estadoResuelto = this.resolverEstadoPrestamo(nuevoEstadoCodigo);
-
-        // Preparar el objeto para enviar al backend
-        // estadoPrestamo = PK de catálogo, idEstado = código alterno (PRSTIDST)
-        const prestamoParaBackend: any = {
-          ...prestamoCompleto,
-          idEstado: estadoResuelto.codigoAlterno,
-          estadoPrestamo: estadoResuelto.codigoPk,
-        };
-
-        if ('estado' in prestamoParaBackend) {
-          delete prestamoParaBackend.estado;
-        }
-
-        console.log('🔍 Préstamo completo recuperado:', prestamoCompleto);
-        console.log('🔍 Estado ANTES (objeto):', prestamoCompleto.estadoPrestamo);
-        console.log('🔍 Préstamo preparado para backend:', prestamoParaBackend);
-        console.log(
-          '🔍 Estado ENVIADO (número):',
-          prestamoParaBackend.estadoPrestamo,
-          typeof prestamoParaBackend.estadoPrestamo
-        );
-        console.log(
-          '📤 JSON que se envía al backend:',
-          JSON.stringify(prestamoParaBackend, null, 2)
-        );
-
-        // Enviar todo el registro actualizado
-        this.prestamoService.update(prestamoParaBackend).subscribe({
-          next: (respuesta) => {
-            // Actualizar en la lista local con el objeto completo del estado
-            const index = this.prestamos.findIndex((p) => p.codigo === prestamo.codigo);
-            if (index !== -1) {
-              this.prestamos[index].estadoPrestamo = {
-                codigo: nuevoEstadoCodigo,
-                nombre: this.obtenerNombreEstadoPrestamo(nuevoEstadoCodigo),
-              } as EstadoPrestamo;
-              this.prestamos = [...this.prestamos]; // Trigger change detection
-            } else {
-              console.warn('⚠️ No se encontró el préstamo en la lista local');
-            }
-
-            // Registrar en auditoría
-            this.registrarCambioEstadoPrestamoEnAuditoria(
-              prestamo,
-              estadoAnterior,
-              nuevoEstadoCodigo,
-              motivo
-            );
-
-            const estadoTexto = this.obtenerNombreEstadoPrestamo(estadoResuelto.codigoAlterno);
-            this.snackBar.open(`Estado del préstamo cambiado a ${estadoTexto}`, 'Cerrar', {
-              duration: 3000,
-            });
-          },
-          error: (error) => {
-            console.error('❌ Error completo al actualizar préstamo:', error);
-            console.error('❌ Status:', error?.status);
-            console.error('❌ Message:', error?.message);
-            console.error('❌ Error body:', error?.error);
-
-            const mensaje = error?.mensaje || 'Error al cambiar el estado del préstamo';
-            this.snackBar.open(mensaje, 'Cerrar', { duration: 5000 });
-          },
-        });
-      },
-      error: (error) => {
-        console.error('Error al recuperar préstamo:', error);
-        this.snackBar.open('Error al recuperar el préstamo', 'Cerrar', { duration: 5000 });
-      },
-    });
-  }
-
-  /**
    * Obtiene el nombre del estado de préstamo por su código
    * Primero busca en el catálogo cargado; si no lo encuentra usa mapa hardcoded
    */
@@ -2680,19 +2616,6 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
     if (estado?.nombre) return estado.nombre;
     if (this.NOMBRES_ESTADO_PRESTAMO[codigoAlterno]) return this.NOMBRES_ESTADO_PRESTAMO[codigoAlterno];
     return nombreFallback || 'Desconocido';
-  }
-
-  private resolverEstadoPrestamo(codigoRecibido: number): { codigoPk: number; codigoAlterno: number } {
-    const estado = this.estadosPrestamo.find(
-      (e) =>
-        e.codigoExterno === codigoRecibido ||
-        e.codigoAlterno === codigoRecibido
-    );
-
-    return {
-      codigoPk: estado?.codigo ?? 0,
-      codigoAlterno: estado?.codigoExterno ?? estado?.codigoAlterno ?? codigoRecibido,
-    };
   }
 
   /** Normaliza el campo estadoPrestamo de un préstamo usando idEstado / estado (codigoExterno) */
@@ -2791,185 +2714,6 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   }
 
   /**
-   * Abre el diálogo para cambiar el estado de una cuota
-   */
-  cambiarEstadoCuota(cuota: DetallePrestamo, event?: Event): void {
-    if (event) {
-      event.stopPropagation(); // Evitar que se expandan/colapsen los pagos
-    }
-
-    this.permisosService.ejecutarSiPermitido(
-      Permisos.CRD_DASH_DEL_PARTICIPE_AUDITORIA,
-      () => {
-        const dialogRef = this.dialog.open(AuditoriaDialogComponent, {
-          width: '500px',
-          data: {
-            entidad: cuota,
-            // Remapeamos codigo → codigoAlterno para que el diálogo devuelva codigoAlterno
-            // directamente (DTPRESTD), evitando cualquier conversión posterior
-            estadosDisponibles: this.estadosCuota.map((e) => ({ ...e, codigo: e.codigoAlterno })),
-            titulo: 'Cambiar Estado de Cuota',
-            entidadTipo: 'Cuota',
-            campoNombre: 'numeroCuota',
-            campoIdentificacion: 'codigo',
-            campoEstadoActual: 'estado', // cuota.estado almacena codigoAlterno (DTPRESTD)
-          } as CambiarEstadoDialogData,
-        });
-
-        dialogRef.afterClosed().subscribe((result) => {
-          if (result) {
-            this.ejecutarCambioEstadoCuota(cuota, result.nuevoEstado, result.motivo);
-          }
-        });
-      },
-      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
-    );
-  }
-
-  /**
-   * Ejecuta el cambio de estado de la cuota
-   */
-  private ejecutarCambioEstadoCuota(
-    cuota: DetallePrestamo,
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    // Recuperar la cuota completa desde el backend
-    this.detallePrestamoService.getById(cuota.codigo!.toString()).subscribe({
-      next: (cuotaCompleta) => {
-        if (!cuotaCompleta) {
-          this.snackBar.open('No se pudo recuperar la cuota', 'Cerrar', { duration: 5000 });
-          return;
-        }
-
-        // Guardar estado anterior para auditoría (se lee de estado = DTPRESTD)
-        const estadoAnteriorCodigo = obtenerCodigoEstadoCuota(cuotaCompleta) ?? 0;
-        const estadoAnterior = {
-          codigo: estadoAnteriorCodigo,
-          nombre:
-            this.estadosCuota.find((e) => e.codigoAlterno === estadoAnteriorCodigo)?.nombre ??
-            obtenerNombreEstadoCuota(estadoAnteriorCodigo) ??
-            'Desconocido',
-        };
-
-        // Preparar el objeto para el backend.
-        // nuevoEstadoCodigo YA ES el código de negocio (por el remap en el diálogo);
-        // idEstado se escribe como espejo exacto de estado, sin traducir a PK.
-        const cuotaParaBackend: any = {
-          ...cuotaCompleta,
-          ...construirEstadoCuota(nuevoEstadoCodigo),
-        };
-
-        // Enviar actualización
-        this.detallePrestamoService.update(cuotaParaBackend).subscribe({
-          next: () => {
-            // Registrar en auditoría
-            this.registrarCambioEstadoCuotaEnAuditoria(
-              cuota,
-              estadoAnterior,
-              nuevoEstadoCodigo,
-              motivo
-            );
-
-            // nuevoEstadoCodigo es codigoAlterno, buscar nombre por codigoAlterno
-            const estadoCuotaTexto = this.estadosCuota.find((e) => e.codigoAlterno === nuevoEstadoCodigo);
-            const estadoTexto = estadoCuotaTexto?.nombre ?? String(nuevoEstadoCodigo);
-            this.snackBar.open(`Estado de la cuota cambiado a ${estadoTexto}`, 'Cerrar', {
-              duration: 3000,
-            });
-
-            // Recargar desde el backend para mostrar datos exactos sin transformaciones locales
-            if (this.prestamoSeleccionado?.codigo) {
-              this.cargarDetallesPrestamo(this.prestamoSeleccionado.codigo, true).then(() => {
-                this.sincronizarEstadoPrestamoDesdeBackend(this.prestamoSeleccionado!.codigo);
-                this.cdr.detectChanges();
-              });
-            }
-          },
-          error: (error) => {
-            console.error('Error al actualizar cuota:', error);
-            const mensaje = error?.mensaje || 'Error al cambiar el estado de la cuota';
-            this.snackBar.open(mensaje, 'Cerrar', { duration: 5000 });
-          },
-        });
-      },
-      error: (error) => {
-        console.error('Error al recuperar cuota:', error);
-        this.snackBar.open('Error al recuperar la cuota', 'Cerrar', { duration: 5000 });
-      },
-    });
-  }
-
-  /**
-   * Sincroniza el estado del préstamo desde backend para evitar estados temporales incorrectos en frontend.
-   */
-  private sincronizarEstadoPrestamoDesdeBackend(codigoPrestamo: number): void {
-    this.prestamoService.getById(codigoPrestamo.toString()).subscribe({
-      next: (prestamoActualizado) => {
-        if (!prestamoActualizado) {
-          return;
-        }
-
-        const prestamoNormalizado = this.normalizarEstadoPrestamo(prestamoActualizado as any) as Prestamo;
-
-        const index = this.prestamos.findIndex((p) => p.codigo === codigoPrestamo);
-        if (index !== -1) {
-          this.prestamos[index] = {
-            ...this.prestamos[index],
-            ...prestamoNormalizado,
-          };
-          this.prestamos = [...this.prestamos];
-        }
-
-        if (this.prestamoSeleccionado?.codigo === codigoPrestamo) {
-          this.prestamoSeleccionado = {
-            ...this.prestamoSeleccionado,
-            ...prestamoNormalizado,
-          };
-        }
-
-        this.cdr.detectChanges();
-      },
-      error: () => {
-      },
-    });
-  }
-
-  /**
-   * Registra el cambio de estado de la cuota en auditoría
-   */
-  private registrarCambioEstadoCuotaEnAuditoria(
-    cuota: DetallePrestamo,
-    estadoAnterior: { codigo: number; nombre: string },
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    const estadoNuevo = {
-      codigo: nuevoEstadoCodigo,
-      nombre: this.obtenerNombreEstadoPrestamo(nuevoEstadoCodigo),
-    };
-
-    const registroAuditoria = this.auditoriaService.construirRegistroCambioEstado({
-      accion: 'UPDATE',
-      nombreComponente: 'ParticipeDash',
-      entidadLogica: 'DETALLE_PRESTAMO',
-      idEntidad: cuota.codigo!,
-      estadoAnterior: estadoAnterior,
-      estadoNuevo: estadoNuevo,
-      motivo: motivo,
-    });
-
-    this.auditoriaService.add(registroAuditoria).subscribe({
-      next: () => {
-        // Auditoría registrada exitosamente
-      },
-      error: (err) => {
-        console.error('Error al registrar auditoría de cuota (no crítico):', err);
-      },
-    });
-  }
-
-  /**
    * Obtiene el nombre y estilo del estado de un aporte
    */
   obtenerEstadoAporte(aporte: Aporte): { texto: string; clase: string } {
@@ -3039,101 +2783,6 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
   }
 
   /**
-   * Abre el diálogo para cambiar el estado de un aporte
-   */
-  cambiarEstadoAporte(aporte: Aporte, event?: Event): void {
-    if (event) {
-      event.stopPropagation();
-    }
-
-    this.permisosService.ejecutarSiPermitido(
-      Permisos.CRD_DASH_DEL_PARTICIPE_AUDITORIA,
-      () => {
-        const dialogRef = this.dialog.open(AuditoriaDialogComponent, {
-          width: '500px',
-          data: {
-            entidad: aporte,
-            estadosDisponibles: this.estadosPrestamo,
-            titulo: 'Cambiar Estado de Aporte',
-            entidadTipo: 'Aporte',
-            campoNombre: 'glosa',
-            campoIdentificacion: 'codigo',
-            campoEstadoActual: 'estado',
-          } as CambiarEstadoDialogData,
-        });
-
-        dialogRef.afterClosed().subscribe((result) => {
-          if (result) {
-            this.ejecutarCambioEstadoAporte(aporte, result.nuevoEstado, result.motivo);
-          }
-        });
-      },
-      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
-    );
-  }
-
-  /**
-   * Ejecuta el cambio de estado del aporte
-   */
-  private ejecutarCambioEstadoAporte(
-    aporte: Aporte,
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    this.aporteService.getById(aporte.codigo!.toString()).subscribe({
-      next: (aporteCompleto) => {
-        if (!aporteCompleto) {
-          this.snackBar.open('No se pudo recuperar el aporte', 'Cerrar', { duration: 5000 });
-          return;
-        }
-
-        const estadoAnteriorCodigo = aporteCompleto.estado || 0;
-        const estadoAnterior = {
-          codigo: estadoAnteriorCodigo,
-          nombre: this.obtenerNombreEstadoPrestamo(estadoAnteriorCodigo),
-        };
-
-        const aporteParaBackend: any = {
-          ...aporteCompleto,
-          estado: nuevoEstadoCodigo,
-        };
-
-        this.aporteService.update(aporteParaBackend).subscribe({
-          next: (respuesta) => {
-            const index = this.aportes.findIndex((a) => a.codigo === aporte.codigo);
-            if (index !== -1) {
-              this.aportes[index].estado = nuevoEstadoCodigo;
-              this.agruparAportesPorTipo();
-              this.cdr.detectChanges();
-            }
-
-            this.registrarCambioEstadoAporteEnAuditoria(
-              aporte,
-              estadoAnterior,
-              nuevoEstadoCodigo,
-              motivo
-            );
-
-            const estadoTexto = this.obtenerNombreEstadoPrestamo(nuevoEstadoCodigo);
-            this.snackBar.open(`Estado del aporte cambiado a ${estadoTexto}`, 'Cerrar', {
-              duration: 3000,
-            });
-          },
-          error: (error) => {
-            console.error('Error al actualizar aporte:', error);
-            const mensaje = error?.mensaje || 'Error al cambiar el estado del aporte';
-            this.snackBar.open(mensaje, 'Cerrar', { duration: 5000 });
-          },
-        });
-      },
-      error: (error) => {
-        console.error('Error al recuperar aporte:', error);
-        this.snackBar.open('Error al recuperar el aporte', 'Cerrar', { duration: 5000 });
-      },
-    });
-  }
-
-  /**
    * Obtiene el estado del tipo de aporte (no de los aportes individuales)
    */
   obtenerEstadoPreferenteTipo(tipoAporte: AportesPorTipo): {
@@ -3162,211 +2811,6 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
       clase: estadoInfo.clase,
       icono: icono,
     };
-  }
-
-  /**
-   * Abre el diálogo para cambiar el estado del tipo de aporte
-   */
-  cambiarEstadoTipoAporte(tipoAporte: AportesPorTipo, event?: Event): void {
-    if (event) {
-      event.stopPropagation();
-    }
-
-    // Obtener el estado actual
-    const estadoActual = this.obtenerEstadoPreferenteTipo(tipoAporte);
-
-    this.permisosService.ejecutarSiPermitido(
-      Permisos.CRD_DASH_DEL_PARTICIPE_AUDITORIA,
-      () => {
-        const dialogRef = this.dialog.open(AuditoriaDialogComponent, {
-          width: '500px',
-          data: {
-            entidad: {
-              codigo: tipoAporte.codigoTipo,
-              nombre: tipoAporte.tipoAporte,
-              estadoActual: estadoActual?.texto || 'N/A',
-            },
-            estadosDisponibles: this.estadosPrestamo,
-            titulo: 'Cambiar Estado del Tipo de Aporte',
-            entidadTipo: 'Tipo de Aporte',
-            campoNombre: 'nombre',
-            campoIdentificacion: 'codigo',
-            campoEstadoActual: 'estadoActual',
-          } as CambiarEstadoDialogData,
-        });
-
-        dialogRef.afterClosed().subscribe((result) => {
-          if (result) {
-            this.ejecutarCambioEstadoTipoAporte(tipoAporte, result.nuevoEstado, result.motivo);
-          }
-        });
-      },
-      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
-    );
-  }
-
-  /**
-   * Ejecuta el cambio de estado del tipo de aporte
-   */
-  private ejecutarCambioEstadoTipoAporte(
-    tipoAporte: AportesPorTipo,
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    this.tipoAporteService.getById(tipoAporte.codigoTipo.toString()).subscribe({
-      next: (tipoAporteCompleto) => {
-        if (!tipoAporteCompleto) {
-          this.snackBar.open('Error: No se encontró el tipo de aporte', 'Cerrar', {
-            duration: 5000,
-          });
-          return;
-        }
-
-        const estadoAnteriorCodigo = tipoAporteCompleto.estado || 0;
-        const estadoAnterior = {
-          codigo: estadoAnteriorCodigo,
-          nombre: this.obtenerNombreEstadoPrestamo(estadoAnteriorCodigo),
-        };
-
-        // Actualizar el tipo de aporte
-        const tipoAporteParaBackend: any = {
-          ...tipoAporteCompleto,
-          estado: nuevoEstadoCodigo,
-        };
-
-        this.tipoAporteService.update(tipoAporteParaBackend).subscribe({
-          next: () => {
-            // Registrar auditoría
-            this.registrarCambioEstadoTipoAporteEnAuditoria(
-              tipoAporteCompleto,
-              estadoAnterior,
-              nuevoEstadoCodigo,
-              motivo
-            );
-
-            // Recargar aportes para actualizar la visualización
-            this.cargarAportes();
-
-            this.snackBar.open('✅ Estado del tipo de aporte actualizado exitosamente', 'Cerrar', {
-              duration: 5000,
-            });
-          },
-          error: (error) => {
-            console.error('Error al actualizar tipo de aporte:', error);
-            const mensaje = error?.mensaje || 'Error al cambiar el estado del tipo de aporte';
-            this.snackBar.open(mensaje, 'Cerrar', { duration: 5000 });
-          },
-        });
-      },
-      error: (error) => {
-        console.error('Error al recuperar tipo de aporte:', error);
-        this.snackBar.open('Error al recuperar el tipo de aporte', 'Cerrar', { duration: 5000 });
-      },
-    });
-  }
-
-  /**
-   * Registra el cambio de estado del tipo de aporte en auditoría
-   */
-  private registrarCambioEstadoTipoAporteEnAuditoria(
-    tipoAporte: TipoAporte,
-    estadoAnterior: { codigo: number; nombre: string },
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    const estadoNuevo = {
-      codigo: nuevoEstadoCodigo,
-      nombre: this.obtenerNombreEstadoPrestamo(nuevoEstadoCodigo),
-    };
-
-    const registroAuditoria = this.auditoriaService.construirRegistroCambioEstado({
-      accion: 'UPDATE',
-      nombreComponente: 'ParticipeDash',
-      entidadLogica: 'TIPO_APORTE',
-      idEntidad: tipoAporte.codigo!,
-      estadoAnterior: estadoAnterior,
-      estadoNuevo: estadoNuevo,
-      motivo: motivo,
-    });
-
-    this.auditoriaService.add(registroAuditoria).subscribe({
-      next: () => {},
-      error: (err) => {
-        console.error('Error al registrar auditoría de tipo aporte (no crítico):', err);
-      },
-    });
-  }
-
-  /**
-   * Registra el cambio de estado del aporte en auditoría
-   */
-  private registrarCambioEstadoAporteEnAuditoria(
-    aporte: Aporte,
-    estadoAnterior: { codigo: number; nombre: string },
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    const estadoNuevo = {
-      codigo: nuevoEstadoCodigo,
-      nombre: this.obtenerNombreEstadoPrestamo(nuevoEstadoCodigo),
-    };
-
-    const registroAuditoria = this.auditoriaService.construirRegistroCambioEstado({
-      accion: 'UPDATE',
-      nombreComponente: 'ParticipeDash',
-      entidadLogica: 'APORTE',
-      idEntidad: aporte.codigo!,
-      estadoAnterior: estadoAnterior,
-      estadoNuevo: estadoNuevo,
-      motivo: motivo,
-    });
-
-    this.auditoriaService.add(registroAuditoria).subscribe({
-      next: () => {},
-      error: (err) => {
-        console.error('Error al registrar auditoría de aporte (no crítico):', err);
-      },
-    });
-  }
-
-  /**
-   * Registra el cambio de estado del préstamo en el sistema de auditoría
-   * @param prestamo Préstamo modificado
-   * @param estadoAnterior Estado anterior (código + nombre)
-   * @param nuevoEstadoCodigo Código del nuevo estado
-   * @param motivo Motivo del cambio proporcionado por el usuario
-   */
-  private registrarCambioEstadoPrestamoEnAuditoria(
-    prestamo: Prestamo,
-    estadoAnterior: { codigo: number; nombre: string },
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    const estadoNuevo = {
-      codigo: nuevoEstadoCodigo,
-      nombre: this.obtenerNombreEstadoPrestamo(nuevoEstadoCodigo),
-    };
-
-    // Construir el registro de auditoría
-    const registroAuditoria = this.auditoriaService.construirRegistroCambioEstado({
-      accion: 'UPDATE',
-      nombreComponente: 'ParticipeDash',
-      entidadLogica: 'PRESTAMO',
-      idEntidad: prestamo.codigo!,
-      estadoAnterior: estadoAnterior,
-      estadoNuevo: estadoNuevo,
-      motivo: motivo,
-    });
-
-    // Enviar registro de auditoría (no bloqueante)
-    this.auditoriaService.add(registroAuditoria).subscribe({
-      next: () => {
-        // Auditoría registrada exitosamente
-      },
-      error: (err) => {
-        console.error('❌ Error al registrar auditoría (no crítico):', err);
-      },
-    });
   }
 
   togglePrestamo(prestamo: Prestamo): void {

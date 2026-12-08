@@ -27,16 +27,18 @@ import { TipoDatosBusqueda as TipoDatos } from '../../../../../shared/model/dato
 import { ExportService } from '../../../../../shared/services/export.service';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../../shared/model/permisos';
+import { AccionEstadoParticipeDialogComponent } from '../../../dialog/estado-participe/accion-estado-participe-dialog.component';
+import { DesgravamenFallecimientoDialogComponent } from '../../../dialog/fallecimiento/desgravamen-fallecimiento-dialog.component';
+import { PostDecesoDialogComponent } from '../../../dialog/fallecimiento/post-deceso-dialog.component';
+import { RegistrarFallecimientoDialogComponent } from '../../../dialog/estado-participe/registrar-fallecimiento-dialog.component';
+import { CodigoEstadoParticipe } from '../../../model/estado-participe';
+import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { AuditoriaDialogComponent, CambiarEstadoDialogData } from '../../../dialog/auditoria-dialog/auditoria-dialog.component';
 import {
   FuncionesDatosService,
   TipoFormatoFechaBackend,
 } from '../../../../../shared/services/funciones-datos.service';
-import {
-  AuditoriaDialogComponent,
-  CambiarEstadoDialogData,
-} from '../../../dialog/auditoria-dialog/auditoria-dialog.component';
 import { AporteService } from '../../../service/aporte.service';
-import { AuditoriaService } from '../../../service/auditoria.service';
 import { EntidadService } from '../../../service/entidad.service';
 import { EstadoParticipeService } from '../../../service/estado-participe.service';
 import { ExterService } from '../../../service/exter.service';
@@ -94,7 +96,6 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
   private exportService = inject(ExportService);
   private funcionesDatos = inject(FuncionesDatosService);
   private aporteService = inject(AporteService);
-  private auditoriaService = inject(AuditoriaService);
   private exterService = inject(ExterService);
   private prestamoService = inject(PrestamoService);
   private tipoAporteService = inject(TipoAporteService);
@@ -105,6 +106,8 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
   tiposIdentificacionOptions = signal<TipoIdentificacion[]>([]);
   estadosParticipesOptions = signal<EstadoParticipe[]>([]);
   tiposAporteOptions = signal<TipoAporte[]>([]);
+  /** Estados que se pueden poner a mano (GET /entd/estadosManuales). Vacío = no se muestra el botón. */
+  estadosManuales = signal<{ codigo: number; nombre: string }[]>([]);
   busquedaRealizada = signal<boolean>(false); // Controla visibilidad del paginador
   descargandoElegibles = signal<boolean>(false);
 
@@ -152,6 +155,7 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
   ngOnInit(): void {
     this.inicializarFiltros();
     this.cargarOpcionesSelects();
+    this.entidadService.estadosManuales().subscribe((lista) => this.estadosManuales.set(lista ?? []));
     this.dataSource = new MatTableDataSource<EntidadConExtr>([]);
   }
 
@@ -880,200 +884,221 @@ export class EntidadConsultaComponent implements OnInit, AfterViewInit {
   }
 
   /**
-   * Abre un diálogo para cambiar el estado de una entidad de forma segura.
-   * Solo actualiza el campo idEstado sin afectar otros datos.
-   *
-   * @param entidad Entidad a modificar
+   * Cambio de estado manual: solo con los estados que el BE declara manuales (los demás tienen su propia funcionalidad).
+   * Motivo obligatorio; la bitácora la lleva el BE.
    */
   cambiarEstado(entidad: Entidad): void {
-    if (!entidad || !entidad.codigo) {
-      this.snackBar.open('No se puede cambiar el estado de esta entidad', 'Cerrar', {
-        duration: 3000,
-      });
-      return;
-    }
-
-    // Verificar que se hayan cargado los estados
-    const estadosDisponibles = this.estadosParticipesOptions();
-    if (!estadosDisponibles || estadosDisponibles.length === 0) {
-      this.snackBar.open('No se han cargado los estados disponibles', 'Cerrar', {
-        duration: 3000,
-      });
-      return;
-    }
+    if (!entidad?.codigo) return;
+    const manuales = this.estadosManuales();
+    if (!manuales.length) return;
 
     const dialogData: CambiarEstadoDialogData = {
       entidad,
-      estadosDisponibles,
+      estadosDisponibles: manuales.filter((e) => e.codigo !== entidad.idEstado),
       titulo: 'Cambiar Estado de Partícipe',
       entidadTipo: 'Partícipe',
       campoNombre: 'razonSocial',
       campoIdentificacion: 'numeroIdentificacion',
       campoEstadoActual: 'idEstado',
-      // Entidad.idEstado guarda el código alterno, no la PK del catálogo.
-      campoCodigoEstado: 'codigoExterno',
+      campoCodigoEstado: 'codigo',
+      nombreEstadoActual: this.obtenerNombreEstado(entidad.idEstado),
     };
 
     this.permisosService.ejecutarSiPermitido(
       Permisos.CRD_AUDITORIA,
       () => {
-        const dialogRef = this.dialog.open(AuditoriaDialogComponent, {
-          width: '600px',
-          maxWidth: '90vw',
-          autoFocus: 'first-tabbable',
-          restoreFocus: true,
-          disableClose: false,
-          panelClass: 'custom-dialog-container',
-          data: dialogData,
-        });
-
-        dialogRef.afterClosed().subscribe((result) => {
-          if (result && result.nuevoEstado !== undefined && result.motivo) {
-            this.ejecutarCambioEstado(entidad, result.nuevoEstado, result.motivo);
-          }
-        });
+        this.dialog
+          .open(AuditoriaDialogComponent, {
+            width: '600px',
+            maxWidth: '90vw',
+            autoFocus: 'first-tabbable',
+            restoreFocus: true,
+            disableClose: false,
+            panelClass: 'custom-dialog-container',
+            data: dialogData,
+          })
+          .afterClosed()
+          .subscribe((result) => {
+            if (result && result.nuevoEstado !== undefined && result.motivo) {
+              this.ejecutarCambioEstado(entidad, result.nuevoEstado, result.motivo);
+            }
+          });
       },
       (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
     );
   }
 
-  /**
-   * Ejecuta el cambio de estado recuperando el registro completo,
-   * modificando solo el estado y enviando todo el registro con update().
-   * 🆕 Ahora registra el cambio en el sistema de auditoría.
-   *
-   * @param entidad Entidad original (puede tener lazy-loaded nulls)
-   * @param nuevoEstado Código del nuevo estado
-   * @param motivo Motivo del cambio de estado (obligatorio)
-   */
   private ejecutarCambioEstado(entidad: Entidad, nuevoEstado: number, motivo: string): void {
-    // Paso 1: Recuperar el registro completo desde el backend
-    this.entidadService.getById(entidad.codigo!.toString()).subscribe({
-      next: (entidadCompleta) => {
-        if (!entidadCompleta) {
-          this.snackBar.open('No se pudo recuperar la entidad', 'Cerrar', { duration: 5000 });
-          return;
-        }
-
-        // 🆕 Guardar estado anterior para auditoría
-        const estadoAnterior = {
-          codigo: entidadCompleta.idEstado || 0,
-          nombre: this.obtenerNombreEstado(entidadCompleta.idEstado),
-        };
-
-        // Paso 2: Modificar SOLO el campo idEstado
-        entidadCompleta.idEstado = nuevoEstado;
-
-        // Paso 2.5: Eliminar campos de metadata que el backend maneja automáticamente
-        const entidadParaBackend = this.prepararEntidadParaBackend(entidadCompleta);
-
-        // Paso 3: Enviar TODO el registro con el servicio update() existente
-        this.entidadService.update(entidadParaBackend).subscribe({
-          next: (entidadActualizada) => {
-            // Actualizar el estado en la lista local
-            const entidadesActuales = this.entidades();
-            const index = entidadesActuales.findIndex((e) => e.codigo === entidad.codigo);
-
-            if (index !== -1) {
-              entidadesActuales[index].idEstado = nuevoEstado;
-              this.entidades.set([...entidadesActuales]);
-
-              // Actualizar también el dataSource
-              const dataActual = this.dataSource.data;
-              const dataIndex = dataActual.findIndex((e) => e.codigo === entidad.codigo);
-              if (dataIndex !== -1) {
-                dataActual[dataIndex].idEstado = nuevoEstado;
-                this.dataSource.data = [...dataActual];
-              }
+    this.entidadService
+      .cambiarEstadoManual(entidad.codigo!, { idEstado: nuevoEstado, motivo, usuario: usuarioSesion() })
+      .subscribe({
+        next: () => {
+          const entidadesActuales = this.entidades();
+          const index = entidadesActuales.findIndex((e) => e.codigo === entidad.codigo);
+          if (index !== -1) {
+            entidadesActuales[index].idEstado = nuevoEstado;
+            this.entidades.set([...entidadesActuales]);
+            const dataActual = this.dataSource.data;
+            const dataIndex = dataActual.findIndex((e) => e.codigo === entidad.codigo);
+            if (dataIndex !== -1) {
+              dataActual[dataIndex].idEstado = nuevoEstado;
+              this.dataSource.data = [...dataActual];
             }
-
-            // 🆕 AUDITORÍA: Registrar el cambio de estado
-            this.registrarCambioEstadoEnAuditoria(entidad, estadoAnterior, nuevoEstado, motivo);
-
-            // Obtener el nombre del estado para el mensaje
-            const estadoObj = this.estadosParticipesOptions().find((e) => e.codigoExterno === nuevoEstado);
-            const estadoTexto = estadoObj?.nombre || 'Estado ' + nuevoEstado;
-
-            this.snackBar.open(`Estado cambiado a ${estadoTexto} exitosamente`, 'Cerrar', {
-              duration: 3000,
-            });
-          },
-          error: (error) => {
-            const mensaje = error?.mensaje || 'Error al actualizar el estado de la entidad';
-            this.snackBar.open(mensaje, 'Cerrar', { duration: 5000 });
-          },
-        });
-      },
-      error: (error) => {
-        const mensaje = error?.mensaje || 'Error al recuperar la entidad';
-        this.snackBar.open(mensaje, 'Cerrar', { duration: 5000 });
-      },
-    });
+          }
+          const nombre = this.estadosManuales().find((e) => e.codigo === nuevoEstado)?.nombre ?? 'Estado ' + nuevoEstado;
+          this.snackBar.open(`Estado cambiado a ${nombre}`, 'Cerrar', { duration: 3500 });
+        },
+        error: (mensaje: string) => this.snackBar.open(mensaje, 'Cerrar', { duration: 8000, panelClass: ['error-snackbar'] }),
+      });
   }
 
-  /**
-   * 🆕 Registra el cambio de estado en el sistema de auditoría.
-   * Se ejecuta de forma no bloqueante para no afectar la experiencia del usuario.
-   *
-   * @param entidad Entidad modificada
-   * @param estadoAnterior Estado anterior (código + nombre)
-   * @param nuevoEstadoCodigo Código del nuevo estado
-   * @param motivo Motivo del cambio proporcionado por el usuario
-   */
-  private registrarCambioEstadoEnAuditoria(
-    entidad: Entidad,
-    estadoAnterior: { codigo: number; nombre: string },
-    nuevoEstadoCodigo: number,
-    motivo: string
-  ): void {
-    const estadoNuevo = {
-      codigo: nuevoEstadoCodigo,
-      nombre: this.obtenerNombreEstado(nuevoEstadoCodigo),
-    };
-
-    // Construir el registro de auditoría
-    const registroAuditoria = this.auditoriaService.construirRegistroCambioEstado({
-      accion: 'UPDATE', // ← Cambio de estado es una actualización
-      nombreComponente: 'EntidadConsulta', // ← Nombre del componente
-      entidadLogica: 'ENTIDAD', // ← Entidad de negocio
-      idEntidad: entidad.codigo!,
-      estadoAnterior: estadoAnterior,
-      estadoNuevo: estadoNuevo,
-      motivo: motivo,
-      // Los campos opcionales se toman de localStorage automáticamente
-    });
-
-    // Enviar registro de auditoría (no bloqueante)
-    this.auditoriaService.add(registroAuditoria).subscribe({
-      next: () => {
-        // Auditoría registrada exitosamente
-      },
-      error: (err) => {
-        // No mostramos error al usuario, la auditoría falla silenciosamente
-      },
-    });
+  /** «Pasar a cesante»: solo ACTIVO, ACTIVO EN MORA o NUEVO. */
+  puedePasarACesante(entidad: Entidad): boolean {
+    const e = entidad?.idEstado;
+    return e === CodigoEstadoParticipe.ACTIVO || e === CodigoEstadoParticipe.ACTIVO_EN_MORA || e === CodigoEstadoParticipe.NUEVO;
   }
 
-  /**
-   * Prepara la entidad para enviar al backend eliminando campos de metadata.
-   * El backend maneja automáticamente: fechaIngreso, fechaModificacion,
-   * usuarioIngreso, usuarioModificacion, ipIngreso, ipModificacion.
-   *
-   * @param entidad Entidad completa del backend
-   * @returns Entidad sin campos de metadata
-   */
-  private prepararEntidadParaBackend(entidad: Entidad): any {
-    const entidadLimpia = { ...entidad };
+  /** «Reintegrar a activo»: solo CESANTE. */
+  puedeReintegrar(entidad: Entidad): boolean {
+    return entidad?.idEstado === CodigoEstadoParticipe.CESANTE;
+  }
 
-    // Eliminar campos de metadata que el backend maneja automáticamente
-    delete (entidadLimpia as any).fechaIngreso;
-    delete (entidadLimpia as any).fechaModificacion;
-    delete (entidadLimpia as any).usuarioIngreso;
-    delete (entidadLimpia as any).usuarioModificacion;
-    delete (entidadLimpia as any).ipIngreso;
-    delete (entidadLimpia as any).ipModificacion;
+  /** «Registrar fallecimiento»: desde 1, 2, 4, 6, 7, 8 o 9 (no desde 3 ni 5). */
+  puedeRegistrarFallecimiento(entidad: Entidad): boolean {
+    const e = entidad?.idEstado;
+    return (
+      e === CodigoEstadoParticipe.ACTIVO ||
+      e === CodigoEstadoParticipe.CESANTE ||
+      e === CodigoEstadoParticipe.CESANTE_DESAFILIADO ||
+      e === CodigoEstadoParticipe.JUBILADO_APORTANTE ||
+      e === CodigoEstadoParticipe.JUBILADO_PASIVO ||
+      e === CodigoEstadoParticipe.ACTIVO_EN_MORA ||
+      e === CodigoEstadoParticipe.NUEVO
+    );
+  }
 
-    return entidadLimpia;
+  /** Desgravamen y descuentos posteriores al deceso: solo para un partícipe ya registrado como fallecido (5). */
+  esFallecido(entidad: Entidad): boolean {
+    return entidad?.idEstado === CodigoEstadoParticipe.CESANTE_FALLECIDO;
+  }
+
+  desgravamenFallecimiento(entidad: Entidad): void {
+    if (!entidad?.codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(DesgravamenFallecimientoDialogComponent, {
+            width: '820px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+            disableClose: true,
+            data: { idEntidad: entidad.codigo, nombre: entidad.razonSocial ?? '' },
+          })
+          .afterClosed()
+          .subscribe((hecho?: boolean) => {
+            if (hecho) this.snackBar.open('Desgravamen registrado: queda pendiente de la aprobación de contabilidad', 'Cerrar', { duration: 6000 });
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  descuentosPostDeceso(entidad: Entidad): void {
+    if (!entidad?.codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(PostDecesoDialogComponent, {
+            width: '860px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+            disableClose: true,
+            data: { idEntidad: entidad.codigo, nombre: entidad.razonSocial ?? '' },
+          })
+          .afterClosed()
+          .subscribe((hecho?: boolean) => {
+            if (hecho) this.snackBar.open('Devolución registrada: queda pendiente de la aprobación de contabilidad', 'Cerrar', { duration: 6000 });
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  registrarFallecimiento(entidad: Entidad): void {
+    if (!entidad?.codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(RegistrarFallecimientoDialogComponent, {
+            width: '800px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+            disableClose: true,
+            data: { idEntidad: entidad.codigo, nombre: entidad.razonSocial ?? '' },
+          })
+          .afterClosed()
+          .subscribe((hecho?: boolean) => {
+            if (!hecho) return;
+            this.snackBar.open('Fallecimiento registrado', 'Cerrar', { duration: 4000 });
+            this.refrescarEstado(entidad);
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  pasarACesante(entidad: Entidad): void {
+    this.abrirAccionEstado(entidad, 'cesante');
+  }
+
+  reintegrarActivo(entidad: Entidad): void {
+    this.abrirAccionEstado(entidad, 'reintegro');
+  }
+
+  private abrirAccionEstado(entidad: Entidad, modo: 'cesante' | 'reintegro'): void {
+    if (!entidad?.codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_AUDITORIA,
+      () => {
+        this.dialog
+          .open(AccionEstadoParticipeDialogComponent, {
+            width: '680px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+            disableClose: true,
+            data: { modo, idEntidad: entidad.codigo, nombre: entidad.razonSocial ?? '' },
+          })
+          .afterClosed()
+          .subscribe((hecho?: boolean) => {
+            if (!hecho) return;
+            this.snackBar.open(modo === 'cesante' ? 'Partícipe pasado a cesante' : 'Partícipe reintegrado a activo', 'Cerrar', { duration: 4000 });
+            this.refrescarEstado(entidad);
+          });
+      },
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
+  /** Vuelve a leer la entidad y pone su estado nuevo en la tabla. */
+  private refrescarEstado(entidad: Entidad): void {
+    this.entidadService.getById(String(entidad.codigo)).subscribe((actual) => {
+      if (!actual) return;
+      const lista = this.entidades();
+      const i = lista.findIndex((e) => e.codigo === entidad.codigo);
+      if (i !== -1) {
+        lista[i].idEstado = actual.idEstado;
+        this.entidades.set([...lista]);
+      }
+      const data = this.dataSource.data;
+      const j = data.findIndex((e) => e.codigo === entidad.codigo);
+      if (j !== -1) {
+        data[j].idEstado = actual.idEstado;
+        this.dataSource.data = [...data];
+      }
+    });
   }
 
   /**

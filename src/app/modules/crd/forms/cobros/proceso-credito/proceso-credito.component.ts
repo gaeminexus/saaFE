@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { avisarPagoRetroactivo } from '../../../dialog/pagos/aviso-pago-retroactivo-dialog.component';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { MotivoDialogComponent, MotivoDialogData } from '../../../../../shared/components/motivo-dialog/motivo-dialog.component';
@@ -164,6 +165,7 @@ export class ProcesoCreditoComponent {
         if ((resp.resultado.provisionReversada ?? 0) > 0) extras.push(`provisión reversada ${this.formatMoneda(resp.resultado.provisionReversada)}`);
         const sufijo = extras.length ? ` (${extras.join(', ')})` : '';
         this.snackBar.open((resp.resultado.mensaje || 'Cobro procesado.') + sufijo, 'Cerrar', { duration: 7000 });
+        avisarPagoRetroactivo(this.dialog, resp.resultado.avisosPagoRetroactivo);
       } else {
         this.snackBar.open(
           `No se aplicó: ${resp.resultado.mensaje || 'el cobro quedó rechazado automáticamente (el monto ya no coincide con el préstamo).'}`,

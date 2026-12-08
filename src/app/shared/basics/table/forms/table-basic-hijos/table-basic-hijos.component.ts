@@ -651,6 +651,12 @@ export class TableBasicHijosComponent implements OnInit, OnChanges, AfterViewIni
       }
     }
 
+    // Los servicios lanzan el CUERPO del error (`{ mensaje }`), no la HttpErrorResponse: ahí ningún caso de arriba
+    // acierta y quedaba el texto genérico, escondiendo el mensaje real del backend.
+    if (mensajeError === mensajeGenerico && error) {
+      mensajeError = mensajeDeError(error, mensajeGenerico);
+    }
+
     // Extraer código HTTP del error
     const codigoHttp = error?.status || 500;
 

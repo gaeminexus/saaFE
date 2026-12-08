@@ -87,4 +87,5 @@ export const CAMPOS_PRESTAMO_CANCELADO: CampoPrestamoCancelado[] = [
   { clave: 'valorSustitucion', encabezado: 'Valor de sustitución', tipo: 'monto', grupo: 'Préstamo nuevo' },
   { clave: 'observacionOperacionFinal', encabezado: 'Observación', tipo: 'texto', grupo: 'Operación final' },
   { clave: 'observacionReporte', encabezado: 'Advertencia', tipo: 'texto', grupo: 'Cancelación' },
+  { clave: 'capitalOperacionFinal', encabezado: 'Capital operación final', tipo: 'monto', grupo: 'Operación final' },
 ];

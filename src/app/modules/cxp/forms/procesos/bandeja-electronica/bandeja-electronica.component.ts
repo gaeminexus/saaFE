@@ -81,6 +81,7 @@ export class BandejaElectronicaComponent implements OnInit {
   documentoCxpPendiente: DocumentoCxp | null = null;
   /** N-8 (b2): centro elegido al registrar; se reenvía si el registro sigue por `crearProductosYRegistrar`. */
   private centroCostoPendiente: number | null = null;
+  private sustentoPendiente: string | null = null;
   productosNuevos: ProductoNuevo[] = [];
   gruposProducto: GrupoProducto[] = [];
 
@@ -351,25 +352,28 @@ export class BandejaElectronicaComponent implements OnInit {
         titulo: 'Registrar en BD',
         aviso: `¿Registrar en BD el documento ${detalle.documento.serieComprobante}?`,
         textoConfirmar: 'Registrar',
+        conSustento: true,
       },
     }).afterClosed().subscribe((res: CentroCostoDialogResult | null) => {
-      if (res) this.registrarBDConCentro(detalle, idUsuario, res.idCentroCosto);
+      if (res) this.registrarBDConCentro(detalle, idUsuario, res.idCentroCosto, res.codigoSustento ?? null);
     });
   }
 
-  private registrarBDConCentro(detalle: DetalleCargaTxt, idUsuario: number, idCentroCosto: number | null): void {
+  private registrarBDConCentro(detalle: DetalleCargaTxt, idUsuario: number, idCentroCosto: number | null, codigoSustento: string | null = null): void {
     this.procesando.set(true);
     const idDocumentoCxp = detalle.documento.id;
     this.processService.registrarBD(idDocumentoCxp, {
       idEmpresa: this.idEmpresa,
       idUsuario: idUsuario,
       ...(idCentroCosto != null ? { idCentroCosto } : {}),
+      ...(codigoSustento ? { codigoSustento } : {}),
     }).subscribe({
       next: (resp) => {
         this.procesando.set(false);
         if (resp?.requiereProductos) {
           this.documentoCxpPendiente = detalle.documento;
           this.centroCostoPendiente = idCentroCosto;
+          this.sustentoPendiente = codigoSustento;
           this.productosNuevos = (resp.productosNuevos || []).map((p: ProductoNuevo) => ({ ...p, idGrupo: undefined }));
           this.requiereProductos.set(true);
           this.processService.getGruposProducto().subscribe({
@@ -401,12 +405,14 @@ export class BandejaElectronicaComponent implements OnInit {
       idUsuario: idUsuario,
       productosConGrupo: this.productosNuevos,
       ...(this.centroCostoPendiente != null ? { idCentroCosto: this.centroCostoPendiente } : {}),
+      ...(this.sustentoPendiente ? { codigoSustento: this.sustentoPendiente } : {}),
     }).subscribe({
       next: (resp) => {
         this.procesando.set(false);
         this.requiereProductos.set(false);
         this.documentoCxpPendiente = null;
         this.centroCostoPendiente = null;
+        this.sustentoPendiente = null;
         this.mostrarExito(`Registrado: ${resp?.mensaje || 'OK'}`);
         this.recargarDetalle();
       },

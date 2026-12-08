@@ -128,6 +128,8 @@ export class CargaDocumentosService {
     observacionAdicional?: string;
     /** N-8 (b2): centro de costo del documento (activo, de movimiento). Va en el cuerpo como `idCentroCosto`. */
     idCentroCosto?: number;
+    /** Sustento tributario (ATS Tabla 5, 2 dígitos). Opcional; el BE lo exige si el centro tiene códigos configurados. */
+    codigoSustento?: string;
   }): Observable<any> {
     return this.http.post<any>(`${PROCESS_URL}/registrarBD/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions).pipe(catchError(this.handleError));
   }
@@ -169,6 +171,8 @@ export class CargaDocumentosService {
     productosConGrupo: ProductoNuevo[];
     /** N-8 (b2): el mismo centro de costo que se eligió al registrar (si se eligió). */
     idCentroCosto?: number;
+    /** El mismo sustento que se eligió al registrar (si se eligió). */
+    codigoSustento?: string;
   }): Observable<any> {
     return this.http.post<any>(`${PROCESS_URL}/crearProductosYRegistrar/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions).pipe(catchError(this.handleError));
   }

@@ -173,6 +173,52 @@ export class MenucreditosComponent {
       ],
     },
     {
+      // Módulo de solicitudes (separado del préstamo). Con saa.crd.solicitudesSeparadas apagada, las pantallas muestran el aviso.
+      // Los permisos son los de «Préstamos» hasta que se creen los propios del módulo.
+      displayName: 'Solicitudes',
+      iconName: 'request_page',
+      idPermiso: Permisos.CRD_PRESTAMOS,
+      route: '/menucreditos/solicitud-edit',
+      children: [
+        {
+          displayName: 'Ingreso',
+          iconName: 'note_add',
+          idPermiso: Permisos.CRD_PRESTAMOS_INGRESO,
+          route: '/menucreditos/solicitud-edit',
+        },
+        {
+          displayName: 'Aprobación',
+          iconName: 'fact_check',
+          idPermiso: Permisos.CRD_PRESTAMOS_INGRESO,
+          route: '/menucreditos/solicitud-bandeja',
+        },
+        {
+          displayName: 'Comité',
+          iconName: 'co_present',
+          idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,
+          route: '/menucreditos/solicitud-comite',
+        },
+        {
+          displayName: 'Sesiones de comité',
+          iconName: 'groups',
+          idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,
+          route: '/menucreditos/sesion-comite',
+        },
+        {
+          displayName: 'Consulta',
+          iconName: 'manage_search',
+          idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,
+          route: '/menucreditos/solicitud-consulta',
+        },
+        {
+          displayName: 'Dash',
+          iconName: 'monitoring',
+          idPermiso: Permisos.CRD_PRESTAMOS_DASH,
+          route: '/menucreditos/solicitud-dash',
+        },
+      ],
+    },
+    {
       displayName: 'Prestamos',
       iconName: 'account_balance',
       idPermiso: Permisos.CRD_PRESTAMOS,
@@ -189,6 +235,13 @@ export class MenucreditosComponent {
           iconName: 'app_registration',
           idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA,
           route: '/menucreditos/prestamo-consulta',
+        },
+        {
+          // 13 caracteres: el menú lateral corta a 24. Faltante del desgravamen por fallecimiento.
+          displayName: 'CxC herederos',
+          iconName: 'family_restroom',
+          idPermiso: Permisos.CRD_AUDITORIA,
+          route: '/menucreditos/cuentas-herederos',
         },
         {
           displayName: 'Dash',

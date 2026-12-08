@@ -1080,6 +1080,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       idProductoIntermediario: opciones.esIntermediario ? (opciones.idProductoIntermediario ?? undefined) : undefined,
       observacionAdicional: opciones.observacionAdicional || undefined,
       ...(opciones.idCentroCosto != null ? { idCentroCosto: opciones.idCentroCosto } : {}),
+      ...(opciones.codigoSustento ? { codigoSustento: opciones.codigoSustento } : {}),
     }).subscribe({
       next: (resp) => {
         this.procesando.set(false);

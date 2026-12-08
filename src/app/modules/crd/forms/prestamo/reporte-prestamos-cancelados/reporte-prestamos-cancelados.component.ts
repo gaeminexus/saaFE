@@ -109,7 +109,7 @@ export class ReportePrestamosCanceladosComponent implements OnInit {
   displayedColumns = [
     'fechaCancelacion', 'numeroOperacion', 'cedula', 'nombreSocio', 'producto', 'estado', 'formaDescripcion',
     'canal', 'montoSolicitado', 'totalPagado', 'totalCapitalPagado', 'totalInteresPagado', 'totalMoraPagada',
-    'valorCondonado', 'prestamoNuevo', 'acciones',
+    'valorCondonado', 'capitalOperacionFinal', 'prestamoNuevo', 'acciones',
   ];
 
   dataSource = new MatTableDataSource<PrestamoCanceladoFila>([]);
@@ -266,7 +266,7 @@ export class ReportePrestamosCanceladosComponent implements OnInit {
   }
 
   /**
-   * CSV del §6: las 56 columnas de §5 en su orden, sin filas previas, delimitador ';'.
+   * CSV del §6: las 57 columnas de §5 en su orden, sin filas previas, delimitador ';'.
    * Los valores se convierten a texto aquí porque `ExportService.formatCSVValue` escribe los números con
    * punto decimal: Double → coma decimal, 2 decimales, sin separador de miles; Long → sin decimales; null → ''.
    */

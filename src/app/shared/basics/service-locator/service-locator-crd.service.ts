@@ -349,7 +349,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoContrato;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoContratoService.add(this.reg as TipoContrato));
           }
           case AccionesGrid.EDIT: {
@@ -367,7 +367,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoParticipe;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoParticipeService.add(this.reg as TipoParticipe));
           }
           case AccionesGrid.EDIT: {
@@ -385,7 +385,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoPrestamo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoPrestamoService.add(this.reg as TipoPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -403,7 +403,8 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoRequisitoPrestamo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
+            this.reg.vaAComite = this.reg.vaAComite ?? 0;
             return firstValueFrom(this.tipoRequisitoPrestamoService.add(this.reg as TipoRequisitoPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -421,7 +422,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoCesantia;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoCesantiaService.add(this.reg as TipoCesantia));
           }
           case AccionesGrid.EDIT: {
@@ -439,7 +440,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoCalificacionCredito;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoCalificacionCreditoService.add(this.reg as TipoCalificacionCredito));
           }
           case AccionesGrid.EDIT: {
@@ -457,7 +458,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoAporte;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoAporteService.add(this.reg as TipoAporte));
           }
           case AccionesGrid.EDIT: {
@@ -475,7 +476,13 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoAdjunto;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
+            // Por defecto no es obligatorio en ninguna operación y aplica a todos (el formulario ya los trae; esto cubre un body incompleto).
+            this.reg.obligatorioNuevo = this.reg.obligatorioNuevo ?? 0;
+            this.reg.obligatorioNovacion = this.reg.obligatorioNovacion ?? 0;
+            this.reg.obligatorioReestructuracion = this.reg.obligatorioReestructuracion ?? 0;
+            this.reg.aplicacion = this.reg.aplicacion ?? 'T';
+            this.reg.vaAComite = this.reg.vaAComite ?? 0;
             return firstValueFrom(this.tipoAdjuntoService.add(this.reg as TipoAdjunto));
           }
           case AccionesGrid.EDIT: {
@@ -511,7 +518,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoIdentificacion;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoIdentificacionService.add(this.reg as TipoIdentificacion));
           }
           case AccionesGrid.EDIT: {
@@ -529,7 +536,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoVivienda;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoViviendaService.add(this.reg as TipoVivienda));
           }
           case AccionesGrid.EDIT: {
@@ -548,7 +555,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as MotivoPrestamo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.motivoPrestamoService.add(this.reg as MotivoPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -566,7 +573,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as MetodoPago;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.metodoPagoService.add(this.reg as MetodoPago));
           }
           case AccionesGrid.EDIT: {
@@ -584,7 +591,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as NivelEstudio;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.nivelEstudioService.add(this.reg as NivelEstudio));
           }
           case AccionesGrid.EDIT: {
@@ -602,7 +609,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Profesion;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.profesionService.add(this.reg as Profesion));
           }
           case AccionesGrid.EDIT: {
@@ -639,7 +646,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Adjunto;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.adjuntoService.add(this.reg as Adjunto));
           }
           case AccionesGrid.EDIT: {
@@ -657,7 +664,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Aporte;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.aporteService.add(this.reg as Aporte));
           }
           case AccionesGrid.EDIT: {
@@ -675,7 +682,6 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Auditoria;
-            this.reg.idEstado = 1;
             return firstValueFrom(this.auditoriaService.add(this.reg as Auditoria));
           }
           case AccionesGrid.EDIT: {
@@ -693,7 +699,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as BioProfile;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.bioProfileService.add(this.reg as BioProfile));
           }
           case AccionesGrid.EDIT: {
@@ -711,7 +717,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as BotOpcion;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.botOpcionService.add(this.reg as BotOpcion));
           }
           case AccionesGrid.EDIT: {
@@ -729,7 +735,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as CambioAporte;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.cambioAporteService.add(this.reg as CambioAporte));
           }
           case AccionesGrid.EDIT: {
@@ -765,7 +771,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as CargaArchivo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.cargaArchivoService.add(this.reg as CargaArchivo));
           }
           case AccionesGrid.EDIT: {
@@ -783,7 +789,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Cesantia;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.cesantiaService.add(this.reg as Cesantia));
           }
           case AccionesGrid.EDIT: {
@@ -801,7 +807,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Ciudad;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.ciudadService.add(this.reg as Ciudad));
           }
           case AccionesGrid.EDIT: {
@@ -819,7 +825,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Comentario;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.comentarioService.add(this.reg as Comentario));
           }
           case AccionesGrid.EDIT: {
@@ -855,7 +861,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as CreditoMontoAprobacion;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.creditoMontoAprobacionService.add(this.reg as CreditoMontoAprobacion));
           }
           case AccionesGrid.EDIT: {
@@ -873,7 +879,6 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as CxcKardexParticipe;
-            this.reg.idEstado = 1;
             return firstValueFrom(this.cxcKardexParticipeService.add(this.reg as CxcKardexParticipe));
           }
           case AccionesGrid.EDIT: {
@@ -891,7 +896,6 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as CxcParticipe;
-            this.reg.idEstado = 1;
             return firstValueFrom(this.cxcParticipeService.add(this.reg as CxcParticipe));
           }
           case AccionesGrid.EDIT: {
@@ -909,7 +913,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as DatosPrestamo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.datosPrestamoService.add(this.reg as DatosPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -927,7 +931,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as DetalleCargaArchivo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.detalleCargaArchivoService.add(this.reg as DetalleCargaArchivo));
           }
           case AccionesGrid.EDIT: {
@@ -964,7 +968,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Direccion;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.direccionService.add(this.reg as Direccion));
           }
           case AccionesGrid.EDIT: {
@@ -982,7 +986,6 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as DireccionTrabajo;
-            this.reg.idEstado = 1;
             return firstValueFrom(this.direccionTrabajoService.add(this.reg as DireccionTrabajo));
           }
           case AccionesGrid.EDIT: {
@@ -1000,7 +1003,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as DocumentoCredito;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.documentoCreditoService.add(this.reg as DocumentoCredito));
           }
           case AccionesGrid.EDIT: {
@@ -1038,7 +1041,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Exter;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.exterService.add(this.reg as Exter));
           }
           case AccionesGrid.EDIT: {
@@ -1056,7 +1059,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Filial;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.filialService.add(this.reg as Filial));
           }
           case AccionesGrid.EDIT: {
@@ -1074,7 +1077,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as HistorialSueldo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.historialSueldoService.add(this.reg as HistorialSueldo));
           }
           case AccionesGrid.EDIT: {
@@ -1092,7 +1095,6 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as MoraPrestamo;
-            this.reg.idEstado = 1;
             return firstValueFrom(this.moraPrestamoService.add(this.reg as MoraPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -1111,7 +1113,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as PagoAporte;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.pagoAporteService.add(this.reg as PagoAporte));
           }
           case AccionesGrid.EDIT: {
@@ -1147,7 +1149,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Pais;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.paisService.add(this.reg as Pais));
           }
           case AccionesGrid.EDIT: {
@@ -1165,7 +1167,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Parroquia;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.parroquiaService.add(this.reg as Parroquia));
           }
           case AccionesGrid.EDIT: {
@@ -1201,7 +1203,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as ParticipeXCargaArchivo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.participeXCargaArchivoService.add(this.reg as ParticipeXCargaArchivo));
           }
           case AccionesGrid.EDIT: {
@@ -1219,7 +1221,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as PerfilEconomico;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.perfilEconomicoService.add(this.reg as PerfilEconomico));
           }
           case AccionesGrid.EDIT: {
@@ -1237,7 +1239,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as PersonaNatural;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.personaNaturalService.add(this.reg as PersonaNatural));
           }
           case AccionesGrid.EDIT: {
@@ -1273,7 +1275,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Producto;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.productoService.add(this.reg as Producto));
           }
           case AccionesGrid.EDIT: {
@@ -1291,7 +1293,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as Provincia;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.provinciaService.add(this.reg as Provincia));
           }
           case AccionesGrid.EDIT: {
@@ -1309,7 +1311,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as RelacionPrestamo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.relacionPrestamoService.add(this.reg as RelacionPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -1327,7 +1329,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as RequisitosPrestamo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.requisitosPrestamoService.add(this.reg as RequisitosPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -1345,7 +1347,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TasaPrestamo;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tasaPrestamoService.add(this.reg as TasaPrestamo));
           }
           case AccionesGrid.EDIT: {
@@ -1363,7 +1365,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoHidrocarburifica;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoHidrocarburificaService.add(this.reg as TipoHidrocarburifica));
           }
           case AccionesGrid.EDIT: {
@@ -1381,7 +1383,7 @@ export class ServiceLocatorCrdService {
         switch (proceso) {
           case AccionesGrid.ADD: {
             this.reg = value as TipoPago;
-            this.reg.idEstado = 1;
+            this.reg.estado = 1;
             return firstValueFrom(this.tipoPagoService.add(this.reg as TipoPago));
           }
           case AccionesGrid.EDIT: {
@@ -1442,7 +1444,8 @@ export class ServiceLocatorCrdService {
         return firstValueFrom(this.tipoAporteService.getAll());
       }
       case EntidadesCrd.TIPO_ADJUNTO: {
-        return firstValueFrom(this.tipoAdjuntoService.getAll());
+        // Una fila sin estado se muestra como activa en la grilla de Tipos.
+        return firstValueFrom(this.tipoAdjuntoService.getAll()).then((l) => (l ?? []).map((t) => (t.estado == null ? { ...t, estado: 1 } : t)));
       }
       case EntidadesCrd.TIPO_GENERO: {
         return firstValueFrom(this.tipoGeneroService.getAll());

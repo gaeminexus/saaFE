@@ -958,7 +958,13 @@
                 <mat-card-subtitle>Ejecutar proceso de validación y carga final</mat-card-subtitle>
               </mat-card-header>
               <mat-card-content>
-                @if (archivoYaProcesado()) {
+                @if (procesando() && !archivoYaProcesado()) {
+                  <div class="file-processed-state">
+                    <mat-spinner diameter="40"></mat-spinner>
+                    <h3>Procesando…</h3>
+                    <p>Puede tardar varios minutos. No cierre esta pantalla.</p>
+                  </div>
+                } @else if (archivoYaProcesado()) {
                   <!-- Mensaje de archivo procesado -->
                   <div class="file-processed-state">
                     <mat-icon class="success-icon">check_circle</mat-icon>

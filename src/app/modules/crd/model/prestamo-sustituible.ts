@@ -23,7 +23,8 @@ export interface PrestamoSustituible {
   /** `false` → no se puede usar; `motivo` dice por qué. */
   puede: boolean;
   motivo: string | null;
-  valorSustitucion: number;
-  desglose: { capital: number; interes: number; mora: number; seguros: number };
+  /** El BE solo los llena cuando el préstamo se pudo evaluar (puede=true); si no, vienen null. */
+  valorSustitucion?: number | null;
+  desglose?: { capital: number; interes: number; mora: number; seguros: number } | null;
   productoSugerido: { idProducto: number; nombre: string } | null;
 }

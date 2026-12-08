@@ -3,12 +3,16 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import { MotivoDialogComponent, MotivoDialogData } from '../../../../../shared/components/motivo-dialog/motivo-dialog.component';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { NOMBRE_DESTINO_EXCESO, FilaDsflPendiente, RegistroDsfl } from '../../../model/fallecimiento';
+import { FallecimientoService } from '../../../service/fallecimiento.service';
+import { CphdService } from '../../../service/cphd.service';
+import { DetalleCuentaHerederos, FilaMovimientoPendiente, MovimientoCuentaHerederos, NOMBRE_TIPO_MOVIMIENTO_CPHD } from '../../../model/fallecimiento';
 import { RecepcionValorSeguro } from '../../../model/recepcion-valor-seguro';
 import { RecepcionValorSeguroService } from '../../../service/recepcion-valor-seguro.service';
 import { nombreTipoOperacionCobro } from '../../../model/cobros/catalogos-cobro';
@@ -39,6 +43,8 @@ import { CobroPetroPaso1Component } from '../../archivos-petro/carga/detalle-con
 export class BandejaContabilidadComponent {
   private cobros = inject(CobroCreditoService);
   private recepcionesSeguro = inject(RecepcionValorSeguroService);
+  private fallecimiento = inject(FallecimientoService);
+  private cphd = inject(CphdService);
   private funcionesDatos = inject(FuncionesDatosService);
   private snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
@@ -57,6 +63,20 @@ export class BandejaContabilidadComponent {
   recepcionesPorId = signal<Map<number, RecepcionValorSeguro>>(new Map());
   errorRecepciones = signal(false);
 
+  /** Registros de fallecimiento (DSFL) pendientes, por código. `errorFallecimiento`: la consulta falló. */
+  dsflPorId = signal<Map<number, FilaDsflPendiente>>(new Map());
+  errorFallecimiento = signal(false);
+
+  /** Movimientos de las cuentas por cobrar a herederos (CPHD) pendientes de aprobar, por código de movimiento. */
+  movPorId = signal<Map<number, FilaMovimientoPendiente>>(new Map());
+  detalleMov = signal<MovimientoCuentaHerederos | null>(null);
+  cargandoMov = signal(false);
+  errorMov = signal<string | null>(null);
+  readonly tipoMovimientoCphd = NOMBRE_TIPO_MOVIMIENTO_CPHD;
+  detalleDsfl = signal<RegistroDsfl | null>(null);
+  cargandoDsfl = signal(false);
+  errorDsfl = signal<string | null>(null);
+
   readonly nombreTipoOperacionCobro = nombreTipoOperacionCobro;
 
   totalPendientes = computed(() => this.filas().length);
@@ -72,7 +92,10 @@ export class BandejaContabilidadComponent {
     forkJoin({
       filas: this.cobros.bandejaAprobacion(),
       recepciones: this.recepcionesSeguro.pendientes(),
-    }).subscribe(({ filas, recepciones }) => {
+      // `null` = la consulta falló (por ejemplo, la propiedad del BE apagada): se avisa, no se hace pasar por «no hay».
+      fallecimientos: this.fallecimiento.pendientes().pipe(catchError(() => of(null))),
+      cuentasHerederos: this.cphd.pendientes().pipe(catchError(() => of(null))),
+    }).subscribe(({ filas, recepciones, fallecimientos, cuentasHerederos }) => {
       this.cargando.set(false);
       // `null` = la consulta falló: se avisa, no se hace pasar por «no hay pendientes».
       this.errorRecepciones.set(recepciones === null);
@@ -85,7 +108,26 @@ export class BandejaContabilidadComponent {
         usuarioRegistro: r.usuarioRegistro ?? '',
         fechaRegistro: r.fechaRegistro ?? r.fecha,
       }));
-      this.filas.set([...filas, ...filasRecepcion]);
+      this.errorFallecimiento.set(fallecimientos === null);
+      this.dsflPorId.set(new Map((fallecimientos ?? []).map((f) => [f.id, f])));
+      const filasFallecimiento: FilaBandejaAprobacion[] = (fallecimientos ?? []).map((f) => ({
+        tipo: 'FALLECIMIENTO',
+        id: f.id,
+        descripcion: `${f.tipoRegistro === 1 ? 'Desgravamen' : 'Devolución post-deceso'} — ${f.nombreParticipe ?? '—'}`,
+        valor: f.valor ?? 0,
+        usuarioRegistro: f.usuarioRegistro ?? '',
+        fechaRegistro: f.fechaRegistro as FilaBandejaAprobacion['fechaRegistro'],
+      }));
+      this.movPorId.set(new Map((cuentasHerederos ?? []).map((m) => [m.id, m])));
+      const filasHerederos: FilaBandejaAprobacion[] = (cuentasHerederos ?? []).map((m) => ({
+        tipo: 'CUENTA_HEREDEROS',
+        id: m.id,
+        descripcion: `${NOMBRE_TIPO_MOVIMIENTO_CPHD[m.tipoMovimiento] ?? m.tipo} — ${m.nombreParticipe ?? '—'}`,
+        valor: m.valor ?? 0,
+        usuarioRegistro: m.usuarioRegistro ?? '',
+        fechaRegistro: m.fechaRegistro as FilaBandejaAprobacion['fechaRegistro'],
+      }));
+      this.filas.set([...filas, ...filasRecepcion, ...filasFallecimiento, ...filasHerederos]);
     });
   }
 
@@ -96,7 +138,7 @@ export class BandejaContabilidadComponent {
   }
 
   etiquetaTipo(tipo: FilaBandejaAprobacion['tipo']): string {
-    return tipo === 'CARGA_PETRO' ? 'Carga Petro' : tipo === 'RECEPCION_SEGURO' ? 'Seguro' : 'Cobro';
+    return tipo === 'CARGA_PETRO' ? 'Carga Petro' : tipo === 'RECEPCION_SEGURO' ? 'Seguro' : tipo === 'FALLECIMIENTO' ? 'Fallecimiento' : tipo === 'CUENTA_HEREDEROS' ? 'Herederos' : 'Cobro';
   }
 
   seleccionar(fila: FilaBandejaAprobacion): void {
@@ -106,6 +148,42 @@ export class BandejaContabilidadComponent {
 
     // El detalle de una recepción de seguro ya viene completo en la lista de pendientes.
     if (fila.tipo === 'RECEPCION_SEGURO') return;
+
+    if (fila.tipo === 'CUENTA_HEREDEROS') {
+      this.detalleMov.set(null);
+      this.errorMov.set(null);
+      const m = this.movPorId().get(fila.id);
+      if (!m) return;
+      this.cargandoMov.set(true);
+      this.cphd.getId(m.idCuenta).subscribe({
+        next: (d: DetalleCuentaHerederos) => {
+          this.cargandoMov.set(false);
+          if (this.filaSeleccionada() === fila) this.detalleMov.set((d.movimientos ?? []).find((x) => x.codigo === fila.id) ?? null);
+        },
+        error: (mensaje: string) => {
+          this.cargandoMov.set(false);
+          this.errorMov.set(mensaje);
+        },
+      });
+      return;
+    }
+
+    if (fila.tipo === 'FALLECIMIENTO') {
+      this.detalleDsfl.set(null);
+      this.errorDsfl.set(null);
+      this.cargandoDsfl.set(true);
+      this.fallecimiento.getId(fila.id).subscribe({
+        next: (r) => {
+          this.cargandoDsfl.set(false);
+          if (this.filaSeleccionada() === fila) this.detalleDsfl.set(r);
+        },
+        error: (mensaje: string) => {
+          this.cargandoDsfl.set(false);
+          this.errorDsfl.set(mensaje);
+        },
+      });
+      return;
+    }
 
     if (fila.tipo === 'CARGA_PETRO') {
       // Detalle y acciones (transferencias, confirmar recepción, reversar) los resuelve el propio
@@ -132,6 +210,141 @@ export class BandejaContabilidadComponent {
     if (linea.prestamo) return `Préstamo #${linea.prestamo.idAsoprep ?? linea.prestamo.codigo}`;
     if (linea.tipoAporte) return linea.tipoAporte.nombre;
     return '—';
+  }
+
+  /** Registro de fallecimiento de la fila seleccionada, o `null` si la fila es de otro tipo. */
+  dsflSeleccionado(): FilaDsflPendiente | null {
+    const fila = this.filaSeleccionada();
+    return fila?.tipo === 'FALLECIMIENTO' ? this.dsflPorId().get(fila.id) ?? null : null;
+  }
+
+  nombreDestinoExceso(d: string | null): string {
+    return d ? (NOMBRE_DESTINO_EXCESO[d] ?? d) : '—';
+  }
+
+  /** Movimiento de cuenta por cobrar a herederos de la fila seleccionada. */
+  movSeleccionado(): FilaMovimientoPendiente | null {
+    const fila = this.filaSeleccionada();
+    return fila?.tipo === 'CUENTA_HEREDEROS' ? this.movPorId().get(fila.id) ?? null : null;
+  }
+
+  aprobarMovimiento(): void {
+    const fila = this.filaSeleccionada();
+    if (!fila || fila.tipo !== 'CUENTA_HEREDEROS' || this.procesando()) return;
+    this.procesando.set(true);
+    this.cphd.aprobarMovimiento(fila.id, usuarioSesion()).subscribe({
+      next: () => {
+        this.procesando.set(false);
+        this.snackBar.open('Movimiento aprobado.', 'Cerrar', { duration: 5000 });
+        this.cargar();
+      },
+      error: (mensaje: string) => {
+        this.procesando.set(false);
+        this.snackBar.open(mensaje, 'Cerrar', { duration: 15000 });
+      },
+    });
+  }
+
+  rechazarMovimiento(): void {
+    this.decidirMovimiento('rechazar');
+  }
+
+  anularMovimiento(): void {
+    this.decidirMovimiento('anular');
+  }
+
+  private decidirMovimiento(accion: 'rechazar' | 'anular'): void {
+    const fila = this.filaSeleccionada();
+    if (!fila || fila.tipo !== 'CUENTA_HEREDEROS' || this.procesando()) return;
+    const rechazar = accion === 'rechazar';
+    const data: MotivoDialogData = {
+      titulo: rechazar ? 'Rechazar movimiento de la cuenta por cobrar' : 'Anular movimiento de la cuenta por cobrar',
+      advertencia: rechazar
+        ? 'El movimiento queda rechazado y no mueve nada. Indique por qué se rechaza.'
+        : 'El movimiento queda anulado. Indique por qué se anula.',
+      textoConfirmar: rechazar ? 'Rechazar' : 'Anular',
+    };
+    this.dialog
+      .open(MotivoDialogComponent, { width: '480px', data })
+      .afterClosed()
+      .subscribe((motivo?: string | null) => {
+        if (!motivo) return;
+        this.procesando.set(true);
+        const llamada = rechazar
+          ? this.cphd.rechazarMovimiento(fila.id, usuarioSesion(), motivo)
+          : this.cphd.anularMovimiento(fila.id, usuarioSesion(), motivo);
+        llamada.subscribe({
+          next: () => {
+            this.procesando.set(false);
+            this.snackBar.open(rechazar ? 'Movimiento rechazado.' : 'Movimiento anulado.', 'Cerrar', { duration: 4000 });
+            this.cargar();
+          },
+          error: (mensaje: string) => {
+            this.procesando.set(false);
+            this.snackBar.open(mensaje, 'Cerrar', { duration: 12000 });
+          },
+        });
+      });
+  }
+
+  aprobarFallecimiento(): void {
+    const fila = this.filaSeleccionada();
+    if (!fila || fila.tipo !== 'FALLECIMIENTO' || this.procesando()) return;
+    this.procesando.set(true);
+    this.fallecimiento.aprobar(fila.id, usuarioSesion()).subscribe({
+      next: () => {
+        this.procesando.set(false);
+        this.snackBar.open('Registro aprobado.', 'Cerrar', { duration: 5000 });
+        this.cargar();
+      },
+      // Texto del BE tal cual (REGISTRO_DESACTUALIZADO, FLUJO_NO_DISPONIBLE, COBRO_NO_PROCESADO…).
+      error: (mensaje: string) => {
+        this.procesando.set(false);
+        this.snackBar.open(mensaje, 'Cerrar', { duration: 15000 });
+      },
+    });
+  }
+
+  rechazarFallecimiento(): void {
+    this.decidirFallecimiento('rechazar');
+  }
+
+  anularFallecimiento(): void {
+    this.decidirFallecimiento('anular');
+  }
+
+  private decidirFallecimiento(accion: 'rechazar' | 'anular'): void {
+    const fila = this.filaSeleccionada();
+    if (!fila || fila.tipo !== 'FALLECIMIENTO' || this.procesando()) return;
+    const rechazar = accion === 'rechazar';
+    const data: MotivoDialogData = {
+      titulo: rechazar ? 'Rechazar registro de fallecimiento' : 'Anular registro de fallecimiento',
+      advertencia: rechazar
+        ? 'El registro queda rechazado y no mueve nada. Indique por qué se rechaza.'
+        : 'El registro queda anulado. Indique por qué se anula.',
+      textoConfirmar: rechazar ? 'Rechazar' : 'Anular',
+    };
+    this.dialog
+      .open(MotivoDialogComponent, { width: '480px', data })
+      .afterClosed()
+      .subscribe((motivo?: string | null) => {
+        if (!motivo) return;
+        this.procesando.set(true);
+        const llamada = rechazar
+          ? this.fallecimiento.rechazar(fila.id, usuarioSesion(), motivo)
+          : this.fallecimiento.anular(fila.id, usuarioSesion(), motivo);
+        llamada.subscribe({
+          next: () => {
+            this.procesando.set(false);
+            this.snackBar.open(rechazar ? 'Registro rechazado.' : 'Registro anulado.', 'Cerrar', { duration: 4000 });
+            this.cargar();
+          },
+          error: (mensaje: string) => {
+            this.procesando.set(false);
+            this.snackBar.open(mensaje, 'Cerrar', { duration: 12000 });
+          },
+        });
+      });
   }
 
   aprobarRecepcion(): void {

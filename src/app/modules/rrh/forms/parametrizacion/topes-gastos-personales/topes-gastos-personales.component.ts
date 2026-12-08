@@ -23,6 +23,7 @@ import {
 } from '../utiles-parametrizacion';
 import { opcionesAviso } from '../../comunes/avisos';
 import { InlineAutocompleteComponent } from '../../comunes/inline-autocomplete/inline-autocomplete.component';
+import { sinAdornos } from '../../comunes/cuerpo-entidad';
 
 /**
  * Topes de gastos personales deducibles según cargas familiares (RHH.TPGP).
@@ -150,8 +151,9 @@ export class TopesGastosPersonalesComponent implements OnInit {
       filter: false,
       fSize: 'em-1',
       row_size: 's08',
-      onBeforeSave: (datos: any) => ({
-        ...datos,
+      // `topeCalculado` y `rebajaCalculada` son columnas de la tabla, no de la entidad: no viajan.
+      onBeforeSave: ({ topeCalculado, rebajaCalculada, ...datos }: any) => ({
+        ...sinAdornos<any>(datos),
         empresa: referenciaEmpresa(),
         anio: this.anio(),
         estado: extraerCodigo(datos.estado),
