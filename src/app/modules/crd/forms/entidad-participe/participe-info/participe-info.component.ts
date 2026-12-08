@@ -506,9 +506,13 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       ...formValue,
       // Los objetos ya vienen completos del formulario, no necesitamos reconstruirlos
       filial: formValue.filial || undefined,
-      tipoHidrocarburifica: formValue.tipoHidrocarburifica || undefined,
-      TipoIdentificacion: formValue.TipoIdentificacion || undefined,
-      TipoVivienda: formValue.TipoVivienda || undefined,
+      // Solo el código: `TipoHidrocarburifica` expone su `Entidad` anidada como `codigoEntidad` (getter del BE), con
+      // fechas no-ISO; reenviarla rompe Jackson en POST/PUT /entd con «Not able to deserialize data provided.».
+      // El BE resuelve el @ManyToOne solo con el `codigo` (ver prepararDatosEntidad de entidad-participe-info).
+      tipoHidrocarburifica: formValue.tipoHidrocarburifica?.codigo != null ? ({ codigo: formValue.tipoHidrocarburifica.codigo } as any) : undefined,
+      // Los controles se llaman en minúscula; las claves «TipoIdentificacion»/«TipoVivienda» (T mayúscula) no existen en el BE.
+      tipoIdentificacion: formValue.tipoIdentificacion || undefined,
+      tipoVivienda: formValue.tipoVivienda || undefined,
       // Convertir fechas al formato yyyy-MM-dd HH:mm:ss usando el servicio centralizado
       fechaNacimiento: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaNacimiento) as any,
       sexo: formValue.sexo || null,
