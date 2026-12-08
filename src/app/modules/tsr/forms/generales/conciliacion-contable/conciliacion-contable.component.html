@@ -135,6 +135,15 @@
             {{ fila.totalPendientesExtracto }} pendiente(s) extracto · {{ fila.totalPendientesAsiento }} pendiente(s) contabilidad
           </span>
           }
+          @if ((fila.totalGruposAjuste ?? 0) > 0) {
+          <span class="cuenta-resumen-auditoria">
+            <span class="badge-ajuste">AJUSTE</span>
+            {{ fila.totalGruposAjuste }} grupo(s) de ajuste · {{ fila.totalLineasAjuste ?? 0 }} línea(s)
+          </span>
+          }
+          @for (aviso of fila.avisosAjuste ?? []; track $index) {
+          <span class="aviso-info"><mat-icon>info</mat-icon>{{ aviso }}</span>
+          }
         </div>
         <span class="badge" [ngClass]="estadoResumenClase(fila)">{{ estadoResumenTexto(fila) }}</span>
         <button
@@ -413,6 +422,16 @@
           </ng-container>
           }
         </button>
+        <button
+          mat-stroked-button
+          color="primary"
+          [disabled]="!puedeConciliarAjuste || isConciliando"
+          matTooltip="Concilia líneas de contabilidad sin fila de extracto. Seleccione solo líneas de contabilidad."
+          (click)="conciliarComoAjuste()"
+        >
+          <mat-icon>tune</mat-icon>
+          Conciliar como ajuste
+        </button>
       </div>
     </mat-card-content>
   </mat-card>
@@ -426,7 +445,14 @@
       <div class="grupo-item">
         <div class="grupo-resumen" (click)="toggleExpandirGrupo(grupo)">
           <mat-icon>{{ grupoExpandido === grupo.codigo ? 'expand_less' : 'expand_more' }}</mat-icon>
-          <span class="grupo-valor">${{ grupo.valorExtracto | number : '1.2-2' }}</span>
+          <span class="grupo-valor">${{ valorGrupo(grupo) | number : '1.2-2' }}</span>
+          @if (esAjuste(grupo)) {
+          <span class="badge-ajuste" [matTooltip]="textoAjuste(grupo)">AJUSTE</span>
+          <span class="grupo-ajuste-texto" [matTooltip]="textoAjuste(grupo)">
+            {{ grupo.motivoAjuste }}
+            @if (grupo.referenciaAjuste) { · Ref.: {{ grupo.referenciaAjuste }} }
+          </span>
+          }
           <span class="grupo-fechas">
             {{ formatearSoloFecha(grupo.fechaMinima) }} - {{ formatearSoloFecha(grupo.fechaMaxima) }}
           </span>

@@ -45,6 +45,18 @@
       @if (successMsg()) {
         <div class="aviso aviso-exito">{{ successMsg() }}</div>
       }
+      @for (aviso of avisosCierre(); track $index) {
+        <div class="aviso aviso-info"><mat-icon>info</mat-icon>{{ aviso }}</div>
+      }
+      @if (gruposAjusteCierre().length > 0) {
+        <div class="aviso aviso-info">
+          <mat-icon>tune</mat-icon>
+          Grupos de ajuste del período: {{ gruposAjusteCierre().length }}
+          @for (g of gruposAjusteCierre(); track g.idGrupo) {
+            <span class="ajuste-item">· #{{ g.idGrupo }}: {{ g.motivo }} (Ref.: {{ g.referencia }})</span>
+          }
+        </div>
+      }
     </mat-card-content>
   </mat-card>
 
@@ -127,6 +139,9 @@
   }
 
   @if (preparado(); as prep) {
+    @for (aviso of prep.avisos ?? []; track $index) {
+      <div class="aviso aviso-info"><mat-icon>info</mat-icon>{{ aviso }}</div>
+    }
     <mat-accordion multi class="secciones">
 
       <!-- Bloque 1: conciliados del mes (informativo) — arranca CONTRAÍDA -->
@@ -152,6 +167,17 @@
               <ng-container matColumnDef="idGrupo">
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>Grupo</th>
                 <td mat-cell *matCellDef="let r">{{ r.idGrupo }}</td>
+              </ng-container>
+              <ng-container matColumnDef="tipo">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header="tipoGrupo">Tipo</th>
+                <td mat-cell *matCellDef="let r">
+                  @if (esAjuste(r)) {
+                    <span class="badge-ajuste" [matTooltip]="textoAjuste(r)">AJUSTE</span>
+                    <span class="ajuste-detalle" [matTooltip]="textoAjuste(r)">{{ r.motivo }} · Ref.: {{ r.referencia }}</span>
+                  } @else {
+                    —
+                  }
+                </td>
               </ng-container>
               <ng-container matColumnDef="fecha">
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>Fecha</th>

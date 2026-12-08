@@ -65,6 +65,24 @@ export class ConciliacionContableService {
       .pipe(catchError(this.handleError));
   }
 
+  /**
+   * Concilia líneas de contabilidad SIN fila de extracto (p. ej. reversos de cheques de períodos anteriores).
+   * 201 con el grupo (tipoGrupo = 2); 400 con el motivo en texto plano.
+   */
+  conciliarAjuste(
+    idCuentaBancaria: number,
+    idPeriodo: number,
+    idsDetalleAsiento: number[],
+    motivo: string,
+    referencia: string
+  ): Observable<GrupoConciliacionContable> {
+    const url = `${ServiciosTsr.RS_CNCT}/conciliarAjuste`;
+    const body = { idCuentaBancaria, idPeriodo, idsDetalleAsiento, motivo, referencia, usuario: usuarioSesion() };
+    return this.http
+      .post<GrupoConciliacionContable>(url, body, this.httpOptions)
+      .pipe(catchError(this.handleError));
+  }
+
   deshacer(idGrupo: number, usuario: string): Observable<string> {
     const url = `${ServiciosTsr.RS_CNCT}/deshacer/${idGrupo}`;
     return this.http

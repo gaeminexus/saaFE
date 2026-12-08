@@ -114,6 +114,39 @@
     background: #e6f4ea;
     color: #1e4620;
   }
+  .aviso-info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: #e3f2fd;
+    color: #0d47a1;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+  }
+  .ajuste-item {
+    font-size: 0.85rem;
+  }
+  .badge-ajuste {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    background: #e3f2fd;
+    color: #1565c0;
+    border: 1px solid #90caf9;
+  }
+  .ajuste-detalle {
+    margin-left: 8px;
+    font-size: 0.85rem;
+    color: #455a64;
+  }
   .aviso-advertencia {
     display: flex;
     align-items: center;

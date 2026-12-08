@@ -210,8 +210,12 @@ export class ConciliacionCierreComponent implements OnInit, AfterViewChecked {
   cerrando = signal(false);
   errorMsg = signal('');
   successMsg = signal('');
+  /** Avisos informativos (grupos de ajuste) del último cierre hecho. No bloquean nada. */
+  avisosCierre = signal<string[]>([]);
+  /** Grupos de ajuste que trajo el último cierre hecho. */
+  gruposAjusteCierre = signal<ConciliadoDelMes[]>([]);
 
-  columnasConciliados = ['idGrupo', 'fecha', 'valorAsiento', 'valorExtracto', 'usuario'];
+  columnasConciliados = ['idGrupo', 'tipo', 'fecha', 'valorAsiento', 'valorExtracto', 'usuario'];
   columnasPendientes = ['declarar', 'origen', 'fecha', 'descripcion', 'valor', 'tipo', 'observacion', 'detalle'];
 
   // ── Secciones colapsables (ítem 1) ──────────────────────────────────
@@ -541,6 +545,8 @@ export class ConciliacionCierreComponent implements OnInit, AfterViewChecked {
     this.preparando.set(true);
     this.errorMsg.set('');
     this.successMsg.set('');
+    this.avisosCierre.set([]);
+    this.gruposAjusteCierre.set([]);
     this.preparado.set(null);
     this.filas.set([]);
     this.dataSourcePendientes.data = [];
@@ -714,6 +720,8 @@ export class ConciliacionCierreComponent implements OnInit, AfterViewChecked {
       next: (resp) => {
         this.cerrando.set(false);
         this.successMsg.set(`Conciliación cerrada correctamente (cierre N° ${resp.idCierre}).`);
+        this.avisosCierre.set(resp.avisos ?? []);
+        this.gruposAjusteCierre.set(resp.gruposAjuste ?? []);
         this.snackBar.open('✓ Conciliación cerrada correctamente', 'Cerrar', {
           duration: 4000,
           panelClass: ['snackbar-success'],
@@ -728,6 +736,15 @@ export class ConciliacionCierreComponent implements OnInit, AfterViewChecked {
         this.errorMsg.set(mensajeDeError(err, 'No se pudo cerrar la conciliación'));
       },
     });
+  }
+
+  /** Grupo de ajuste (solo contabilidad): su diferencia ≠ 0 es por diseño, no un error. */
+  esAjuste(r: ConciliadoDelMes): boolean {
+    return Number(r.tipoGrupo) === 2;
+  }
+
+  textoAjuste(r: ConciliadoDelMes): string {
+    return `Motivo: ${r.motivo || '—'} · Referencia: ${r.referencia || '—'}`;
   }
 
   tipoLabel(tipo: number | null | undefined): string {
