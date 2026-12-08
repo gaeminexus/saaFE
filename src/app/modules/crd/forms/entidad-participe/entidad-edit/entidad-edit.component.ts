@@ -696,7 +696,9 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       ...entidadCargadaParaGuardar(this.entidadActual()),
       ...formValue,
       filial: formValue.filial || undefined,
-      tipoHidrocarburifica: formValue.tipoHidrocarburifica || undefined,
+      // Solo el código: `TipoHidrocarburifica` expone su `Entidad` anidada como `codigoEntidad` (getter del BE), con
+      // fechas no-ISO; reenviarla rompe Jackson en POST/PUT /entd con «Not able to deserialize data provided.».
+      tipoHidrocarburifica: formValue.tipoHidrocarburifica?.codigo != null ? ({ codigo: formValue.tipoHidrocarburifica.codigo } as any) : undefined,
       tipoIdentificacion: formValue.tipoIdentificacion || undefined,
       tipoVivienda: formValue.tipoVivienda || undefined,
       sexo: formValue.sexo || null,
@@ -748,7 +750,9 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
   prepararDatosParticipe(formValue: any, entidadGuardada: Entidad): Partial<Participe> {
     return {
       codigo: this.participeActual()?.codigo as any,
-      entidad: entidadGuardada,
+      // Solo el código: la Entidad que devuelve /entd trae su grafo anidado y rompe la deserialización en /prtc
+      // (mismo defecto confirmado en prepararDatosParticipe de entidad-participe-info).
+      entidad: { codigo: entidadGuardada.codigo } as any,
       codigoAlterno: Number(formValue.codigoAlterno || 0),
       tipoParticipante: formValue.tipoParticipe || undefined,
       remuneracionUnificada: Number(formValue.remuneracionUnificada || 0),
