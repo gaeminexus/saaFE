@@ -40,6 +40,21 @@
                     </mat-select>
                   </mat-form-field>
                 }
+                @case ('json') {
+                  <mat-form-field appearance="outline" class="ancho">
+                    <mat-label>{{ c.etiqueta }}</mat-label>
+                    <textarea matInput rows="6" class="json" spellcheck="false" [ngModel]="valor(p, c)" (ngModelChange)="poner(p, c, $event)"></textarea>
+                    @if (c.ayuda) { <mat-hint>{{ c.ayuda }}</mat-hint> }
+                  </mat-form-field>
+                }
+                @case ('password') {
+                  <mat-form-field appearance="outline">
+                    <mat-label>{{ c.etiqueta }}{{ c.requerido ? ' *' : '' }}</mat-label>
+                    <input matInput type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"
+                           [ngModel]="valor(p, c)" (ngModelChange)="poner(p, c, $event)">
+                    @if (c.ayuda) { <mat-hint>{{ c.ayuda }}</mat-hint> }
+                  </mat-form-field>
+                }
                 @case ('area') {
                   <mat-form-field appearance="outline" class="ancho">
                     <mat-label>{{ c.etiqueta }}</mat-label>
@@ -49,8 +64,8 @@
                 }
                 @default {
                   <mat-form-field appearance="outline">
-                    <mat-label>{{ c.etiqueta }}</mat-label>
-                    <input matInput [type]="c.tipo === 'numero' ? 'number' : 'text'" autocomplete="off"
+                    <mat-label>{{ c.etiqueta }}{{ c.requerido ? ' *' : '' }}</mat-label>
+                    <input matInput [type]="c.tipo === 'numero' ? 'number' : c.tipo === 'fechahora' ? 'datetime-local' : 'text'" autocomplete="off"
                            [attr.maxlength]="c.maxLength ?? null"
                            [ngModel]="valor(p, c)" (ngModelChange)="poner(p, c, $event)">
                     @if (c.ayuda) { <mat-hint>{{ c.ayuda }}</mat-hint> }
@@ -118,6 +133,26 @@
               </div>
               @if (d.resumen; as rs) {
                 <div class="resumen">{{ json(rs) }}</div>
+              }
+              @if (firmasDelegadas(p); as firmas) {
+                @if (firmas.length > 0) {
+                  <div class="reference-code firmas">
+                    @for (f of firmas; track $index) {
+                      <div class="firma-fila">
+                        <span>referenceCode:</span> <code>{{ f.referenceCode }}</code>
+                        <button mat-icon-button type="button" title="Copiar" (click)="copiarTexto(f.referenceCode)"><mat-icon>content_copy</mat-icon></button>
+                        <span>expira:</span> <code>{{ f.expirationDate }}</code>
+                      </div>
+                    }
+                  </div>
+                }
+              }
+              @if (referenceCode(p); as codigo) {
+                <div class="reference-code">
+                  <span>referenceCode:</span> <code>{{ codigo }}</code>
+                  <button mat-icon-button type="button" title="Copiar" (click)="copiarTexto(codigo)"><mat-icon>content_copy</mat-icon></button>
+                  <button mat-stroked-button type="button" (click)="usarEnPaso5(codigo)">Usar en el paso 5 (representante)</button>
+                </div>
               }
 
               <div class="panel">
