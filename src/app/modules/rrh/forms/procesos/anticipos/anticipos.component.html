@@ -107,12 +107,17 @@
                   <mat-icon>payments</mat-icon>
                 </button>
               }
+              @if (puedeCerrarPorFiniquito(r)) {
+                <button mat-icon-button color="accent" matTooltip="Cerrar por finiquito" [disabled]="procesando() === r.codigo" (click)="cerrarPorFiniquito(r)">
+                  <mat-icon>assignment_turned_in</mat-icon>
+                </button>
+              }
               @if (puedeVerDevoluciones(r)) {
                 <button mat-icon-button matTooltip="Devoluciones" (click)="verDevoluciones(r)">
                   <mat-icon>receipt_long</mat-icon>
                 </button>
               }
-              @if (!puedeAprobar(r) && !puedeAnular(r) && !puedeRegistrarDevolucion(r) && !puedeVerDevoluciones(r)) {
+              @if (!puedeAprobar(r) && !puedeAnular(r) && !puedeRegistrarDevolucion(r) && !puedeCerrarPorFiniquito(r) && !puedeVerDevoluciones(r)) {
                 —
               }
             </td>

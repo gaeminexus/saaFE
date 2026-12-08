@@ -7,6 +7,7 @@ import {
   AprobarAnticipoRequest,
   FiltrosListarAnticipos,
   ResultadoAprobarAnticipo,
+  ResultadoCerrarPorFiniquito,
   SolicitarAnticipoRequest,
 } from '../model/anticipo-trabajador';
 import { ServiciosRhh } from './ws-rrh';
@@ -51,6 +52,13 @@ export class AnticipoTrabajadorService {
   aprobar(codigo: number, datos: AprobarAnticipoRequest): Observable<ResultadoAprobarAnticipo> {
     return this.http.post<ResultadoAprobarAnticipo>(
       `${ServiciosRhh.RS_ANTE}/aprobar/${codigo}`, { ...datos, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions,
+    ).pipe(catchError((error) => this.handleError(error)));
+  }
+
+  /** POST /ante/cerrarPorFiniquito: cierra sin asiento un anticipo cuyo saldo ya se descontó en el acta. 400 con texto. */
+  cerrarPorFiniquito(idAnticipo: number): Observable<ResultadoCerrarPorFiniquito> {
+    return this.http.post<ResultadoCerrarPorFiniquito>(
+      `${ServiciosRhh.RS_ANTE}/cerrarPorFiniquito`, { idAnticipo, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions,
     ).pipe(catchError((error) => this.handleError(error)));
   }
 

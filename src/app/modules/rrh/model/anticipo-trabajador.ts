@@ -88,6 +88,14 @@ export interface ResultadoAprobarAnticipo {
   numeroCheque?: number | string | null;
 }
 
+/** Respuesta de POST /ante/cerrarPorFiniquito (API-DEVOLUCION-ANTICIPO.md §8). */
+export interface ResultadoCerrarPorFiniquito {
+  anticipo: AnticipoTrabajador;
+  idLiquidacion: number;
+  estadoLiquidacion?: number | string;
+  cuotasCerradas?: number;
+}
+
 /** Body de POST /ante/anular/{codigo}. */
 export interface AnularAnticipoRequest {
   motivo: string;

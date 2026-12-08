@@ -11,6 +11,7 @@ import {
   MotivoDialogComponent,
   MotivoDialogData,
 } from '../../../../../shared/components/motivo-dialog/motivo-dialog.component';
+import { ConfirmDialogComponent } from '../../../../../shared/basics/confirm-dialog/confirm-dialog.component';
 import { Empleado } from '../../../model/empleado';
 import { EmpleadoService } from '../../../service/empleado.service';
 import { criteriosPorEmpresa } from '../../parametrizacion/utiles-parametrizacion';
@@ -159,6 +160,48 @@ export class AnticiposComponent implements OnInit {
   puedeRegistrarDevolucion(row: AnticipoTrabajador): boolean {
     const estado = Number(row.estado);
     return estado === EstadoAnticipo.PAGADO || estado === EstadoAnticipo.EN_DESCUENTO;
+  }
+
+  /** Sólo EN_DESCUENTO con saldo: es el que el acta de finiquito pudo haber descontado ya. */
+  puedeCerrarPorFiniquito(row: AnticipoTrabajador): boolean {
+    return Number(row.estado) === EstadoAnticipo.EN_DESCUENTO && Number(row.saldo) > 0;
+  }
+
+  cerrarPorFiniquito(row: AnticipoTrabajador): void {
+    if (!this.puedeCerrarPorFiniquito(row)) return;
+    this.dialog
+      .open(ConfirmDialogComponent, {
+        width: '520px',
+        data: {
+          title: `Cerrar por finiquito el anticipo N° ${row.codigo}`,
+          message:
+            'Cierra el anticipo sin asiento porque su saldo ya se descontó en el acta de finiquito. ' +
+            'Si el empleado depositó el dinero, use Registrar devolución.',
+          confirmText: 'Sí, cerrar',
+          cancelText: 'Cancelar',
+          type: 'warning',
+          details: [
+            { label: 'Empleado', value: this.empleadoLabel(row.empleado) },
+            { label: 'Saldo', value: Number(row.saldo).toFixed(2) },
+          ],
+        },
+      })
+      .afterClosed()
+      .subscribe((confirmado) => {
+        if (!confirmado) return;
+        this.procesando.set(row.codigo);
+        this.anticipoService.cerrarPorFiniquito(row.codigo).subscribe({
+          next: (r) => {
+            this.procesando.set(null);
+            this.mostrarExito(`Anticipo cerrado con el finiquito N° ${r.idLiquidacion}`);
+            this.buscar();
+          },
+          error: (err) => {
+            this.procesando.set(null);
+            this.mostrarError(mensajeDeError(err, 'No se pudo cerrar el anticipo por finiquito'));
+          },
+        });
+      });
   }
 
   /** También sobre uno ya CANCELADO: pudo llegar ahí justo por una devolución total. */
