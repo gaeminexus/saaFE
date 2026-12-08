@@ -72,6 +72,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
 
   // ─── ViewChild para campos fecha (patrón datepicker estándar) ───
   @ViewChild('fechaNacimientoInput', { read: ElementRef }) fechaNacimientoRef!: ElementRef<HTMLInputElement>;
+  @ViewChild('fechaJubilacionInput', { read: ElementRef }) fechaJubilacionRef!: ElementRef<HTMLInputElement>;
   @ViewChild('fechaIngresoFondoInput', { read: ElementRef }) fechaIngresoFondoRef!: ElementRef<HTMLInputElement>;
   @ViewChild('fechaIngresoTrabajoInput', { read: ElementRef }) fechaIngresoTrabajoRef!: ElementRef<HTMLInputElement>;
   @ViewChild('fechaSalidaInput', { read: ElementRef }) fechaSalidaRef!: ElementRef<HTMLInputElement>;
@@ -254,6 +255,19 @@ export class EntidadParticipeInfoComponent implements OnInit {
 
   // Computeds
   modoEdicion = computed(() => !!this.codigoEntidad() && !!this.codigoParticipe());
+  /**
+   * «Fecha Jubilación» (ENTDFCJB, campo de la ENTIDAD): solo para un jubilado antiguo que no pasó por el proceso nuevo
+   * y quedó sin fecha. Jubilado = los tres estados JUBILADO_* del catálogo; si ya tiene fecha, se corrige desde entidad-edit.
+   */
+  pedirFechaJubilacion = computed(() => {
+    const e = this.entidadActual();
+    if (!this.modoEdicion() || !e || e.fechaJubilacion) return false;
+    return (
+      e.idEstado === CodigoEstadoParticipe.JUBILADO_COMPLEMENTARIO ||
+      e.idEstado === CodigoEstadoParticipe.JUBILADO_APORTANTE ||
+      e.idEstado === CodigoEstadoParticipe.JUBILADO_PASIVO
+    );
+  });
   titulo = computed(() => this.modoEdicion() ? 'Editar Información de Partícipe' : 'Nueva Información de Partícipe');
 
   /** Método regular (evaluado en cada CD cycle) para no tener estados transitorios */
@@ -424,6 +438,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       porcentajeSimilitud: [0, [Validators.min(0), Validators.max(100)]],
       busqueda: [''],
       fechaNacimiento: [null as Date | null, Validators.required],
+      fechaJubilacion: [null as Date | null],
       urlFotoLogo: [''],
       idEstado: [CodigoEstadoParticipe.NUEVO as number, Validators.required],
       migrado: [0],
@@ -1514,6 +1529,17 @@ export class EntidadParticipeInfoComponent implements OnInit {
       { campo: 'fechaNacimiento', tipo: TipoFormatoFechaBackend.SOLO_FECHA },
       { campo: 'fechaIngreso', tipo: TipoFormatoFechaBackend.FECHA_HORA }
     ]);
+
+    // fechaJubilacion es de la entidad (ENTDFCJB). Solo viaja si el usuario la digitó aquí; si ya la tenía cargada se
+    // reenvía tal cual para que este guardado no la borre; si no hay ninguna, no se manda la clave.
+    delete datosFormateados.fechaJubilacion;
+    const jubilacion =
+      this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaJubilacion, TipoFormatoFechaBackend.SOLO_FECHA) ||
+      this.funcionesDatosService.formatearFechaParaBackend(
+        this.funcionesDatosService.convertirFechaDesdeBackend(this.entidadActual()?.fechaJubilacion),
+        TipoFormatoFechaBackend.SOLO_FECHA
+      );
+    if (jubilacion) datosFormateados.fechaJubilacion = jubilacion;
 
     return datosFormateados;
   }
