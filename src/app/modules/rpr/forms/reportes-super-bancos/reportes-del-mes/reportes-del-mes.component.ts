@@ -32,7 +32,13 @@ import {
 import { crearZip, sha1Hex } from '../zip-store';
 
 /** Estado de un reporte en el SAA para el mes elegido. */
-export type EstadoReporte = 'sin-revisar' | 'revisando' | 'disponible' | 'preliminar' | 'no-disponible';
+export type EstadoReporte = 'sin-revisar' | 'revisando' | 'disponible' | 'preliminar' | 'no-disponible' | 'bloqueado';
+
+/** Texto de los archivos de la Superintendencia (B17, Q01, G40–G51) mientras el período contable del mes está abierto. */
+export const MOTIVO_MES_ABIERTO = 'Se descarga cuando el período contable del mes esté cerrado.';
+
+/** Filas cuyo archivo es de la Superintendencia: solo se descargan con el mes cerrado. */
+const FILAS_SUPER = ['B17', 'Q01', 'G'];
 
 /** Estado de las G40–G51 que calcula la pantalla madre (ejecución consultada o generada). */
 export interface EstadoG {
@@ -107,6 +113,11 @@ export class ReportesDelMesComponent {
   estadoG = input<EstadoG>({ estado: 'sin-revisar', motivo: 'Consulte o genere las G del mes.' });
   /** Los .txt de las G40–G51 tal como los arma la pantalla madre. */
   archivosG = input<(() => Observable<ArchivoReporte[]>) | null>(null);
+  /**
+   * Período contable del mes abierto (lo consulta la pantalla madre con /prdo/estado). `null` = aún no se sabe o falló la
+   * consulta: se trata como abierto (bloquear es lo seguro).
+   */
+  mesAbierto = input<boolean | null>(null);
 
   readonly etiquetaEstado: Record<EstadoReporte, string> = {
     'sin-revisar': 'Sin revisar',
@@ -114,6 +125,7 @@ export class ReportesDelMesComponent {
     disponible: 'Disponible',
     preliminar: 'Preliminar',
     'no-disponible': 'No disponible',
+    bloqueado: 'Bloqueado',
   };
 
   readonly iconoEstado: Record<EstadoReporte, string> = {
@@ -122,6 +134,7 @@ export class ReportesDelMesComponent {
     disponible: 'check_circle',
     preliminar: 'pending',
     'no-disponible': 'block',
+    bloqueado: 'lock',
   };
 
   /** Período al que corresponden los estados mostrados ("m-aaaa"). */
@@ -140,7 +153,14 @@ export class ReportesDelMesComponent {
 
   filas = computed<FilaReporte[]>(() => {
     const g = this.estadoG();
-    return this.filasBase().map((f) => (f.clave === 'G' ? { ...f, estado: g.estado, motivo: g.motivo } : f));
+    const bloquear = this.mesAbierto() !== false;
+    return this.filasBase()
+      .map((f) => (f.clave === 'G' ? { ...f, estado: g.estado, motivo: g.motivo } : f))
+      .map((f) =>
+        bloquear && FILAS_SUPER.includes(f.clave) && this.descargable(f)
+          ? { ...f, estado: 'bloqueado' as EstadoReporte, motivo: f.motivo ? MOTIVO_MES_ABIERTO + '\n' + f.motivo : MOTIVO_MES_ABIERTO }
+          : f,
+      );
   });
 
   /** La revisión mostrada es de otro mes que el elegido. */
@@ -468,6 +488,13 @@ export class ReportesDelMesComponent {
 
   private async mensaje(err: any): Promise<string> {
     if (err?.error instanceof Blob) {
+      // El 409 de /esrp/archivo trae {"error": "..."}; mensajeReporteFallido solo lee `mensaje`.
+      try {
+        const cuerpo = JSON.parse(await err.error.text());
+        if (typeof cuerpo?.error === 'string' && cuerpo.error.trim()) return cuerpo.error.trim();
+      } catch {
+        /* no es JSON: se sigue con el lector común */
+      }
       return mensajeReporteFallido(err);
     }
     return mensajeDeError(err, 'No se pudo generar el archivo.');

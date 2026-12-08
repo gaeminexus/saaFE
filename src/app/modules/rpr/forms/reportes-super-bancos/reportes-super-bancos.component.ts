@@ -1,11 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, ViewChild, signal, computed } from '@angular/core';
+import { Component, OnInit, ViewChild, signal, computed, effect, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin, Observable, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { MaterialFormModule } from '../../../../shared/modules/material-form.module';
 import { mensajeDeError } from '../../../../shared/utils/mensaje-error.util';
 import { UsuarioService } from '../../../../shared/services/usuario.service';
+import { AppStateService } from '../../../../shared/services/app-state.service';
+import { CierrePeriodoService } from '../../../cnt/service/cierre-periodo.service';
 import { DatosBusqueda } from '../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoDatosBusqueda } from '../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
@@ -61,6 +63,16 @@ export class ReportesSuperBancosComponent implements OnInit {
   anios: number[] = [];
   mesSeleccionado  = signal<number>(6);
   anioSeleccionado = signal<number>(2025);
+
+  /**
+   * Período contable del mes elegido abierto (GET /prdo/estado). Los .txt de la Superintendencia solo se descargan con
+   * el mes cerrado. `null` = consultando; si la consulta falla se deja en `true` (bloquear es lo seguro).
+   */
+  mesAbierto = signal<boolean | null>(null);
+  readonly motivoMesAbierto = 'Se descarga cuando el período contable del mes esté cerrado.';
+  private cierrePeriodoService = inject(CierrePeriodoService);
+  private appState = inject(AppStateService);
+  private turnoMes = 0;
 
   cargandoPeriodo = signal<boolean>(true);
   /** Período único habilitado: {mes, anio} */
@@ -281,6 +293,12 @@ export class ReportesSuperBancosComponent implements OnInit {
       this.anios.push(a);
     }
 
+    effect(() => {
+      const mes = this.mesSeleccionado();
+      const anio = this.anioSeleccionado();
+      this.consultarMesAbierto(mes, anio);
+    });
+
     this.servicioMap = {
       G40: (c) => this.g40Svc.selectByCriteria(c),
       G41: (c) => this.g41Svc.selectByCriteria(c),
@@ -295,6 +313,21 @@ export class ReportesSuperBancosComponent implements OnInit {
       G50: (c) => this.g50Svc.selectByCriteria(c),
       G51: (c) => this.g51Svc.selectByCriteria(c),
     };
+  }
+
+  /** Consulta si el período contable del mes elegido sigue abierto; descarta respuestas de un mes anterior. */
+  private consultarMesAbierto(mes: number, anio: number): void {
+    const turno = ++this.turnoMes;
+    this.mesAbierto.set(null);
+    const empresa = this.appState.getEmpresa()?.codigo ?? parseInt(localStorage.getItem('idSucursal') || '0', 10);
+    this.cierrePeriodoService.estado(empresa, anio, mes).subscribe({
+      next: (r) => {
+        if (turno === this.turnoMes) this.mesAbierto.set(r?.estado !== 'CERRADO');
+      },
+      error: () => {
+        if (turno === this.turnoMes) this.mesAbierto.set(true);
+      },
+    });
   }
 
   ngOnInit(): void {
@@ -733,6 +766,9 @@ export class ReportesSuperBancosComponent implements OnInit {
 
   /** Los 12 .txt de las G40–G51 de la ejecución cargada (consulta los registros de cada G). */
   archivosGDelMes(): Observable<ArchivoReporte[]> {
+    if (this.mesAbierto() !== false) {
+      return new Observable<ArchivoReporte[]>((s) => s.error(new Error(this.motivoMesAbierto)));
+    }
     const dets = this.detalles();
     if (dets.length === 0 || this.periodoDetalles() !== this.clavePeriodo()) {
       return new Observable<ArchivoReporte[]>((s) =>
@@ -764,7 +800,7 @@ export class ReportesSuperBancosComponent implements OnInit {
 
   descargarTodosTxt(): void {
     const dets = this.detalles();
-    if (dets.length === 0) return;
+    if (dets.length === 0 || this.mesAbierto() !== false) return;
 
     this.descargandoTodos.set(true);
     this.archivosGDelMes().subscribe({
@@ -772,16 +808,16 @@ export class ReportesSuperBancosComponent implements OnInit {
         this.descargandoTodos.set(false);
         archivos.forEach((a, index) => setTimeout(() => guardarArchivo(a.blob, a.nombre), index * 300));
       },
-      error: () => {
+      error: (err) => {
         this.descargandoTodos.set(false);
-        this.errorMsg.set('Error al descargar los archivos TXT.');
+        this.errorMsg.set(mensajeDeError(err, 'Error al descargar los archivos TXT.'));
       },
     });
   }
 
   descargarTxt(): void {
     const detalle = this.detalleSeleccionado();
-    if (!detalle) return;
+    if (!detalle || this.mesAbierto() !== false) return;
     const archivo = this.construirTxtG(detalle.tipoReporte, this.registrosG(), this.columnasG());
     guardarArchivo(archivo.blob, archivo.nombre);
   }

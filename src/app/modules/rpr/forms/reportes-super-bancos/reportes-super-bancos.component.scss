@@ -285,3 +285,6 @@
   color: #e65100;
   font-size: 0.875rem;
 }
+
+.nota-mes-abierto { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; color: #37474f; font-size: 13px; }
+.nota-mes-abierto mat-icon { font-size: 18px; width: 18px; height: 18px; }
