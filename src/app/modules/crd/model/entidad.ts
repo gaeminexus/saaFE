@@ -18,6 +18,7 @@ export interface Entidad {
     cargasFamiliares: number; // ENTDNMCF - Número de cargas familiares (opcional)
     nombreComercial: string;    // ENTDNMCM - Nombre comercial (opcional)
     fechaNacimiento: Date;      // ENTDFCNC - Fecha Nacimiento (opcional)
+    fechaJubilacion?: Date | null; // ENTDFCJB - Fecha de jubilación (opcional; la actualiza el proceso de jubilar)
     tipoVivienda: TipoVivienda; // TPVVCDGO - FK Código Tipo Vivienda (opcional)
     sectorPublico: number;      // ENTDSCPB - Sector público (opcional)
     correoPersonal: string;     // ENTDCRPR - Correo Personal (opcional)

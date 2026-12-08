@@ -202,6 +202,25 @@
                     }
                   </mat-form-field>
                 </div>
+                @if (pedirFechaJubilacion()) {
+                  <div class="form-row">
+                    <mat-form-field appearance="outline" class="full-width">
+                      <mat-label>Fecha Jubilación</mat-label>
+                      <input
+                        #fechaJubilacionInput
+                        matInput
+                        [matDatepicker]="pickerJubilacion"
+                        formControlName="fechaJubilacion"
+                        placeholder="dd/mm/aaaa"
+                        (input)="capturarFechaRaw($event, 'fechaJubilacion')"
+                        (dateChange)="onFechaPickerChange($event.value, 'entidad', 'fechaJubilacion', fechaJubilacionRef)"
+                        (blur)="syncFechaFromRaw($event, 'fechaJubilacion', 'entidad', 'fechaJubilacion', fechaJubilacionRef)">
+                      <mat-datepicker-toggle matIconSuffix [for]="pickerJubilacion"></mat-datepicker-toggle>
+                      <mat-datepicker #pickerJubilacion></mat-datepicker>
+                      <mat-hint>Jubilado sin fecha registrada. Opcional.</mat-hint>
+                    </mat-form-field>
+                  </div>
+                }
               </mat-card-content>
             </mat-card>
             <mat-card class="form-section">
