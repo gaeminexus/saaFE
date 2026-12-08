@@ -227,6 +227,7 @@ export class MenucreditosComponent {
       children: [
         { displayName: 'Por desembolsar', iconName: 'pending_actions', idPermiso: Permisos.CRD_PRESTAMOS_INGRESO, route: '/menucreditos/por-desembolsar' },
         { displayName: 'Sin pagaré', iconName: 'draw', idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA, route: '/menucreditos/desembolso-sin-pagare' },
+        { displayName: 'Observados', iconName: 'report_problem', idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA, route: '/menucreditos/desembolso-observados' },
         { displayName: 'Desembolsos', iconName: 'receipt_long', idPermiso: Permisos.CRD_PRESTAMOS_CONSULTA, route: '/menucreditos/desembolsos' },
         { displayName: 'Resumen', iconName: 'query_stats', idPermiso: Permisos.CRD_PRESTAMOS_DASH, route: '/menucreditos/desembolso-resumen' },
         { displayName: 'Parametrización', iconName: 'admin_panel_settings', idPermiso: Permisos.CRD_PARAMETRIZACION, route: '/menucreditos/desembolso-niveles' },

@@ -1414,6 +1414,11 @@ export const routes: Routes = [
         canActivate: [authGuard],
       },
       {
+        path: 'desembolso-observados',
+        loadComponent: () => import('./modules/crd/forms/desembolsos/observados/observados.component').then((m) => m.ObservadosComponent),
+        canActivate: [authGuard],
+      },
+      {
         path: 'desembolso-sin-pagare',
         loadComponent: () => import('./modules/crd/forms/desembolsos/sin-pagare/sin-pagare.component').then((m) => m.SinPagareComponent),
         canActivate: [authGuard],

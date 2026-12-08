@@ -51,6 +51,14 @@ export interface PrestamoPorDesembolsar {
   pagare?: { firmado: boolean; fechaFirma?: unknown; usuarioRegistro?: string | null; fechaRegistro?: unknown } | null;
 }
 
+/** Fila de «Observados»: la de por desembolsar más los motivos por los que no puede desembolsarse (solo lectura). */
+export interface PrestamoObservado extends PrestamoPorDesembolsar {
+  /** `NOVACION_NO_NOVABLE`, `NETO_NO_POSITIVO`, `SIN_PAGARE`. */
+  codigosMotivo: string[];
+  /** Mismo orden que `codigosMotivo`; se muestran tal cual. */
+  motivos: string[];
+}
+
 export const RESOLUCION_COMITE: Record<number, string> = { 1: 'Aprobado', 2: 'Negado', 3: 'Aprobado con condiciones' };
 
 /** Estado del desembolso. */

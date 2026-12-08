@@ -12,7 +12,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { empresaSesionCodigo } from '../../../../../shared/services/empresa-sesion';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
@@ -36,7 +36,7 @@ import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatButtonModule, MatCardModule, MatCheckboxModule, MatFormFieldModule, MatIconModule,
-    MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatTooltipModule, AprobacionDetalleComponent,
+    MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatTooltipModule, AprobacionDetalleComponent, RouterLink,
   ],
   template: `
     <div class="pg">
@@ -79,6 +79,10 @@ import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
         </mat-card-content>
       </mat-card>
 
+      @if (observados() > 0) {
+        <p class="aviso" role="status"><mat-icon>report_problem</mat-icon>
+          <span>{{ observados() }} préstamo(s) aprobados no se pueden desembolsar: <a routerLink="/menucreditos/desembolso-observados">ver Observados</a>.</span></p>
+      }
       @if (error()) { <p class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></p> }
       @if (cargando()) { <div class="centro"><mat-spinner diameter="32"></mat-spinner></div> }
 
@@ -149,6 +153,7 @@ import { ESTILOS_DESEMBOLSO, norm } from '../desembolso-util';
     .total small { display: block; color: #64748b; font-size: 0.7rem; text-transform: uppercase; }
     .total b { font-size: 1.15rem; }
     .subtotales { display: flex; gap: 6px; flex-wrap: wrap; }
+    .aviso { display: flex; gap: 8px; align-items: center; color: #92400e; background: #fef3c7; padding: 8px 12px; border-radius: 8px; margin: 0; }
   `],
 })
 export class PorDesembolsarComponent implements OnInit {
@@ -164,6 +169,8 @@ export class PorDesembolsarComponent implements OnInit {
   error = signal('');
   filas = signal<PrestamoPorDesembolsar[]>([]);
   nivelesActivos = signal(0);
+  /** Aprobados que no se pueden desembolsar (pestaña «Observados»); el aviso no bloquea nada si falla. */
+  observados = signal(0);
 
   tipo = signal<string | null>(null);
   operacion = signal<string | null>(null);
@@ -200,6 +207,7 @@ export class PorDesembolsarComponent implements OnInit {
     this.cargar();
     const idEmpresa = empresaSesionCodigo();
     if (idEmpresa != null) {
+      this.servicio.observados(idEmpresa).subscribe({ next: (r) => this.observados.set((r ?? []).length), error: () => this.observados.set(0) });
       this.servicio.niveles(idEmpresa).subscribe({
         next: (n) => this.nivelesActivos.set((n ?? []).filter((x) => x.estado === 1).length),
         error: () => this.nivelesActivos.set(0),

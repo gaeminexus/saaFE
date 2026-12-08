@@ -9,6 +9,7 @@ import {
   CabeceraDesembolso,
   HistoriaPrestamoDesembolso,
   NivelDesembolso,
+  PrestamoObservado,
   PrestamoPorDesembolsar,
   ResumenDesembolsos,
   UsuarioNivelDesembolso,
@@ -70,6 +71,12 @@ export class DesembolsoService {
     return this.http
       .get<PrestamoPorDesembolsar[]>(`${this.base}/sinPagare`, { params: sinVacios({ idEmpresa }) })
       .pipe(this.falla('No se pudieron cargar los préstamos sin pagaré.'));
+  }
+
+  observados(idEmpresa: number): Observable<PrestamoObservado[]> {
+    return this.http
+      .get<PrestamoObservado[]>(`${this.base}/observados`, { params: sinVacios({ idEmpresa }) })
+      .pipe(this.falla('No se pudieron cargar los préstamos observados.'));
   }
 
   listar(idEmpresa: number, estado?: number | null, desde?: string | null, hasta?: string | null): Observable<CabeceraDesembolso[]> {
