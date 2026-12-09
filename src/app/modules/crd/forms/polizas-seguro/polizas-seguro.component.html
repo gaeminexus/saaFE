@@ -175,7 +175,7 @@
         <div class="ps-filtros">
           <mat-form-field appearance="outline">
             <mat-label>Tipo de seguro</mat-label>
-            <mat-select [ngModel]="tipoPoliza()" (ngModelChange)="tipoPoliza.set($event)">
+            <mat-select [ngModel]="tipoPoliza()" (ngModelChange)="cambiarTipoPoliza($event)">
               <mat-option [value]="TipoSeguro.DESGRAVAMEN">{{ textoTipoSeguro[TipoSeguro.DESGRAVAMEN] }}</mat-option>
               <mat-option [value]="TipoSeguro.INCENDIO">{{ textoTipoSeguro[TipoSeguro.INCENDIO] }}</mat-option>
               <mat-option [value]="TipoSeguro.PRENDARIO">{{ textoTipoSeguro[TipoSeguro.PRENDARIO] }}</mat-option>
@@ -184,10 +184,13 @@
           <mat-form-field appearance="outline">
             <mat-label>Fecha de corte</mat-label>
             <input matInput [matDatepicker]="pickerCorte" [max]="hoy"
-                   [ngModel]="fechaCortePoliza()" (ngModelChange)="fechaCortePoliza.set($event)" />
+                   [ngModel]="fechaCortePoliza()" (ngModelChange)="cambiarFechaCortePoliza($event)" />
             <mat-datepicker-toggle matSuffix [for]="pickerCorte"></mat-datepicker-toggle>
             <mat-datepicker #pickerCorte></mat-datepicker>
           </mat-form-field>
+          <mat-checkbox [ngModel]="incluirPlazoVencido()" (ngModelChange)="cambiarIncluirPlazoVencido($event)">
+            Incluir plazo vencido
+          </mat-checkbox>
           <button mat-raised-button color="primary" (click)="consultarPreviewListado()" [disabled]="consultandoPreviewListado()">
             @if (consultandoPreviewListado()) {
               <mat-spinner diameter="18"></mat-spinner>

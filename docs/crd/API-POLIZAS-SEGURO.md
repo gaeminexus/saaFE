@@ -72,7 +72,7 @@ OK**, en una transacción. Una celda no numérica o vacía → `VALOR_INVALIDO`.
 - `GET /posg/{id}/listado/excel`: el listado de un documento (lo que se manda a la aseguradora o al
   broker). Columnas: número de préstamo, cédula, partícipe, tipo de préstamo, estado y **base**
   (saldo de capital o suma asegurada).
-- `GET /posg/listado/preview/excel?tipoSeguro=&fechaCorte=`: la vista previa antes de generar.
+- `GET /posg/listado/preview/excel?tipoSeguro=&fechaCorte=&incluirPlazoVencido=`: la vista previa antes de generar.
 - `GET /posg/{idFactura}/novedades/excel?desde=&hasta=`: dos hojas, Inclusiones y Exclusiones.
 - Respuesta `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` con `Content-Disposition`.
   El frontend lo baja como blob, igual que los documentos de plazo vencido.
@@ -83,7 +83,9 @@ La suma asegurada **no** genera ningún asiento: la garantía en cuentas de orde
 
 ## 3. Listado — paso 1
 
-### `GET /posg/listado/preview?tipoSeguro=1&fechaCorte=yyyy-MM-dd`
+### `GET /posg/listado/preview?tipoSeguro=1&fechaCorte=yyyy-MM-dd&incluirPlazoVencido=true|false`
+**`incluirPlazoVencido` (NUEVO 2026-12-09, decisión de gerencia).** Si el listado incluye los préstamos de plazo vencido. El FE lo manda siempre; si no viniera, el BE usa su valor de hoy (incendio `true`, desgravamen y prendario `false`). El mismo parámetro va en `…/preview/excel` y como campo `incluirPlazoVencido` (boolean) en el cuerpo de `POST /posg/listado`. En la pantalla es el check «Incluir plazo vencido»: arranca según el tipo (incendio marcado, los otros desmarcados) y se re-asigna al cambiar el tipo; cambiar el check, el tipo o la fecha de corte limpia la vista previa y las casillas.
+
 Devuelve los elegibles con su base, **sin grabar**:
 ```json
 [{ "idPrestamo": 4567, "numeroPrestamo": "60123", "nombreParticipe": "...", "cedula": "...",
@@ -93,7 +95,7 @@ Devuelve los elegibles con su base, **sin grabar**:
 consulta por préstamo.
 
 ### `POST /posg/listado`
-Cuerpo: `{ "tipoSeguro": 2, "fechaCorte": "2026-10-01", "usuario": "x", "observacion": "...", "idsPrestamo": [4567, 4568] }`.
+Cuerpo: `{ "tipoSeguro": 2, "fechaCorte": "2026-10-01", "incluirPlazoVencido": false, "usuario": "x", "observacion": "...", "idsPrestamo": [4567, 4568] }`.
 - Crea un `POSG` (clase 1, estado 1) y un `PSPR` (novedad 1) por cada préstamo con su base congelada.
 - **`idsPrestamo` (NUEVO 2026-10-12, S16 del diseño), opcional.** Si viene, el documento lleva **solo**
   esos préstamos. El servidor recalcula candidatos y base; la base que muestre el FE no viaja.

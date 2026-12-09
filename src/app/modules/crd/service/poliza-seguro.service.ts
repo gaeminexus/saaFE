@@ -74,17 +74,23 @@ export class PolizaSeguroService {
 
   // ===================== §3. Listado =====================
 
-  /** `GET /posg/listado/preview?tipoSeguro=&fechaCorte=`. No graba nada. */
-  previewListado(tipoSeguro: TipoSeguro, fechaCorte: string): Observable<CandidatoListadoSeguro[]> {
-    const params = new HttpParams().set('tipoSeguro', tipoSeguro).set('fechaCorte', fechaCorte);
+  /** `GET /posg/listado/preview?tipoSeguro=&fechaCorte=&incluirPlazoVencido=`. No graba nada. */
+  previewListado(tipoSeguro: TipoSeguro, fechaCorte: string, incluirPlazoVencido: boolean): Observable<CandidatoListadoSeguro[]> {
+    const params = new HttpParams()
+      .set('tipoSeguro', tipoSeguro)
+      .set('fechaCorte', fechaCorte)
+      .set('incluirPlazoVencido', incluirPlazoVencido);
     return this.http
       .get<CandidatoListadoSeguro[]>(`${ServiciosCrd.RS_POSG}/listado/preview`, { params })
       .pipe(catchError((e: HttpErrorResponse) => this.lanzarError(e)));
   }
 
-  /** `GET /posg/listado/preview/excel?tipoSeguro=&fechaCorte=`. Mismo contenido que `previewListado`, como `.xlsx`. */
-  previewListadoExcel(tipoSeguro: TipoSeguro, fechaCorte: string): Observable<ArchivoExcelSeguro> {
-    const params = new HttpParams().set('tipoSeguro', tipoSeguro).set('fechaCorte', fechaCorte);
+  /** `GET /posg/listado/preview/excel?tipoSeguro=&fechaCorte=&incluirPlazoVencido=`. Mismo contenido que `previewListado`, como `.xlsx`. */
+  previewListadoExcel(tipoSeguro: TipoSeguro, fechaCorte: string, incluirPlazoVencido: boolean): Observable<ArchivoExcelSeguro> {
+    const params = new HttpParams()
+      .set('tipoSeguro', tipoSeguro)
+      .set('fechaCorte', fechaCorte)
+      .set('incluirPlazoVencido', incluirPlazoVencido);
     return this.descargarExcel(`${ServiciosCrd.RS_POSG}/listado/preview/excel`, params);
   }
 

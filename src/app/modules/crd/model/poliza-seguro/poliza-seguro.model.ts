@@ -14,6 +14,14 @@ export enum TipoSeguro {
   PRENDARIO = 3,
 }
 
+/**
+ * Valor por defecto de «Incluir plazo vencido» según el tipo de seguro: es lo que el BE hace si el
+ * parámetro no viene (incendio sí; desgravamen y prendario no).
+ */
+export function incluirPlazoVencidoPorDefecto(tipo: TipoSeguro): boolean {
+  return tipo === TipoSeguro.INCENDIO;
+}
+
 export const TEXTO_TIPO_SEGURO: Record<TipoSeguro, string> = {
   [TipoSeguro.DESGRAVAMEN]: 'Desgravamen',
   [TipoSeguro.INCENDIO]: 'Incendio',
@@ -118,6 +126,8 @@ export interface CandidatoListadoSeguro {
 export interface SolicitudGenerarListadoSeguro {
   tipoSeguro: TipoSeguro;
   fechaCorte: string; // yyyy-MM-dd
+  /** Si el listado incluye los préstamos de plazo vencido. El FE lo manda siempre. */
+  incluirPlazoVencido: boolean;
   usuario: string;
   observacion?: string | null;
   /**

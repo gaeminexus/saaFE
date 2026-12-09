@@ -19,6 +19,7 @@ import {
   TEXTO_ESTADO_DOCUMENTO_SEGURO,
   TEXTO_TIPO_SEGURO,
   TipoSeguro,
+  incluirPlazoVencidoPorDefecto,
 } from '../../model/poliza-seguro/poliza-seguro.model';
 import { PolizaSeguroService } from '../../service/poliza-seguro.service';
 import { DetalleDocumentoSeguroDialogComponent } from './dialogs/detalle-documento-seguro-dialog.component';
@@ -88,7 +89,7 @@ export class PolizasSeguroComponent {
 
     this.consultandoSumaAsegurada.set(true);
     this.errorSumaAsegurada.set(null);
-    this.servicio.previewListado(this.tipoSumaAsegurada(), fecha).subscribe({
+    this.servicio.previewListado(this.tipoSumaAsegurada(), fecha, incluirPlazoVencidoPorDefecto(this.tipoSumaAsegurada())).subscribe({
       next: (filas) => {
         this.consultandoSumaAsegurada.set(false);
         this.filasSumaAsegurada.set(filas);
@@ -225,6 +226,7 @@ export class PolizasSeguroComponent {
 
   tipoPoliza = signal<TipoSeguro>(TipoSeguro.DESGRAVAMEN);
   fechaCortePoliza = signal<Date>(new Date());
+  incluirPlazoVencido = signal<boolean>(incluirPlazoVencidoPorDefecto(TipoSeguro.DESGRAVAMEN));
   observacionListado = signal('');
   consultandoPreviewListado = signal(false);
   errorPreviewListado = signal<string | null>(null);
@@ -273,6 +275,30 @@ export class PolizasSeguroComponent {
     this.idsSeleccionados.set(new Set(marcado ? this.filasSeleccionables().map((f) => f.idPrestamo) : []));
   }
 
+  /** Cambió el tipo: se re-asigna el valor por defecto del check y se descarta la vista previa. */
+  cambiarTipoPoliza(tipo: TipoSeguro): void {
+    this.tipoPoliza.set(tipo);
+    this.incluirPlazoVencido.set(incluirPlazoVencidoPorDefecto(tipo));
+    this.limpiarPreviewListado();
+  }
+
+  cambiarFechaCortePoliza(fecha: Date): void {
+    this.fechaCortePoliza.set(fecha);
+    this.limpiarPreviewListado();
+  }
+
+  cambiarIncluirPlazoVencido(valor: boolean): void {
+    this.incluirPlazoVencido.set(valor);
+    this.limpiarPreviewListado();
+  }
+
+  /** La vista previa y las casillas ya no corresponden a los filtros: nadie genera con una vista ajena. */
+  private limpiarPreviewListado(): void {
+    this.previewListadoFilas.set(null);
+    this.idsSeleccionados.set(new Set());
+    this.errorPreviewListado.set(null);
+  }
+
   consultarPreviewListado(): void {
     const fecha = this.servicio.formatearFecha(this.fechaCortePoliza());
     if (!fecha) {
@@ -282,7 +308,7 @@ export class PolizasSeguroComponent {
 
     this.consultandoPreviewListado.set(true);
     this.errorPreviewListado.set(null);
-    this.servicio.previewListado(this.tipoPoliza(), fecha).subscribe({
+    this.servicio.previewListado(this.tipoPoliza(), fecha, this.incluirPlazoVencido()).subscribe({
       next: (filas) => {
         this.consultandoPreviewListado.set(false);
         this.previewListadoFilas.set(filas);
@@ -307,6 +333,7 @@ export class PolizasSeguroComponent {
       .generarListado({
         tipoSeguro: this.tipoPoliza(),
         fechaCorte: fecha,
+        incluirPlazoVencido: this.incluirPlazoVencido(),
         usuario: usuarioSesion(),
         observacion: this.observacionListado().trim() || null,
         idsPrestamo: [...this.idsSeleccionados()],
@@ -332,7 +359,7 @@ export class PolizasSeguroComponent {
     if (!fecha) return;
 
     this.exportandoPreviewExcel.set(true);
-    this.servicio.previewListadoExcel(this.tipoPoliza(), fecha).subscribe({
+    this.servicio.previewListadoExcel(this.tipoPoliza(), fecha, this.incluirPlazoVencido()).subscribe({
       next: (archivo) => {
         this.exportandoPreviewExcel.set(false);
         guardarArchivo(archivo.blob, archivo.nombreArchivo || `LISTADO_PREVIEW_${fecha}.xlsx`);
