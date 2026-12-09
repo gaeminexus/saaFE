@@ -378,7 +378,8 @@ export class PrestamoConsultaComponent implements OnInit, AfterViewInit, OnDestr
       );
       if (d1 && d2) {
         const c = new DatosBusqueda();
-        c.asignaUnCampoConBetween('fecha', TipoDatos.DATE, d1, TipoComandosBusqueda.BETWEEN, d2);
+        // Prestamo.fecha es LocalDateTime: con DATE el DAO enlaza un LocalDate y la consulta falla.
+        c.asignaUnCampoConBetween('fecha', TipoDatos.DATE_TIME, `${d1} 00:00`, TipoComandosBusqueda.BETWEEN, `${d2} 23:59`);
         criterios.push(c);
       }
       return;
@@ -391,7 +392,7 @@ export class PrestamoConsultaComponent implements OnInit, AfterViewInit, OnDestr
       );
       if (d1) {
         const c = new DatosBusqueda();
-        c.asignaUnCampoSinTrunc(TipoDatos.DATE, 'fecha', d1, TipoComandosBusqueda.MAYOR_IGUAL);
+        c.asignaUnCampoSinTrunc(TipoDatos.DATE_TIME, 'fecha', `${d1} 00:00`, TipoComandosBusqueda.MAYOR_IGUAL);
         criterios.push(c);
       }
     }
@@ -403,7 +404,7 @@ export class PrestamoConsultaComponent implements OnInit, AfterViewInit, OnDestr
       );
       if (d2) {
         const c = new DatosBusqueda();
-        c.asignaUnCampoSinTrunc(TipoDatos.DATE, 'fecha', d2, TipoComandosBusqueda.MENOR_IGUAL);
+        c.asignaUnCampoSinTrunc(TipoDatos.DATE_TIME, 'fecha', `${d2} 23:59`, TipoComandosBusqueda.MENOR_IGUAL);
         criterios.push(c);
       }
     }
