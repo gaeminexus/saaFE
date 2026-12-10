@@ -32,4 +32,6 @@ export class ReportesContables {
   public static readonly ACUM_SNFI_DBHB = 'RPRT_ACUM_SNFI_DBHB';
   public static readonly RNGO_FIFF = 'RPRTCNTB_RNGO_FIFF';
   public static readonly RNGO_FIFF_DBHB = 'RPRT_RNGO_FIFF_DBHB';
+  /** Mayor analítico: lee las filas de CNT.MYAN/DTMA del secuencial ya generado (`P_MYANSCNC`). */
+  public static readonly MAYOR_ANALITICO = 'RPRTCNTB_MYRR_ANLT';
 }

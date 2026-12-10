@@ -18,6 +18,9 @@ import { MayorAnaliticoAsientoDialogComponent } from '../../dialog/mayor-analiti
 import { ExportService } from '../../../../shared/services/export.service';
 import { PermisosService } from '../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../shared/model/permisos';
+import { JasperReportesService } from '../../../../shared/services/jasper-reportes.service';
+import { guardarArchivo, mensajeReporteFallido } from '../../../../shared/services/descarga-reporte';
+import { ReportesContables } from '../descarga-reporte';
 
 type VistaMyan = 'cuenta' | 'todos';
 
@@ -39,6 +42,7 @@ export class MayorAnaliticoV2Component implements OnInit, OnDestroy, AfterViewCh
   private funcionesDatos  = inject(FuncionesDatosService);
   private exportService   = inject(ExportService);
   private permisosService = inject(PermisosService);
+  private jasperService   = inject(JasperReportesService);
 
   // ── Estado general ──────────────────────────────────────────
   loading          = signal(false);
@@ -49,6 +53,10 @@ export class MayorAnaliticoV2Component implements OnInit, OnDestroy, AfterViewCh
   generado         = signal(false);
 
   secuencialReporte = signal<number | null>(null);
+  /** PDF del mayor analítico (Jasper) en curso. */
+  descargandoPdf    = signal(false);
+  /** Filtros con los que se generó el reporte actual: el PDF sale de ESTOS, no de lo que se haya vuelto a teclear. */
+  private filtrosPdf: { ini: string; fin: string; ctaIni: string; ctaFin: string } | null = null;
   totalCabeceras    = signal<number | null>(null);
   totalDetalles     = signal<number | null>(null);
   fechaProceso      = signal<string | null>(null);
@@ -343,6 +351,7 @@ export class MayorAnaliticoV2Component implements OnInit, OnDestroy, AfterViewCh
           return;
         }
         this.secuencialReporte.set(resp.secuencialReporte);
+        this.filtrosPdf = { ini: params.fechaInicio, fin: params.fechaFin, ctaIni: params.cuentaInicio ?? '', ctaFin: params.cuentaFin ?? '' };
         this.totalCabeceras.set(resp.totalCabeceras);
         this.totalDetalles.set(resp.totalDetalles);
         this.fechaProceso.set(resp.fechaProceso);
@@ -367,6 +376,47 @@ export class MayorAnaliticoV2Component implements OnInit, OnDestroy, AfterViewCh
       ? `Centro ${v.centroInicio || '...'}–${v.centroFin || '...'}`
       : 'Sin centro de costo';
     return `${fIni} – ${fFin} · ${cuentas} · ${centro}`;
+  }
+
+  /** Fecha yyyy-MM-dd → dd/MM/yyyy para el encabezado del PDF. */
+  private fechaParaPdf(iso: string): string {
+    const [a, m, d] = iso.split('-');
+    return d && m && a ? `${d}/${m}/${a}` : iso;
+  }
+
+  /**
+   * PDF del reporte ya generado: `POST /rest/rprt/generar` (módulo cnt), como los balances. El
+   * Jasper lee las filas del secuencial (`P_MYANSCNC`), no se recalcula nada. P_IMAGEN lo inyecta
+   * el backend. Misma plantilla en todos los modos de distribución: la de centro de costo (CSPL)
+   * cruza DTMA.CNCSCDGO, columna que no existe.
+   */
+  descargarPdf(): void {
+    const sec = this.secuencialReporte();
+    const f = this.filtrosPdf;
+    if (!sec || !f || this.descargandoPdf()) return;
+    this.descargandoPdf.set(true);
+    this.jasperService
+      .generar('cnt', ReportesContables.MAYOR_ANALITICO, {
+        P_MYANSCNC: sec,
+        P_REPORTE: 'MAYOR ANALÍTICO',
+        P_PATH: '',
+        P_CTAINI: f.ctaIni,
+        P_CTAFIN: f.ctaFin,
+        P_FECINI: this.fechaParaPdf(f.ini),
+        P_FECFIN: this.fechaParaPdf(f.fin),
+        P_FILTRO: '',
+        P_MAYORIZADO: '',
+      })
+      .subscribe({
+        next: (blob) => {
+          this.descargandoPdf.set(false);
+          guardarArchivo(blob, `mayor-analitico-${f.ini}-${f.fin}.pdf`);
+        },
+        error: (err) => {
+          this.descargandoPdf.set(false);
+          mensajeReporteFallido(err).then((m) => this.snackBar.open(m, 'Cerrar', { duration: 6000 }));
+        },
+      });
   }
 
   private cargarCabeceras(secuencial: number): void {

@@ -136,6 +136,20 @@
             <button
               mat-icon-button
               class="rm-export-all-btn"
+              (click)="descargarPdf()"
+              [disabled]="descargandoPdf() || !secuencialReporte()"
+              matTooltip="Descargar el mayor analítico en PDF"
+              aria-label="Descargar PDF"
+            >
+              @if (descargandoPdf()) {
+                <mat-icon class="rm-spin">sync</mat-icon>
+              } @else {
+                <mat-icon>picture_as_pdf</mat-icon>
+              }
+            </button>
+            <button
+              mat-icon-button
+              class="rm-export-all-btn"
               (click)="exportarTodasCuentasCSV()"
               [disabled]="loadingExportAll()"
               matTooltip="Descargar todas las cuentas con sus movimientos en un solo CSV"

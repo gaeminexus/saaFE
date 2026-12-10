@@ -134,6 +134,17 @@
       </span>
 
       <button mat-stroked-button type="button" class="myan2-export-report-btn"
+              (click)="descargarPdf()" [disabled]="descargandoPdf() || !secuencialReporte()"
+              matTooltip="Descargar el mayor analítico en PDF">
+        @if (descargandoPdf()) {
+          <mat-icon class="myan2-spin">sync</mat-icon>
+        } @else {
+          <mat-icon>picture_as_pdf</mat-icon>
+        }
+        Descargar PDF
+      </button>
+
+      <button mat-stroked-button type="button" class="myan2-export-report-btn"
               (click)="exportarTodoReporteCSV()" [disabled]="loadingExportAll()"
               matTooltip="Descargar TODO el reporte (todas las cuentas) en un solo CSV">
         @if (loadingExportAll()) {
