@@ -10,7 +10,10 @@ import { CandidatoListadoSeguro, ClaseDocumentoSeguro } from '../../../model/pol
 export type CandidatoNotaSeguro = Pick<
   CandidatoListadoSeguro,
   'idPrestamo' | 'numeroPrestamo' | 'nombreParticipe' | 'cedula' | 'base'
->;
+> & {
+  /** S22: si trae número, el préstamo ya salió en esa NC y no se puede elegir de nuevo. */
+  notaCredito?: string | null;
+};
 
 export interface RegistrarNotaSeguroDialogData {
   clase: ClaseDocumentoSeguro.NOTA_DEBITO | ClaseDocumentoSeguro.NOTA_CREDITO;
@@ -63,6 +66,11 @@ export class RegistrarNotaSeguroDialogComponent {
 
   estaSeleccionado(idPrestamo: number): boolean {
     return this.seleccionados().has(idPrestamo);
+  }
+
+  /** S22: un préstamo que ya salió en una NC no se ofrece otra vez. */
+  yaEnNota(c: CandidatoNotaSeguro): boolean {
+    return c.notaCredito != null && c.notaCredito !== '';
   }
 
   alternarSeleccion(idPrestamo: number): void {

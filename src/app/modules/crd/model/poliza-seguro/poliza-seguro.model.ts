@@ -229,6 +229,8 @@ export interface ExclusionNovedadSeguro extends CandidatoListadoSeguro {
   fecha: Date | null;
   /** S20: monto abonado a capital (solo ABONO_CAPITAL); `null` o ausente en los demás. */
   montoAbonado?: number | null;
+  /** S22: número de la NC donde el préstamo ya salió; `null` o ausente si no. */
+  notaCredito?: string | null;
 }
 
 export type MotivoCanceladoNovedadSeguro = 'CANCELADO' | 'PRECANCELADO' | 'NOVACION' | 'REESTRUCTURACION';
@@ -242,8 +244,10 @@ export interface CanceladoNovedadSeguro {
   base: number;
   motivo: MotivoCanceladoNovedadSeguro;
   fecha: Date | null;
-  /** `true` si el préstamo está en el listado de la factura. */
+  /** `true` si el préstamo recibió prima en esta factura (estaba en su listado). */
   enListado: boolean;
+  /** S22: número de la NC donde el préstamo ya salió; `null` o ausente si no. */
+  notaCredito?: string | null;
 }
 
 /** 200 de `GET /posg/{idFactura}/novedades?desde=&hasta=`. */

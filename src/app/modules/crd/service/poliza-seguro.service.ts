@@ -162,6 +162,15 @@ export class PolizaSeguroService {
     return this.descargarExcel(`${ServiciosCrd.RS_POSG}/${idFactura}/novedades/excel`, params);
   }
 
+  /**
+   * `GET /posg/{idFactura}/novedades/bajas/excel?desde=&hasta=` (S22). Las bajas pendientes (cancelados
+   * sin nota de crédito) para mandar al broker.
+   */
+  bajasBrokerExcel(idFactura: number, desde?: string | null, hasta?: string | null): Observable<ArchivoExcelSeguro> {
+    const params = this.paramsRangoFechas(desde, hasta);
+    return this.descargarExcel(`${ServiciosCrd.RS_POSG}/${idFactura}/novedades/bajas/excel`, params);
+  }
+
   /** `POST /posg/{idFactura}/nota`. Registra una ND (`clase:2`) o NC (`clase:3`) contra la factura madre. */
   registrarNota(idFactura: number, solicitud: SolicitudRegistrarNotaSeguro): Observable<DocumentoSeguro> {
     return this.http.post<unknown>(`${ServiciosCrd.RS_POSG}/${idFactura}/nota`, solicitud, this.httpOptions).pipe(

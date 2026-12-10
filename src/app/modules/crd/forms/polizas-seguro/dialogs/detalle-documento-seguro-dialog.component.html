@@ -275,6 +275,13 @@
                   <ng-container><mat-icon>file_download</mat-icon> Exportar a Excel</ng-container>
                 }
               </button>
+              <button mat-stroked-button [disabled]="!novedades() || exportandoBajasBroker()" (click)="exportarBajasBroker()">
+                @if (exportandoBajasBroker()) {
+                  <mat-spinner diameter="18"></mat-spinner>
+                } @else {
+                  <ng-container><mat-icon>file_download</mat-icon> Bajas para el broker (Excel)</ng-container>
+                }
+              </button>
             </div>
 
             @if (errorNovedades(); as err) {
@@ -317,7 +324,7 @@
                 </div>
                 <div class="dds-tabla-scroll">
                   <table class="dds-tabla">
-                    <thead><tr><th>Préstamo</th><th>Partícipe</th><th>Motivo</th><th>Fecha</th><th>Monto abonado</th></tr></thead>
+                    <thead><tr><th>Préstamo</th><th>Partícipe</th><th>Motivo</th><th>Fecha</th><th>Monto abonado</th><th>Nota de crédito</th></tr></thead>
                     <tbody>
                       @for (ex of nov.exclusiones; track ex.idPrestamo) {
                         <tr>
@@ -326,9 +333,10 @@
                           <td>{{ ex.motivo }}</td>
                           <td>{{ formatFecha(ex.fecha) }}</td>
                           <td>{{ ex.montoAbonado == null ? '—' : formatMoneda(ex.montoAbonado) }}</td>
+                          <td>{{ ex.notaCredito || '—' }}</td>
                         </tr>
                       } @empty {
-                        <tr><td colspan="5" class="dds-vacio">Sin exclusiones en el rango.</td></tr>
+                        <tr><td colspan="6" class="dds-vacio">Sin exclusiones en el rango.</td></tr>
                       }
                     </tbody>
                   </table>
@@ -338,11 +346,15 @@
               @if (nov.cancelados; as cancelados) {
                 <div class="dds-novedades-seccion">
                   <div class="dds-novedades-titulo">Cancelados y precancelados ({{ cancelados.length }})</div>
+                  <p class="dds-nota">
+                    Préstamos asegurados a la fecha de corte que se cerraron en el rango. Los que no recibieron prima
+                    se cancelaron antes de generar el listado de esta factura.
+                  </p>
                   <div class="dds-tabla-scroll">
                     <table class="dds-tabla">
                       <thead>
                         <tr>
-                          <th>Número</th><th>Cédula</th><th>Partícipe</th><th>Base</th><th>Motivo</th><th>Fecha</th><th>En listado</th>
+                          <th>Número</th><th>Cédula</th><th>Partícipe</th><th>Base</th><th>Motivo</th><th>Fecha</th><th>Recibió prima en esta factura</th><th>Nota de crédito</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -355,9 +367,10 @@
                             <td>{{ c.motivo }}</td>
                             <td>{{ formatFecha(c.fecha) }}</td>
                             <td>{{ c.enListado ? 'Sí' : 'No' }}</td>
+                            <td>{{ c.notaCredito || '—' }}</td>
                           </tr>
                         } @empty {
-                          <tr><td colspan="7" class="dds-vacio">Sin cancelados en el rango.</td></tr>
+                          <tr><td colspan="8" class="dds-vacio">Sin cancelados en el rango.</td></tr>
                         }
                       </tbody>
                     </table>

@@ -12,10 +12,13 @@
   <div class="rns-lista">
     @for (c of data.candidatos; track c.idPrestamo) {
       <label class="rns-item">
-        <mat-checkbox [checked]="estaSeleccionado(c.idPrestamo)" (change)="alternarSeleccion(c.idPrestamo)"></mat-checkbox>
+        <mat-checkbox [checked]="estaSeleccionado(c.idPrestamo)" [disabled]="yaEnNota(c)" (change)="alternarSeleccion(c.idPrestamo)"></mat-checkbox>
         <span class="rns-item-texto">
           {{ c.numeroPrestamo }} — {{ c.nombreParticipe }} ({{ c.cedula }})
           <span class="rns-item-base">Base: {{ formatMoneda(c.base) }}</span>
+          @if (yaEnNota(c)) {
+            <span class="rns-item-nc">Ya en NC {{ c.notaCredito }}</span>
+          }
         </span>
       </label>
     } @empty {

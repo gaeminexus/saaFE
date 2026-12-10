@@ -213,6 +213,10 @@ Contra una factura en estado 3 o 4, del mismo tipo:
 **S20 (2026-12-10), aditivo.**
 - `exclusiones[].montoAbonado`: número o `null`.
 - `cancelados`: préstamos que el broker aseguró al corte y que después se cancelaron, precancelaron o novaron (no salen en el listado): `[{ idPrestamo, numeroPrestamo, cedula, nombreParticipe, base, motivo: "CANCELADO|PRECANCELADO|NOVACION|REESTRUCTURACION", fecha: "yyyy-MM-dd"|null, enListado: boolean }]`.
+- **S22 (2026-12-10):** `exclusiones[]` y `cancelados[]` ganan `notaCredito` (string o `null`: el número de la NC donde el préstamo ya salió).
+  - `GET /posg/{idFactura}/novedades/bajas/excel?desde=&hasta=` devuelve un `.xlsx` con las bajas pendientes (cancelados sin NC) para el broker. Misma descarga que `novedades/excel`.
+  - `POST /posg/{idFactura}/nota` con clase NC puede dar **409** `PRESTAMO_YA_EN_NOTA_CREDITO`: la pantalla muestra el texto del error.
+  - Pantalla: botón «Bajas para el broker (Excel)» junto a «Exportar a Excel»; columna «Nota de crédito» en Exclusiones y en Cancelados («—» si es `null` o no viene); en el diálogo de la NC, los préstamos con `notaCredito` salen deshabilitados con «Ya en NC …». La columna `enListado` se titula «Recibió prima en esta factura» (Sí/No), con la nota: «Préstamos asegurados a la fecha de corte que se cerraron en el rango. Los que no recibieron prima se cancelaron antes de generar el listado de esta factura.»
 - Pantalla (tab Novedades): tercera sección «Cancelados y precancelados (N)», y columna «Monto abonado» en Exclusiones («—» si es `null`). «Registrar nota de crédito» ofrece exclusiones y cancelados (sin repetir un préstamo) y se habilita si hay de cualquiera. Si el BE no manda `cancelados`, la sección no se muestra.
 
 ### `POST /posg/{idFactura}/nota`

@@ -329,6 +329,7 @@ export class DetalleDocumentoSeguroDialogComponent {
   errorNovedades = signal<string | null>(null);
   novedades = signal<NovedadesSeguro | null>(null);
   exportandoNovedadesExcel = signal(false);
+  exportandoBajasBroker = signal(false);
 
   consultarNovedades(): void {
     const desde = this.servicio.formatearFecha(this.filtroDesdeNovedades);
@@ -360,6 +361,24 @@ export class DetalleDocumentoSeguroDialogComponent {
       },
       error: (e: Error) => {
         this.exportandoNovedadesExcel.set(false);
+        this.mostrarError(e.message);
+      },
+    });
+  }
+
+  /** S22: bajas pendientes (cancelados sin NC) para el broker, con las mismas fechas. */
+  exportarBajasBroker(): void {
+    const desde = this.servicio.formatearFecha(this.filtroDesdeNovedades);
+    const hasta = this.servicio.formatearFecha(this.filtroHastaNovedades);
+    this.exportandoBajasBroker.set(true);
+    this.servicio.bajasBrokerExcel(this.data.idDocumento, desde, hasta).subscribe({
+      next: (archivo) => {
+        this.exportandoBajasBroker.set(false);
+        const doc = this.documento();
+        guardarArchivo(archivo.blob, archivo.nombreArchivo || `BAJAS_BROKER_${doc?.numeroDocumento ?? this.data.idDocumento}.xlsx`);
+      },
+      error: (e: Error) => {
+        this.exportandoBajasBroker.set(false);
         this.mostrarError(e.message);
       },
     });
