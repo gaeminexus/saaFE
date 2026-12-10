@@ -160,6 +160,7 @@ Calcula **sin grabar**. El cálculo exacto está en el diseño §5.3:
      "cuotas": [{ "idCuota": 99, "numeroCuota": 85, "fechaVencimiento": [2026,10,31],
                   "saldoInicialCapital": 49786.36, "seguroAnterior": 55.76, "seguroNuevo": 45.12 }] }] }
 ```
+- **`motivoNoCuadra` (S18b, 2026-12-10):** string o `null`, solo útil con `cuadra=false`. La pantalla lo muestra en un recuadro de error debajo de «No cuadra», y también el diálogo de confirmación. Si viene `null`: «La suma de las cuotas no coincide con lo que hay que distribuir. Revise los préstamos con cuotas pagadas en parte o comuníquese con sistemas.»
 - Un préstamo **sin cuotas en la vigencia** pesa 0 y se lista aparte.
 - Si `Σw = 0` → **422** `SIN_CUOTAS_EN_VIGENCIA`.
 

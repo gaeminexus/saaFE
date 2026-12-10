@@ -152,6 +152,13 @@
               </div>
             </div>
 
+            @if (!preview.cuadra) {
+              <div class="dds-aviso error">
+                <mat-icon>error_outline</mat-icon>
+                <span>{{ preview.motivoNoCuadra || motivoNoCuadraPorDefecto }}</span>
+              </div>
+            }
+
             @if (preview.prestamosSinCuotasEnVigencia.length) {
               <div class="dds-aviso alerta">
                 <mat-icon>warning_amber</mat-icon>

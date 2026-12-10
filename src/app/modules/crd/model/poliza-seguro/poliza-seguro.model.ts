@@ -186,6 +186,10 @@ export interface PrestamoSinCuotasVigenciaSeguro {
   numeroPrestamo: string;
 }
 
+/** Texto cuando `cuadra=false` y el BE no manda `motivoNoCuadra`. */
+export const MOTIVO_NO_CUADRA_POR_DEFECTO =
+  'La suma de las cuotas no coincide con lo que hay que distribuir. Revise los préstamos con cuotas pagadas en parte o comuníquese con sistemas.';
+
 /** 200 de `GET /posg/{id}/distribucion/preview` — no graba nada. */
 export interface DistribucionPreviewSeguro {
   valorTotal: number;
@@ -196,6 +200,8 @@ export interface DistribucionPreviewSeguro {
   valorCobrado?: number;
   valorADistribuir?: number;
   cuadra: boolean;
+  /** S18b: por qué no cuadra (solo con `cuadra=false`); `null` o ausente si el BE no lo explica. */
+  motivoNoCuadra?: string | null;
   prestamosSinCuotasEnVigencia: PrestamoSinCuotasVigenciaSeguro[];
   prestamos: PrestamoDistribucionSeguro[];
 }

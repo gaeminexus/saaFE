@@ -14,6 +14,7 @@ import {
   DistribucionPreviewSeguro,
   DocumentoSeguro,
   EstadoDocumentoSeguro,
+  MOTIVO_NO_CUADRA_POR_DEFECTO,
   NovedadesSeguro,
   PrestamoDocumentoSeguro,
   TEXTO_CLASE_DOCUMENTO_SEGURO,
@@ -56,6 +57,7 @@ export class DetalleDocumentoSeguroDialogComponent {
   readonly textoEstado = TEXTO_ESTADO_DOCUMENTO_SEGURO;
   readonly textoClase = TEXTO_CLASE_DOCUMENTO_SEGURO;
   formatMoneda = formatearMoneda;
+  readonly motivoNoCuadraPorDefecto = MOTIVO_NO_CUADRA_POR_DEFECTO;
 
   /** Campos de S18 que un BE anterior no manda: sin dato, «—» en vez de romper la tabla. */
   monedaOGuion(valor: number | null | undefined): string {
@@ -295,6 +297,7 @@ export class DetalleDocumentoSeguroDialogComponent {
           sumaPrestamos: preview.sumaPrestamos,
           sumaCuotas: preview.sumaCuotas,
           cuadra: preview.cuadra,
+          motivoNoCuadra: preview.motivoNoCuadra,
         },
         width: '480px',
         autoFocus: false,

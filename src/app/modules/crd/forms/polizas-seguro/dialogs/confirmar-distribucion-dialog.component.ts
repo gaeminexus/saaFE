@@ -4,6 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatIconModule } from '@angular/material/icon';
 
 import { formatearMoneda } from '../../../../../shared/utils/moneda.util';
+import { MOTIVO_NO_CUADRA_POR_DEFECTO } from '../../../model/poliza-seguro/poliza-seguro.model';
 
 export interface ConfirmarDistribucionDialogData {
   cantidadPrestamos: number;
@@ -14,6 +15,8 @@ export interface ConfirmarDistribucionDialogData {
   sumaPrestamos: number;
   sumaCuotas: number;
   cuadra: boolean;
+  /** S18b: por qué no cuadra; si falta, se muestra el texto por defecto. */
+  motivoNoCuadra?: string | null;
 }
 
 /**
@@ -48,6 +51,12 @@ export interface ConfirmarDistribucionDialogData {
         <mat-icon>{{ data.cuadra ? 'check_circle' : 'error_outline' }}</mat-icon>
         <span>{{ data.cuadra ? 'Cuadra al centavo.' : 'No cuadra — no se puede confirmar.' }}</span>
       </div>
+      @if (!data.cuadra) {
+        <div class="aviso aviso-error">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ data.motivoNoCuadra || motivoNoCuadraPorDefecto }}</span>
+        </div>
+      }
       <div class="aviso">
         <mat-icon>info</mat-icon>
         <span>Se escribe el seguro en cada cuota y el documento pasa a DISTRIBUIDO. El backend vuelve a calcular todo; esto no se manda tal cual.</span>
@@ -79,6 +88,7 @@ export interface ConfirmarDistribucionDialogData {
 })
 export class ConfirmarDistribucionDialogComponent {
   formatMoneda = formatearMoneda;
+  readonly motivoNoCuadraPorDefecto = MOTIVO_NO_CUADRA_POR_DEFECTO;
 
   constructor(
     private dialogRef: MatDialogRef<ConfirmarDistribucionDialogComponent, boolean>,
