@@ -521,8 +521,13 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       tieneCorreoTrabajo: formValue.tieneCorreoTrabajo ? 1 : 0,
       tieneTelefono: formValue.tieneTelefono ? 1 : 0,
       sectorPublico: formValue.sectorPublico ? 1 : 0,
-      migrado: formValue.migrado ? 1 : 0
+      migrado: formValue.migrado ? 1 : 0,
+      // La propiedad de Entidad se llama `cargasFamiliares`; el control del formulario se llama distinto.
+      cargasFamiliares: Number(formValue.numeroCargasFamiliares || 0)
     };
+
+    // El BE no ignora campos desconocidos (Jackson: UnrecognizedPropertyException → 400 «Not able to deserialize data provided.»).
+    delete (datos as any).numeroCargasFamiliares;
 
     // No enviar campos de metadata disabled al backend (los maneja automáticamente)
     delete (datos as any).usuarioIngreso;
