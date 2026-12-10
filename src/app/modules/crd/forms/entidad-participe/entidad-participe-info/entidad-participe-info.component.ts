@@ -54,7 +54,7 @@ import { FuncionesDatosService, TipoFormatoFechaBackend } from '../../../../../s
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
-import { enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
+import { aplicaCobrarPrestamosPetro, cobrarPrestamosParaBackend, enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoDatosBusqueda as TipoDatos } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
@@ -432,6 +432,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       telefono: ['', Validators.maxLength(200)],
       movil: ['', Validators.maxLength(200)],
       codigoDactilar: ['', [Validators.pattern(/^[A-Za-z0-9]{6}$/)]],
+      cobrarPrestamosPetro: [false],
       tieneCorreoPersonal: [0],
       tieneCorreoTrabajo: [0],
       tieneTelefono: [0],
@@ -723,6 +724,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       telefono: entidad.telefono || '',
       movil: entidad.movil || '',
       codigoDactilar: entidad.codigoDactilar || '',
+      cobrarPrestamosPetro: Number(entidad.cobrarPrestamosPetro) === 1,
       tieneCorreoPersonal: entidad.tieneCorreoPersonal || 0,
       tieneCorreoTrabajo: entidad.tieneCorreoTrabajo || 0,
       tieneTelefono: entidad.tieneTelefono || 0,
@@ -1531,6 +1533,10 @@ export class EntidadParticipeInfoComponent implements OnInit {
     formValue.codigoDactilar = String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null;
     // Código Petro: el rol si es > 0; si no, null (nunca 0).
     formValue.rolPetroComercial = rolPetroParaBackend(formValue.rolPetroComercial);
+    // «Cobrar préstamos por Petro»: 0/1 solo con el estado 2/3/4/6/7; en los demás no se manda (el BE conserva el que tenga).
+    const cobrarPetro = cobrarPrestamosParaBackend(formValue.idEstado, formValue.cobrarPrestamosPetro);
+    if (cobrarPetro === undefined) delete formValue.cobrarPrestamosPetro;
+    else formValue.cobrarPrestamosPetro = cobrarPetro;
 
     /**
      * `TipoHidrocarburifica` es el único catálogo del formulario con una relación anidada:
@@ -1602,6 +1608,11 @@ export class EntidadParticipeInfoComponent implements OnInit {
 
   // Validación de campos
   /** El Código Petro (rol) es obligatorio solo con la filial Petrocomercial. */
+  /** La casilla «Cobrar préstamos por Petro» solo aparece con el estado de la entidad en 2, 3, 4, 6 o 7. */
+  get mostrarCobrarPrestamosPetro(): boolean {
+    return aplicaCobrarPrestamosPetro(this.entidadForm.get('idEstado')?.value);
+  }
+
   get rolPetroObligatorio(): boolean {
     return esFilialPetrocomercialElegida(this.entidadForm.get('filial')?.value);
   }

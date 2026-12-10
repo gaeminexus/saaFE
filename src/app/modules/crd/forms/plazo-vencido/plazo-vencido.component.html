@@ -482,6 +482,16 @@
                       </button>
                     </td>
                     <td>
+                      @if (puedeRecalcular(d)) {
+                        <button mat-stroked-button color="primary" (click)="recalcularLiquidacion(d)">
+                          <mat-icon>calculate</mat-icon> Recalcular liquidación
+                        </button>
+                      }
+                      @if (d.liquidacion) {
+                        <button mat-stroked-button (click)="verVersiones(d)">
+                          <mat-icon>history</mat-icon> Versiones
+                        </button>
+                      }
                       @if (puedeRevertir(d)) {
                         <button mat-stroked-button color="warn" (click)="revertir(d)">
                           <mat-icon>undo</mat-icon> Revertir

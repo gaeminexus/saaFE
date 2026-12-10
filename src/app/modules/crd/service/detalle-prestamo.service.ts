@@ -30,9 +30,10 @@ export class DetallePrestamoService {
     );
   }
 
-  getByMesAnio(mes: number, anio: number): Observable<DetallePrestamo[] | null> {
+  /** Con `conSaldo` el BE agrega `saldoPendiente` (≥ 0) a cada cuota: es costoso, pedirlo solo donde se muestra. */
+  getByMesAnio(mes: number, anio: number, conSaldo = false): Observable<DetallePrestamo[] | null> {
     const wsGetByMesAnio = '/getByMesAnio/';
-    const url = `${ServiciosCrd.RS_DTPR}${wsGetByMesAnio}${mes}/${anio}`;
+    const url = `${ServiciosCrd.RS_DTPR}${wsGetByMesAnio}${mes}/${anio}${conSaldo ? '?conSaldo=true' : ''}`;
     return this.http.get<DetallePrestamo[]>(url).pipe(
       catchError(this.handleError)
     );

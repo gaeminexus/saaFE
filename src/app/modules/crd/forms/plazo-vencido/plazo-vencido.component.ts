@@ -12,6 +12,8 @@ import { JasperReportesService } from '../../../../shared/services/jasper-report
 import { usuarioSesion } from '../../../../shared/services/usuario-sesion';
 import { formatearMoneda } from '../../../../shared/utils/moneda.util';
 import { ConfirmarDeclaracionDialogComponent } from '../../dialog/plazo-vencido/confirmar-declaracion-dialog.component';
+import { ReliquidarDeclaracionDialogComponent } from '../../dialog/plazo-vencido/reliquidar-declaracion-dialog.component';
+import { VersionesLiquidacionDialogComponent } from '../../dialog/plazo-vencido/versiones-liquidacion-dialog.component';
 import { RevertirDeclaracionDialogComponent } from '../../dialog/plazo-vencido/revertir-declaracion-dialog.component';
 import {
   CuadroPlazoVencido,
@@ -753,6 +755,30 @@ export class PlazoVencidoComponent {
   /** Revertir solo aparece en DECLARADA o LIQUIDADA (§7, §11). */
   puedeRevertir(d: DeclaracionPlazoVencido): boolean {
     return d.estado === EstadoPlazoVencido.DECLARADA || d.estado === EstadoPlazoVencido.LIQUIDADA;
+  }
+
+  /** «Recalcular liquidación» solo sobre una declaración LIQUIDADA (§6bis). */
+  puedeRecalcular(d: DeclaracionPlazoVencido): boolean {
+    return d.estado === EstadoPlazoVencido.LIQUIDADA;
+  }
+
+  recalcularLiquidacion(d: DeclaracionPlazoVencido): void {
+    this.dialog
+      .open(ReliquidarDeclaracionDialogComponent, { data: { declaracion: d }, width: '620px', autoFocus: false })
+      .afterClosed()
+      .subscribe((nueva?: DeclaracionPlazoVencido) => {
+        if (!nueva) return;
+        this.snackBar.open(`Liquidación recalculada (${nueva.numeroMemorando}). Ya hay una versión nueva vigente.`, 'Cerrar', { duration: 6000 });
+        this.buscarHistorial();
+      });
+  }
+
+  verVersiones(d: DeclaracionPlazoVencido): void {
+    this.dialog.open(VersionesLiquidacionDialogComponent, {
+      data: { idDeclaracion: d.idDeclaracion, numeroMemorando: d.numeroMemorando },
+      width: '1100px',
+      maxWidth: '95vw',
+    });
   }
 
   revertir(d: DeclaracionPlazoVencido): void {

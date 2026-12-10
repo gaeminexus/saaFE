@@ -19,7 +19,7 @@ import { EstadoCivil } from '../../../model/estado-civil';
 import { EstadoCivilService } from '../../../service/estado-civil.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { entidadCargadaParaGuardar } from '../entidad-ficha.util';
-import { enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
+import { aplicaCobrarPrestamosPetro, cobrarPrestamosParaBackend, enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
 import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
 
@@ -236,6 +236,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       telefono: ['', [Validators.maxLength(20)]],
       movil: ['', [Validators.maxLength(20)]],
       codigoDactilar: ['', [Validators.pattern(/^[A-Za-z0-9]{6}$/)]],
+      cobrarPrestamosPetro: [false],
 
       // Opciones booleanas
       tieneCorreoPersonal: [0],
@@ -385,6 +386,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       telefono: entidad.telefono,
       movil: entidad.movil,
       codigoDactilar: entidad.codigoDactilar || '',
+      cobrarPrestamosPetro: Number(entidad.cobrarPrestamosPetro) === 1,
       tieneCorreoPersonal: entidad.tieneCorreoPersonal || 0,
       tieneCorreoTrabajo: entidad.tieneCorreoTrabajo || 0,
       tieneTelefono: entidad.tieneTelefono || 0,
@@ -526,6 +528,8 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       sexo: formValue.sexo || null,
       codigoDactilar: String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null,
       rolPetroComercial: rolPetroParaBackend(formValue.rolPetroComercial),
+      // Solo con el estado 2/3/4/6/7; en los demás NO se manda (el BE conserva el que tenga).
+      cobrarPrestamosPetro: cobrarPrestamosParaBackend(formValue.idEstado, formValue.cobrarPrestamosPetro) as any,
       // Convertir checkboxes a números
       tieneCorreoPersonal: formValue.tieneCorreoPersonal ? 1 : 0,
       tieneCorreoTrabajo: formValue.tieneCorreoTrabajo ? 1 : 0,
@@ -595,6 +599,11 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
   }
 
   /** El Código Petro (rol) es obligatorio solo con la filial Petrocomercial. */
+  /** La casilla «Cobrar préstamos por Petro» solo aparece con el estado de la entidad en 2, 3, 4, 6 o 7. */
+  get mostrarCobrarPrestamosPetro(): boolean {
+    return aplicaCobrarPrestamosPetro(this.entidadForm.get('idEstado')?.value);
+  }
+
   get rolPetroObligatorio(): boolean {
     return esFilialPetrocomercialElegida(this.entidadForm.get('filial')?.value);
   }

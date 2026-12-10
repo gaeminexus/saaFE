@@ -34,3 +34,19 @@ export function rolPetroParaBackend(valor: unknown): number | null {
   const n = Number(valor);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
+
+/**
+ * «Cobrar préstamos por Petro» (`Entidad.cobrarPrestamosPetro`, 0/1): la marca solo tiene sentido cuando la entidad NO
+ * está activa para aportes — estados 2, 3, 4, 6 y 7 (cesante, jubilados, desafiliado). En los demás estados la casilla
+ * se oculta y el campo NO se manda: el BE conserva el que tenga.
+ */
+export const ESTADOS_COBRO_PETRO_SIN_ACTIVO = [2, 3, 4, 6, 7];
+
+export function aplicaCobrarPrestamosPetro(idEstado: unknown): boolean {
+  return ESTADOS_COBRO_PETRO_SIN_ACTIVO.includes(Number(idEstado));
+}
+
+/** 0/1 si la casilla aplica al estado; `undefined` (no se serializa) si no. */
+export function cobrarPrestamosParaBackend(idEstado: unknown, marcado: unknown): number | undefined {
+  return aplicaCobrarPrestamosPetro(idEstado) ? (marcado ? 1 : 0) : undefined;
+}

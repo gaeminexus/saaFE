@@ -181,3 +181,34 @@ export interface SolicitudDocumentosMasivosPlazoVencido {
 
 /** Máximo de `ids` por pedido de `/plvn/documentos` (§8bis) — el mismo límite que valida el backend. */
 export const MAXIMO_IDS_DOCUMENTOS_MASIVOS_PLAZO_VENCIDO = 200;
+
+/** `GET /plvn/{id}/liquidacion/vista-previa?fechaCorte=` (§6bis): solo lectura, no graba nada. */
+export interface VistaPreviaLiquidacionPlazoVencido {
+  fechaCorte: string | null;
+  saldoCapital: number;
+  interesVencido: number;
+  desgravamen: number;
+  seguroIncendio: number;
+  mora: number;
+  total: number;
+  cuotasImpagas: number;
+}
+
+/** Cuerpo de `POST /plvn/{id}/reliquidar` (§6bis): los tres son obligatorios; `motivo` ≤ 500. */
+export interface SolicitudReliquidarPlazoVencido {
+  fechaCorte: string; // yyyy-MM-dd
+  usuario: string;
+  motivo: string;
+}
+
+/** Una versión de `GET /plvn/{id}/liquidaciones` (§6bis), de la más vieja a la más nueva. */
+export interface VersionLiquidacionPlazoVencido extends VistaPreviaLiquidacionPlazoVencido {
+  version: number;
+  vigente: boolean;
+  usuario: string | null;
+  fecha: string | null;
+  /** Solo en las reemplazadas. */
+  usuarioReemplazo?: string | null;
+  fechaReemplazo?: string | null;
+  motivoReemplazo?: string | null;
+}

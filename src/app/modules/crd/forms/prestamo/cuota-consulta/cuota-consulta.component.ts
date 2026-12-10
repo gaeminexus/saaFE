@@ -38,6 +38,7 @@ interface CuotaDisplay {
   tipoPrestamo: string;
   fechaVencimiento: Date;
   valorCuota: number;
+  saldoPendiente: number | null;
   nombreEntidad: string;
   numeroIdentificacion: string;
   codigoPetro: number;
@@ -79,7 +80,7 @@ export class CuotaConsultaComponent implements OnInit {
 
   allCuotas: CuotaDisplay[] = [];
   dataSource = new MatTableDataSource<CuotaDisplay>([]);
-  displayedColumns = ['numeroPrestamo', 'tipoPrestamo', 'numeroCuota', 'fechaVencimiento', 'valorCuota', 'saldoPrestamo', 'nombreEntidad', 'numeroIdentificacion', 'codigoPetro', 'estado', 'acciones'];
+  displayedColumns = ['numeroPrestamo', 'tipoPrestamo', 'numeroCuota', 'fechaVencimiento', 'valorCuota', 'saldoCuota', 'saldoPrestamo', 'nombreEntidad', 'numeroIdentificacion', 'codigoPetro', 'estado', 'acciones'];
 
   meses = [
     { valor: 1, nombre: 'Enero' },
@@ -143,7 +144,7 @@ export class CuotaConsultaComponent implements OnInit {
       return;
     }
 
-    this.detallePrestamoService.getByMesAnio(mes, anio).subscribe({
+    this.detallePrestamoService.getByMesAnio(mes, anio, true).subscribe({
       next: (data) => {
         const detalles = (data || []).map(detalle => ({
           ...detalle,
@@ -285,6 +286,7 @@ export class CuotaConsultaComponent implements OnInit {
       tipoPrestamo: detalle.prestamo?.producto?.nombre || 'N/A',
       fechaVencimiento: detalle.fechaVencimiento,
       valorCuota: detalle.total,
+      saldoPendiente: detalle.saldoPendiente ?? null,
       nombreEntidad: detalle.prestamo?.entidad?.razonSocial || detalle.prestamo?.entidad?.nombreComercial || 'N/A',
       numeroIdentificacion: detalle.prestamo?.entidad?.numeroIdentificacion || 'N/A',
       codigoPetro: detalle.prestamo?.entidad?.rolPetroComercial || 0,
@@ -335,14 +337,15 @@ export class CuotaConsultaComponent implements OnInit {
       'Nº Cuota': c.numeroCuota,
       'Fecha Vencimiento': this.formatearFecha(c.fechaVencimiento),
       'Valor Cuota': c.valorCuota.toFixed(2),
+      'Saldo Pendiente Cuota': c.saldoPendiente != null ? c.saldoPendiente.toFixed(2) : '',
       'Saldo Pendiente Préstamo': this.textoSaldo(c),
       'Nombre Entidad': c.nombreEntidad,
       'Nº Identificación': c.numeroIdentificacion,
       'Código Petro': c.codigoPetro,
       'Estado': c.estado
     }));
-    const headers = ['Nº Préstamo', 'Tipo Préstamo', 'Nº Cuota', 'Fecha Vencimiento', 'Valor Cuota', 'Saldo Pendiente Préstamo', 'Nombre Entidad', 'Nº Identificación', 'Código Petro', 'Estado'];
-    const dataKeys = ['Nº Préstamo', 'Tipo Préstamo', 'Nº Cuota', 'Fecha Vencimiento', 'Valor Cuota', 'Saldo Pendiente Préstamo', 'Nombre Entidad', 'Nº Identificación', 'Código Petro', 'Estado'];
+    const headers = ['Nº Préstamo', 'Tipo Préstamo', 'Nº Cuota', 'Fecha Vencimiento', 'Valor Cuota', 'Saldo Pendiente Cuota', 'Saldo Pendiente Préstamo', 'Nombre Entidad', 'Nº Identificación', 'Código Petro', 'Estado'];
+    const dataKeys = ['Nº Préstamo', 'Tipo Préstamo', 'Nº Cuota', 'Fecha Vencimiento', 'Valor Cuota', 'Saldo Pendiente Cuota', 'Saldo Pendiente Préstamo', 'Nombre Entidad', 'Nº Identificación', 'Código Petro', 'Estado'];
     this.exportService.exportToCSV(rows, 'cuotas-prestamos', headers, dataKeys);
   }
 

@@ -31,6 +31,8 @@ export interface DetallePrestamo {
   desgravamenOriginal: number;  // DTPRDSOR - Desgravamen original
   valorDiferido: number;        // DTPRVLDF - Valor diferido
   total: number;                // DTPRTTLL - Total
+  /** Saldo pendiente de la cuota calculado por el BE; solo viene con `?conSaldo=true`. */
+  saldoPendiente?: number | null;
   moraPagado: number;           // DTPRMRPG - Mora pagado
   desgravamenPagado: number;    // DTPRDSPG - Desgravamen Pagado
   interesVendidoPagado: number; // DTPRINVP - Interés vendido pagado

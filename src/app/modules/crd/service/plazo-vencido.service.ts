@@ -13,6 +13,9 @@ import {
   LiquidacionPlazoVencido,
   ResultadoDeclaracionPlazoVencido,
   ResultadoReversoPlazoVencido,
+  SolicitudReliquidarPlazoVencido,
+  VersionLiquidacionPlazoVencido,
+  VistaPreviaLiquidacionPlazoVencido,
   SolicitudDeclararPlazoVencido,
   SolicitudDocumentosMasivosPlazoVencido,
   SolicitudLiquidarPlazoVencido,
@@ -97,6 +100,31 @@ export class PlazoVencidoService {
       );
   }
 
+  /** `GET /plvn/{id}/liquidacion/vista-previa?fechaCorte=` (§6bis). Solo lectura; vale para DECLARADA o LIQUIDADA. */
+  vistaPreviaLiquidacion(id: number, fechaCorte: string): Observable<VistaPreviaLiquidacionPlazoVencido> {
+    const params = new HttpParams().set('fechaCorte', fechaCorte);
+    return this.http
+      .get<VistaPreviaLiquidacionPlazoVencido>(`${ServiciosCrd.RS_PLVN}/${id}/liquidacion/vista-previa`, { params })
+      .pipe(catchError((e: HttpErrorResponse) => this.lanzarError(e)));
+  }
+
+  /** `POST /plvn/{id}/reliquidar` (§6bis). Solo sobre LIQUIDADA; devuelve la declaración completa. */
+  reliquidar(id: number, solicitud: SolicitudReliquidarPlazoVencido): Observable<DeclaracionPlazoVencido> {
+    return this.http
+      .post<unknown>(`${ServiciosCrd.RS_PLVN}/${id}/reliquidar`, solicitud, this.httpOptions)
+      .pipe(
+        map((f) => this.convertirDeclaracion(f)),
+        catchError((e: HttpErrorResponse) => this.lanzarError(e))
+      );
+  }
+
+  /** `GET /plvn/{id}/liquidaciones` (§6bis): versiones de la más vieja a la más nueva. */
+  versionesLiquidacion(id: number): Observable<VersionLiquidacionPlazoVencido[]> {
+    return this.http
+      .get<VersionLiquidacionPlazoVencido[]>(`${ServiciosCrd.RS_PLVN}/${id}/liquidaciones`)
+      .pipe(catchError((e: HttpErrorResponse) => this.lanzarError(e)));
+  }
+
   /** `POST /plvn/{id}/revertir` (§7). Solo estado 1 o 2; pide `motivo` obligatorio. */
   revertir(id: number, solicitud: SolicitudRevertirPlazoVencido): Observable<ResultadoReversoPlazoVencido> {
     return this.http
@@ -112,8 +140,8 @@ export class PlazoVencidoService {
   }
 
   /** `GET /plvn/{id}/liquidacion?formato=`. 409 `NO_LIQUIDADA` si la declaración sigue en estado 1. */
-  liquidacionDocumento(id: number, formato: FormatoDocumentoPlazoVencido = 'PDF'): Observable<DocumentoPlazoVencido> {
-    return this.descargarDocumento(`${ServiciosCrd.RS_PLVN}/${id}/liquidacion`, formato);
+  liquidacionDocumento(id: number, formato: FormatoDocumentoPlazoVencido = 'PDF', version?: number): Observable<DocumentoPlazoVencido> {
+    return this.descargarDocumento(`${ServiciosCrd.RS_PLVN}/${id}/liquidacion`, formato, version);
   }
 
   /**
@@ -131,8 +159,9 @@ export class PlazoVencidoService {
       );
   }
 
-  private descargarDocumento(url: string, formato: FormatoDocumentoPlazoVencido): Observable<DocumentoPlazoVencido> {
-    const params = new HttpParams().set('formato', formato);
+  private descargarDocumento(url: string, formato: FormatoDocumentoPlazoVencido, version?: number): Observable<DocumentoPlazoVencido> {
+    let params = new HttpParams().set('formato', formato);
+    if (version != null) params = params.set('version', version);
     return this.http.get(url, { params, responseType: 'blob', observe: 'response' }).pipe(
       map((resp) => this.comoDocumento(resp)),
       catchError((e: HttpErrorResponse) => this.lanzarErrorDeDocumento(e))

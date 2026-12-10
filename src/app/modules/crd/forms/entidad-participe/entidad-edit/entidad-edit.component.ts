@@ -8,7 +8,7 @@ import { Subscription } from 'rxjs';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { entidadCargadaParaGuardar } from '../entidad-ficha.util';
-import { enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
+import { aplicaCobrarPrestamosPetro, cobrarPrestamosParaBackend, enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
 import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
@@ -301,6 +301,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       telefono: ['', [Validators.maxLength(20)]],
       movil: ['', [Validators.maxLength(20)]],
       codigoDactilar: ['', [Validators.pattern(/^[A-Za-z0-9]{6}$/)]],
+      cobrarPrestamosPetro: [false],
 
       // Opciones booleanas
       tieneCorreoPersonal: [0],
@@ -492,6 +493,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       telefono: entidad.telefono,
       movil: entidad.movil,
       codigoDactilar: entidad.codigoDactilar || '',
+      cobrarPrestamosPetro: Number(entidad.cobrarPrestamosPetro) === 1,
       sexo: entidad.sexo ?? null,
       estadoCivil: entidad.estadoCivil || null,
       tieneCorreoPersonal: entidad.tieneCorreoPersonal || 0,
@@ -709,6 +711,8 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       sexo: formValue.sexo || null,
       codigoDactilar: String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null,
       rolPetroComercial: rolPetroParaBackend(formValue.rolPetroComercial),
+      // Solo con el estado 2/3/4/6/7; en los demás NO se manda (el BE conserva el que tenga).
+      cobrarPrestamosPetro: cobrarPrestamosParaBackend(formValue.idEstado, formValue.cobrarPrestamosPetro) as any,
       fechaNacimiento: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaNacimiento) as any,
       // Campo de la ENTIDAD (ENTDFCJB), no del partícipe: viaja como yyyy-MM-dd o null si se vacía.
       fechaJubilacion: (this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaJubilacion, TipoFormatoFechaBackend.SOLO_FECHA) as any) || null,
@@ -829,6 +833,11 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   /** El Código Petro (rol) es obligatorio solo con la filial Petrocomercial. */
+  /** La casilla «Cobrar préstamos por Petro» solo aparece con el estado de la entidad en 2, 3, 4, 6 o 7. */
+  get mostrarCobrarPrestamosPetro(): boolean {
+    return aplicaCobrarPrestamosPetro(this.entidadForm.get('idEstado')?.value);
+  }
+
   get rolPetroObligatorio(): boolean {
     return esFilialPetrocomercialElegida(this.entidadForm.get('filial')?.value);
   }

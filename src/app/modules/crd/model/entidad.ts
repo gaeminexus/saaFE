@@ -20,6 +20,8 @@ export interface Entidad {
     fechaNacimiento: Date;      // ENTDFCNC - Fecha Nacimiento (opcional)
     /** ENTDCDDC - Código dactilar del reverso de la cédula (opcional, 6 alfanuméricos en mayúsculas). */
     codigoDactilar?: string | null;
+    /** 0/1: el archivo Petro cobra sus préstamos aunque no esté activo. Solo se manda con estado 2/3/4/6/7. */
+    cobrarPrestamosPetro?: number | null;
     fechaJubilacion?: Date | null; // ENTDFCJB - Fecha de jubilación (opcional; la actualiza el proceso de jubilar)
     tipoVivienda: TipoVivienda; // TPVVCDGO - FK Código Tipo Vivienda (opcional)
     sectorPublico: number;      // ENTDSCPB - Sector público (opcional)
