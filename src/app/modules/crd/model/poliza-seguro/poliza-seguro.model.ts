@@ -240,6 +240,10 @@ export interface ExclusionNovedadSeguro extends CandidatoListadoSeguro {
   montoAbonado?: number | null;
   /** S22: número de la NC donde el préstamo ya salió; `null` o ausente si no. */
   notaCredito?: string | null;
+  /** S24, solo incendio/prendario: última cuota del préstamo tras un abono que lo acortó. */
+  ultimaCuota?: Date | null;
+  /** S24: meses de la vigencia que quedan sin cobertura por ese abono. */
+  mesesSinCobertura?: number | null;
 }
 
 export type MotivoCanceladoNovedadSeguro = 'CANCELADO' | 'PRECANCELADO' | 'NOVACION' | 'REESTRUCTURACION';

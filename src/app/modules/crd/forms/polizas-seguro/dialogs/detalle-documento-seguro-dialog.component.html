@@ -324,7 +324,7 @@
                 </div>
                 <div class="dds-tabla-scroll">
                   <table class="dds-tabla">
-                    <thead><tr><th>Préstamo</th><th>Partícipe</th><th>Motivo</th><th>Fecha</th><th>Monto abonado</th><th>Nota de crédito</th></tr></thead>
+                    <thead><tr><th>Préstamo</th><th>Partícipe</th><th>Motivo</th><th>Fecha</th><th>Monto abonado</th>@if (esIncendioOPrendario()) {<th>Última cuota</th><th>Meses sin cobertura</th>}<th>Nota de crédito</th></tr></thead>
                     <tbody>
                       @for (ex of nov.exclusiones; track ex.idPrestamo) {
                         <tr>
@@ -333,10 +333,14 @@
                           <td>{{ ex.motivo }}</td>
                           <td>{{ formatFecha(ex.fecha) }}</td>
                           <td>{{ ex.montoAbonado == null ? '—' : formatMoneda(ex.montoAbonado) }}</td>
+                          @if (esIncendioOPrendario()) {
+                            <td>{{ ex.ultimaCuota ? formatFecha(ex.ultimaCuota) : '—' }}</td>
+                            <td>{{ ex.mesesSinCobertura ?? '—' }}</td>
+                          }
                           <td>{{ ex.notaCredito || '—' }}</td>
                         </tr>
                       } @empty {
-                        <tr><td colspan="6" class="dds-vacio">Sin exclusiones en el rango.</td></tr>
+                        <tr><td [attr.colspan]="esIncendioOPrendario() ? 8 : 6" class="dds-vacio">Sin exclusiones en el rango.</td></tr>
                       }
                     </tbody>
                   </table>

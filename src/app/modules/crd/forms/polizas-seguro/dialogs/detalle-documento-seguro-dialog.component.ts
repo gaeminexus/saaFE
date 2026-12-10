@@ -21,6 +21,7 @@ import {
   textoClaseDocumento,
   esFacturaDeInclusion,
   TEXTO_ESTADO_DOCUMENTO_SEGURO,
+  TipoSeguro,
 } from '../../../model/poliza-seguro/poliza-seguro.model';
 import { PolizaSeguroService } from '../../../service/poliza-seguro.service';
 import { ConfirmarDistribucionDialogComponent } from './confirmar-distribucion-dialog.component';
@@ -76,6 +77,12 @@ export class DetalleDocumentoSeguroDialogComponent {
   puedeRegistrarDocumento = computed(() => {
     const d = this.documento();
     return !!d && (d.estado === EstadoDocumentoSeguro.LISTADO_ENVIADO || d.estado === EstadoDocumentoSeguro.DOCUMENTO_REGISTRADO);
+  });
+
+  /** S24: «Última cuota» y «Meses sin cobertura» solo existen en incendio y prendario. */
+  esIncendioOPrendario = computed(() => {
+    const t = this.documento()?.tipoSeguro;
+    return t === TipoSeguro.INCENDIO || t === TipoSeguro.PRENDARIO;
   });
 
   puedeAnular = computed(() => this.documento()?.estado !== EstadoDocumentoSeguro.ANULADO);

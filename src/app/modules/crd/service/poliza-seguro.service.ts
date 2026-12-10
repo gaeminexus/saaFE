@@ -290,7 +290,11 @@ export class PolizaSeguroService {
   }
 
   private convertirExclusion(raw: any): ExclusionNovedadSeguro {
-    return { ...raw, fecha: this.fechas.convertirFechaDesdeBackend(raw?.fecha) };
+    return {
+      ...raw,
+      fecha: this.fechas.convertirFechaDesdeBackend(raw?.fecha),
+      ultimaCuota: raw?.ultimaCuota ? this.fechas.convertirFechaDesdeBackend(raw.ultimaCuota) : null,
+    };
   }
 
   private convertirNovedades(raw: any): NovedadesSeguro {
