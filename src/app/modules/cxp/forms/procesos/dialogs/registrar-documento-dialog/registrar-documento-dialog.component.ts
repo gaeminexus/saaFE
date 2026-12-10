@@ -22,6 +22,8 @@ export interface RegistrarDocumentoDialogResult {
   idCentroCosto: number | null;
   /** Sustento tributario (ATS Tabla 5) escogido para el centro; null = automático. */
   codigoSustento: string | null;
+  /** Retención recibida sin factura (POST /registrarBD: `sinFactura`). */
+  sinFactura: boolean;
 }
 
 /**
@@ -42,6 +44,8 @@ export class RegistrarDocumentoDialogComponent {
   esIntermediario = false;
   idProducto: number | null = null;
   esSeguro = false;
+  /** Solo retención recibida: contabilizar sin factura (no se abona a ninguna factura). */
+  sinFactura = false;
   /** Valor de intermediario antes de marcar seguros, para devolverlo al desmarcar. */
   private intermediarioPrevio = false;
   /** N-8 (b2): centro de costo del documento; requerido solo si el backend lo declara obligatorio. */
@@ -72,6 +76,11 @@ export class RegistrarDocumentoDialogComponent {
   /** Solo la factura (`tipoComprobante` viene del SRI) puede marcarse como de seguros. */
   get esFactura(): boolean {
     return /^\s*factura/i.test(this.data.documento.tipoComprobante ?? '');
+  }
+
+  /** El comprobante del SRI es una retención (las de esta bandeja son recibidas). */
+  get esRetencion(): boolean {
+    return /retenci/i.test(this.data.documento.tipoComprobante ?? '');
   }
 
   onToggleSeguro(marcado: boolean): void {
@@ -112,6 +121,7 @@ export class RegistrarDocumentoDialogComponent {
       observacionAdicional: this.incluirObservacion ? this.observacionAdicional.trim() : null,
       idCentroCosto: this.idCentroCosto,
       codigoSustento: this.codigoSustento,
+      sinFactura: this.esRetencion && this.sinFactura,
     });
   }
 }

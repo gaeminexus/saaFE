@@ -132,6 +132,8 @@ export class CargaDocumentosService {
     idCentroCosto?: number;
     /** Sustento tributario (ATS Tabla 5, 2 dígitos). Opcional; el BE lo exige si el centro tiene códigos configurados. */
     codigoSustento?: string;
+    /** Solo retención recibida (RETENCION_COMPRA_V2): se contabiliza sin factura, el retenido va a rendimientos financieros. Con otro comprobante el BE da error y no graba. */
+    sinFactura?: boolean;
   }): Observable<any> {
     return this.http.post<any>(`${PROCESS_URL}/registrarBD/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions).pipe(catchError(this.handleError));
   }

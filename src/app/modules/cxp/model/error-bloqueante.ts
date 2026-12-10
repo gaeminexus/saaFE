@@ -37,4 +37,5 @@ export const BLOQUEANTE_TIPO_LABELS: Record<string, { label: string; icon: strin
   FACTURA_VENTA_NO_ENCONTRADA:  { label: 'Factura de venta del sustento no encontrada',  icon: 'search_off' },
   RETENCION_MULTIDOCUMENTO:     { label: 'Retención con varios documentos sustento',     icon: 'call_split' },
   DOCUMENTO_DUPLICADO:          { label: 'Documento duplicado',                          icon: 'content_copy' },
+  PLANTILLA_RENDIMIENTOS_SIN_LINEA: { label: 'Falta la cuenta de rendimientos financieros en la plantilla de compras (38, línea 3)', icon: 'account_balance' },
 };

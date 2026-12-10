@@ -20,6 +20,19 @@
     </div>
   }
 
+  @if (esRetencion) {
+    <div class="intermediario-row">
+      <mat-checkbox [(ngModel)]="sinFactura">
+        Sin factura (no afecta a ninguna factura; p. ej. renta que retiene el banco sobre intereses)
+      </mat-checkbox>
+      @if (sinFactura) {
+        <p class="intermediario-hint">
+          El valor retenido va a la cuenta de rendimientos financieros, no se abona a ninguna factura y no entra en las ventas del ATS.
+        </p>
+      }
+    </div>
+  }
+
   <div class="intermediario-row">
     <mat-checkbox [ngModel]="esIntermediario" (ngModelChange)="onToggleIntermediario($event)" [disabled]="esSeguro">
       Factura de intermediario

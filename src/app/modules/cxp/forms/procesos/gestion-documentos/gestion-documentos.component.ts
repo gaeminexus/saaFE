@@ -205,6 +205,9 @@ export class XmlValidacionErrorDialogComponent {
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
+      @if (data.ofrecerSinFactura) {
+        <button mat-stroked-button color="primary" mat-dialog-close="sinFactura">Registrar como sin factura</button>
+      }
       <button mat-button [mat-dialog-close]="true">Cerrar</button>
     </mat-dialog-actions>
   `,
@@ -268,7 +271,7 @@ export class XmlValidacionErrorDialogComponent {
   `],
 })
 export class RegistroBloqueantesDialogComponent {
-  data: { bloqueantes: ErrorBloqueante[] } = inject(MAT_DIALOG_DATA);
+  data: { bloqueantes: ErrorBloqueante[]; ofrecerSinFactura?: boolean } = inject(MAT_DIALOG_DATA);
   tipoLabel(tipo: string): string { return BLOQUEANTE_TIPO_LABELS[tipo]?.label ?? tipo; }
   tipoIcon(tipo: string): string  { return BLOQUEANTE_TIPO_LABELS[tipo]?.icon  ?? 'error_outline'; }
 }
@@ -1084,11 +1087,12 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       observacionAdicional: opciones.observacionAdicional || undefined,
       ...(opciones.idCentroCosto != null ? { idCentroCosto: opciones.idCentroCosto } : {}),
       ...(opciones.codigoSustento ? { codigoSustento: opciones.codigoSustento } : {}),
+      ...(opciones.sinFactura ? { sinFactura: true } : {}),
     }).subscribe({
       next: (resp) => {
         this.procesando.set(false);
         if (Array.isArray(resp?.bloqueantes) && resp.bloqueantes.length > 0) {
-          this.mostrarBloqueantes(resp.bloqueantes);
+          this.mostrarBloqueantes(resp.bloqueantes, doc, opciones);
         } else if (resp?.error === 'TITULAR_NO_ENCONTRADO') {
           this.mostrarErrorDialog(`Proveedor no encontrado`, `RUC: ${resp.rucEmisor}\nEl proveedor no existe en el sistema. Créelo en TSR primero.`);
         } else if (resp?.exito === false || (resp?.error && resp.error !== 'TITULAR_NO_ENCONTRADO')) {
@@ -1108,9 +1112,11 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
           // advertencia si hay (que ya implica el registro) o el éxito.
           // G04: `advertenciaValoresTerceros` se une a `advertenciaAplicacion` en el mismo aviso.
           const aviso = this.unirAdvertencias(resp?.advertenciaAplicacion, resp?.advertenciaValoresTerceros);
+          // Retención sin factura: `aplicacionPago` explica que se contabilizó sin aplicar; se muestra siempre.
+          const aplicacion = typeof resp?.aplicacionPago === 'string' ? resp.aplicacionPago.trim() : '';
           const snackRef = aviso
-            ? this.snackBar.open(aviso, accion, { duration: 10000, panelClass: ['warning-snackbar'] })
-            : this.snackBar.open(`Registrado: ${resp?.mensaje || 'OK'}`, accion, { duration: hayAsiento ? 10000 : 4000, panelClass: ['snack-success'] });
+            ? this.snackBar.open(this.unirAdvertencias(aviso, aplicacion), accion, { duration: 10000, panelClass: ['warning-snackbar'] })
+            : this.snackBar.open(this.unirAdvertencias(`Registrado: ${resp?.mensaje || 'OK'}`, aplicacion), accion, { duration: hayAsiento ? 10000 : 4000, panelClass: ['snack-success'] });
           if (hayAsiento) {
             snackRef.onAction().subscribe(() => this.imprimirAsiento(idAsiento, resp?.asiento));
           }
@@ -1120,7 +1126,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       error: (err) => {
         this.procesando.set(false);
         if (Array.isArray(err?.bloqueantes) && err.bloqueantes.length > 0) {
-          this.mostrarBloqueantes(err.bloqueantes);
+          this.mostrarBloqueantes(err.bloqueantes, doc, opciones);
         } else {
           this.mostrarErrorDialog('Error al registrar', this.extraerMensajeError(err));
         }
@@ -1484,11 +1490,19 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
    * backend — mismo criterio que los diálogos "resultado de una operación ya autorizada" de crd
    * (CobroRegistradoDialog/ReciboOperacionDialog, ÍTEM 7 de seguridades).
    */
-  private mostrarBloqueantes(bloqueantes: ErrorBloqueante[]): void {
+  private mostrarBloqueantes(bloqueantes: ErrorBloqueante[], doc?: DocumentoCxp, opciones?: RegistrarDocumentoDialogResult): void {
+    // Retención recibida sin factura de venta o sin cuenta de cliente: se ofrece reintentar como "sin factura".
+    const ofrecerSinFactura = !!doc && !!opciones && !opciones.sinFactura
+      && /retenci/i.test(doc.tipoComprobante ?? '')
+      && bloqueantes.some(b => b.tipo === 'FACTURA_VENTA_NO_ENCONTRADA' || b.tipo === 'CLIENTE_SIN_CUENTA');
     this.dialog.open(RegistroBloqueantesDialogComponent, {
-      data: { bloqueantes },
+      data: { bloqueantes, ofrecerSinFactura },
       width: '600px',
       maxWidth: '95vw',
+    }).afterClosed().subscribe((res) => {
+      if (res !== 'sinFactura' || !doc || !opciones) return;
+      if (!confirm(`¿Registrar la retención ${doc.serieComprobante} como sin factura? El valor retenido irá a la cuenta de rendimientos financieros, no se abonará a ninguna factura y no entrará en las ventas del ATS.`)) return;
+      this.confirmarRegistro(doc, { ...opciones, sinFactura: true });
     });
   }
 
