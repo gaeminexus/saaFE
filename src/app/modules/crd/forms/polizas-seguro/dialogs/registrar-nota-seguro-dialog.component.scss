@@ -36,6 +36,36 @@
   color: #b45309;
 }
 
+.rns-tipo {
+  width: 100%;
+}
+
+.rns-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.rns-contador {
+  font-size: 0.85rem;
+  color: #555;
+  margin-right: auto;
+}
+
+.rns-resumen {
+  font-size: 0.85rem;
+  color: #1b5e20;
+  margin: 0 0 0.5rem;
+}
+
+.rns-error {
+  font-size: 0.85rem;
+  color: #a52a1e;
+  margin: 0 0 0.5rem;
+}
+
 .rns-vacio {
   color: #888;
   text-align: center;

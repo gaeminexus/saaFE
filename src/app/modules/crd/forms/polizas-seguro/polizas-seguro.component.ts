@@ -16,6 +16,7 @@ import {
   EstadoDocumentoSeguro,
   ResultadoCargaSumaAsegurada,
   TEXTO_CLASE_DOCUMENTO_SEGURO,
+  textoClaseDocumento,
   TEXTO_ESTADO_DOCUMENTO_SEGURO,
   TEXTO_TIPO_SEGURO,
   TipoSeguro,
@@ -56,6 +57,7 @@ export class PolizasSeguroComponent {
   readonly textoEstado = TEXTO_ESTADO_DOCUMENTO_SEGURO;
   readonly ClaseDocumentoSeguro = ClaseDocumentoSeguro;
   readonly textoClase = TEXTO_CLASE_DOCUMENTO_SEGURO;
+  readonly textoClaseDocumento = textoClaseDocumento;
   formatMoneda = formatearMoneda;
 
   // ========================= Pestaña 1: Suma asegurada =========================

@@ -1,7 +1,7 @@
 <h2 mat-dialog-title class="dds-titulo">
   <mat-icon>description</mat-icon>
   @if (documento(); as doc) {
-    {{ textoClase[doc.clase] }} {{ doc.numeroDocumento || '(sin registrar)' }}
+    {{ textoClaseDocumento(doc) }} {{ doc.numeroDocumento || '(sin registrar)' }}
     <span class="dds-estado">{{ textoEstado[doc.estado] }}</span>
   } @else {
     Documento de seguro

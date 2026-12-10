@@ -18,6 +18,8 @@ import {
   NovedadesSeguro,
   PrestamoDocumentoSeguro,
   TEXTO_CLASE_DOCUMENTO_SEGURO,
+  textoClaseDocumento,
+  esFacturaDeInclusion,
   TEXTO_ESTADO_DOCUMENTO_SEGURO,
 } from '../../../model/poliza-seguro/poliza-seguro.model';
 import { PolizaSeguroService } from '../../../service/poliza-seguro.service';
@@ -56,6 +58,7 @@ export class DetalleDocumentoSeguroDialogComponent {
   readonly ClaseDocumentoSeguro = ClaseDocumentoSeguro;
   readonly textoEstado = TEXTO_ESTADO_DOCUMENTO_SEGURO;
   readonly textoClase = TEXTO_CLASE_DOCUMENTO_SEGURO;
+  readonly textoClaseDocumento = textoClaseDocumento;
   formatMoneda = formatearMoneda;
   readonly motivoNoCuadraPorDefecto = MOTIVO_NO_CUADRA_POR_DEFECTO;
 
@@ -77,10 +80,12 @@ export class DetalleDocumentoSeguroDialogComponent {
 
   puedeAnular = computed(() => this.documento()?.estado !== EstadoDocumentoSeguro.ANULADO);
 
-  /** §7: novedades solo tienen sentido contra una FACTURA en estado 3 o 4. */
+  /** §7: novedades solo tienen sentido contra la FACTURA principal en estado 3 o 4. */
   mostrarNovedades = computed(() => {
     const d = this.documento();
     if (!d || d.clase !== ClaseDocumentoSeguro.FACTURA) return false;
+    // S23: una factura de inclusión no tiene novedades propias; solo la principal.
+    if (esFacturaDeInclusion(d)) return false;
     return d.estado === EstadoDocumentoSeguro.DISTRIBUIDO || d.estado === EstadoDocumentoSeguro.LIBERADO_A_PAGO;
   });
 
@@ -404,7 +409,7 @@ export class DetalleDocumentoSeguroDialogComponent {
   }
 
   private abrirRegistrarNota(
-    clase: ClaseDocumentoSeguro.NOTA_DEBITO | ClaseDocumentoSeguro.NOTA_CREDITO,
+    claseBase: ClaseDocumentoSeguro.NOTA_DEBITO | ClaseDocumentoSeguro.NOTA_CREDITO,
     candidatos: CandidatoNotaSeguro[]
   ): void {
     if (!candidatos.length) {
@@ -414,7 +419,13 @@ export class DetalleDocumentoSeguroDialogComponent {
 
     this.dialog
       .open(RegistrarNotaSeguroDialogComponent, {
-        data: { clase, candidatos },
+        data: {
+          clase: claseBase,
+          candidatos,
+          idFactura: this.data.idDocumento,
+          desde: this.servicio.formatearFecha(this.filtroDesdeNovedades),
+          hasta: this.servicio.formatearFecha(this.filtroHastaNovedades),
+        },
         width: '640px',
         maxWidth: '96vw',
         autoFocus: false,
@@ -424,6 +435,8 @@ export class DetalleDocumentoSeguroDialogComponent {
         if (!resultado) return;
         const fechaEmision = this.servicio.formatearFecha(resultado.fechaEmision);
         if (!fechaEmision) return;
+        // S23: en la inclusión el usuario puede elegir registrar una factura en vez de una ND.
+        const clase = resultado.clase ?? claseBase;
 
         this.servicio
           .registrarNota(this.data.idDocumento, {
@@ -441,7 +454,7 @@ export class DetalleDocumentoSeguroDialogComponent {
           .subscribe({
             next: () => {
               this.huboCambios = true;
-              this.snackBar.open('Nota registrada.', 'Cerrar', { duration: 4000 });
+              this.snackBar.open(clase === ClaseDocumentoSeguro.FACTURA ? 'Factura de inclusión registrada.' : 'Nota registrada.', 'Cerrar', { duration: 4000 });
               this.consultarNovedades();
             },
             error: (e: Error) => this.mostrarError(e.message),

@@ -359,7 +359,7 @@
                   <tr>
                     <td>{{ d.numeroDocumento || '(sin registrar)' }}</td>
                     <td>{{ textoTipoSeguro[d.tipoSeguro] }}</td>
-                    <td>{{ textoClase[d.clase] }}</td>
+                    <td>{{ textoClaseDocumento(d) }}</td>
                     <td>{{ d.aseguradora || '—' }}</td>
                     <td>{{ formatFecha(d.fechaInicio) }} – {{ formatFecha(d.fechaFin) }}</td>
                     <td>{{ formatMoneda(d.valorTotal) }}</td>

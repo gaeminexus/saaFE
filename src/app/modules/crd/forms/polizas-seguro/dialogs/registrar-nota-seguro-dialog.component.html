@@ -1,5 +1,5 @@
 <h2 mat-dialog-title>
-  {{ esDebito() ? 'Registrar nota de débito (inclusión)' : 'Registrar nota de crédito (exclusión)' }}
+  {{ titulo() }}
 </h2>
 
 <mat-dialog-content>
@@ -8,6 +8,41 @@
       ? 'Elija los préstamos nuevos que se incluyen en la póliza.'
       : 'Elija los préstamos que se excluyen de la póliza.' }}
   </p>
+
+  @if (esDebito()) {
+    <mat-form-field appearance="outline" class="rns-tipo">
+      <mat-label>Tipo de documento</mat-label>
+      <mat-select [ngModel]="claseElegida()" (ngModelChange)="claseElegida.set($event)">
+        <mat-option [value]="Clase.NOTA_DEBITO">Nota de débito</mat-option>
+        <mat-option [value]="Clase.FACTURA">Factura</mat-option>
+      </mat-select>
+    </mat-form-field>
+  }
+
+  <div class="rns-barra">
+    <mat-checkbox
+      [checked]="todosMarcados()"
+      [indeterminate]="algunoMarcado()"
+      [disabled]="!habilitados().length"
+      (change)="alternarTodos($event.checked)">
+      Seleccionar todos
+    </mat-checkbox>
+    <span class="rns-contador">Seleccionados: {{ cantidadSeleccionados() }} de {{ habilitados().length }}</span>
+    <input #inputExcel type="file" accept=".xlsx" hidden (change)="onArchivoExcel($event)" />
+    <button mat-stroked-button type="button" [disabled]="marcandoExcel()" (click)="inputExcel.click()">
+      @if (marcandoExcel()) {
+        <mat-spinner diameter="18"></mat-spinner>
+      } @else {
+        <ng-container><mat-icon>upload_file</mat-icon> Marcar desde Excel</ng-container>
+      }
+    </button>
+  </div>
+  @if (resumenExcel(); as resumen) {
+    <p class="rns-resumen">{{ resumen }}</p>
+  }
+  @if (errorExcel(); as err) {
+    <p class="rns-error">{{ err }}</p>
+  }
 
   <div class="rns-lista">
     @for (c of data.candidatos; track c.idPrestamo) {

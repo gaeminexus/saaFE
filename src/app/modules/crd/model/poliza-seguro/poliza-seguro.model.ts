@@ -41,6 +41,15 @@ export const TEXTO_CLASE_DOCUMENTO_SEGURO: Record<ClaseDocumentoSeguro, string> 
   [ClaseDocumentoSeguro.NOTA_CREDITO]: 'Nota de crédito',
 };
 
+/** Texto de la clase de un documento. S23: una FACTURA con `idPadre` es una factura de inclusión; la principal no tiene padre. */
+export function textoClaseDocumento(d: Pick<DocumentoSeguro, 'clase' | 'idPadre'>): string {
+  return esFacturaDeInclusion(d) ? 'Factura (inclusión)' : TEXTO_CLASE_DOCUMENTO_SEGURO[d.clase];
+}
+
+export function esFacturaDeInclusion(d: Pick<DocumentoSeguro, 'clase' | 'idPadre'>): boolean {
+  return d.clase === ClaseDocumentoSeguro.FACTURA && d.idPadre != null;
+}
+
 /** §1, ciclo de vida del documento (§5.1 del diseño). */
 export enum EstadoDocumentoSeguro {
   LISTADO_ENVIADO = 1,
@@ -258,9 +267,18 @@ export interface NovedadesSeguro {
   cancelados?: CanceladoNovedadSeguro[];
 }
 
-/** Cuerpo de `POST /posg/{idFactura}/nota` — registra una ND (`clase:2`) o NC (`clase:3`). */
+export type TipoMarcaExcelSeguro = 'INCLUSION' | 'EXCLUSION';
+
+/** 200 de `POST /posg/{idFactura}/novedades/marcar-excel` (S23). */
+export interface ResultadoMarcarExcelSeguro {
+  idsPrestamo: number[];
+  noEncontrados: { fila: number; valor: string }[];
+  ambiguos: { fila: number; valor: string; idsPrestamo: number[] }[];
+}
+
+/** Cuerpo de `POST /posg/{idFactura}/nota` — registra una ND (`clase:2`), una NC (`clase:3`) o, S23, una factura de inclusión (`clase:1`). */
 export interface SolicitudRegistrarNotaSeguro {
-  clase: ClaseDocumentoSeguro.NOTA_DEBITO | ClaseDocumentoSeguro.NOTA_CREDITO;
+  clase: ClaseDocumentoSeguro.FACTURA | ClaseDocumentoSeguro.NOTA_DEBITO | ClaseDocumentoSeguro.NOTA_CREDITO;
   prestamos: number[];
   usuario: string;
   aseguradora: string;

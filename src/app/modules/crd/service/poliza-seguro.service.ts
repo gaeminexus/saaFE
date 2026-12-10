@@ -6,6 +6,8 @@ import { catchError, map, switchMap } from 'rxjs/operators';
 import { FuncionesDatosService } from '../../../shared/services/funciones-datos.service';
 import {
   ArchivoExcelSeguro,
+  ResultadoMarcarExcelSeguro,
+  TipoMarcaExcelSeguro,
   CandidatoListadoSeguro,
   CuotaDistribucionSeguro,
   DistribucionPreviewSeguro,
@@ -169,6 +171,25 @@ export class PolizaSeguroService {
   bajasBrokerExcel(idFactura: number, desde?: string | null, hasta?: string | null): Observable<ArchivoExcelSeguro> {
     const params = this.paramsRangoFechas(desde, hasta);
     return this.descargarExcel(`${ServiciosCrd.RS_POSG}/${idFactura}/novedades/bajas/excel`, params);
+  }
+
+  /**
+   * `POST /posg/{idFactura}/novedades/marcar-excel?tipo=&desde=&hasta=`, multipart con `archivo` (S23).
+   * Devuelve los préstamos que el Excel identifica; no graba nada.
+   */
+  marcarDesdeExcel(
+    idFactura: number,
+    tipo: TipoMarcaExcelSeguro,
+    archivo: File,
+    desde?: string | null,
+    hasta?: string | null
+  ): Observable<ResultadoMarcarExcelSeguro> {
+    const formData = new FormData();
+    formData.append('archivo', archivo, archivo.name);
+    const params = this.paramsRangoFechas(desde, hasta).set('tipo', tipo);
+    return this.http
+      .post<ResultadoMarcarExcelSeguro>(`${ServiciosCrd.RS_POSG}/${idFactura}/novedades/marcar-excel`, formData, { params })
+      .pipe(catchError((e: HttpErrorResponse) => this.lanzarError(e)));
   }
 
   /** `POST /posg/{idFactura}/nota`. Registra una ND (`clase:2`) o NC (`clase:3`) contra la factura madre. */

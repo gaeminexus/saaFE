@@ -213,6 +213,10 @@ Contra una factura en estado 3 o 4, del mismo tipo:
 **S20 (2026-12-10), aditivo.**
 - `exclusiones[].montoAbonado`: número o `null`.
 - `cancelados`: préstamos que el broker aseguró al corte y que después se cancelaron, precancelaron o novaron (no salen en el listado): `[{ idPrestamo, numeroPrestamo, cedula, nombreParticipe, base, motivo: "CANCELADO|PRECANCELADO|NOVACION|REESTRUCTURACION", fecha: "yyyy-MM-dd"|null, enListado: boolean }]`.
+- **S23 (2026-12-10):**
+  - `POST /posg/{idFactura}/nota` acepta `clase` 1 (FACTURA de inclusión) además de 2 (ND) y 3 (NC). El padre ya viene en el DTO del documento como `idPadre`: factura principal = clase 1 con `idPadre` null; factura de inclusión = clase 1 con `idPadre`.
+  - `POST /posg/{idFactura}/novedades/marcar-excel?tipo=INCLUSION|EXCLUSION[&desde&hasta]`, multipart con `archivo` (.xlsx) → `{ idsPrestamo: number[], noEncontrados: [{fila, valor}], ambiguos: [{fila, valor, idsPrestamo}] }`. Sin `desde`/`hasta` el BE usa del corte+1 a hoy; el FE manda siempre las fechas de las novedades. No graba: la pantalla marca los `idsPrestamo` que estén entre los habilitados, sin desmarcar los ya marcados.
+  - Pantalla: en la inclusión, selector «Tipo de documento: Nota de débito | Factura» (título «Registrar factura (inclusión)» o «Registrar nota de débito (inclusión)»). En inclusión y NC: casilla «Seleccionar todos» (no toca los «Ya en NC»), botón «Marcar desde Excel», contador «Seleccionados: N de M» y resumen «N marcados; M no encontrados (filas …); K ambiguos (…)». En la lista de documentos, la factura con padre se ve como «Factura (inclusión)». El tab Novedades solo se muestra en la factura principal.
 - **S22 (2026-12-10):** `exclusiones[]` y `cancelados[]` ganan `notaCredito` (string o `null`: el número de la NC donde el préstamo ya salió).
   - `GET /posg/{idFactura}/novedades/bajas/excel?desde=&hasta=` devuelve un `.xlsx` con las bajas pendientes (cancelados sin NC) para el broker. Misma descarga que `novedades/excel`.
   - `POST /posg/{idFactura}/nota` con clase NC puede dar **409** `PRESTAMO_YA_EN_NOTA_CREDITO`: la pantalla muestra el texto del error.
