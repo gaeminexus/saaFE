@@ -46,6 +46,10 @@
                    [ngModel]="filtroTextoSumaAsegurada()" (ngModelChange)="filtroTextoSumaAsegurada.set($event)" />
             <mat-icon matSuffix>search</mat-icon>
           </mat-form-field>
+          <mat-checkbox [ngModel]="soloSinSumaAsegurada()" (ngModelChange)="soloSinSumaAsegurada.set($event)">
+            Solo sin suma asegurada
+          </mat-checkbox>
+          <span class="ps-contador-sin-suma">{{ cantidadSinSumaConsulta() }} sin suma asegurada</span>
 
           <div class="ps-tabla-scroll">
             <table class="ps-tabla">

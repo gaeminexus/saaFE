@@ -71,10 +71,24 @@ export class PolizasSeguroComponent {
   valoresEditados = signal<Map<number, string>>(new Map());
   guardandoFila = signal<Set<number>>(new Set());
 
+  /** Filtro del lado del cliente: solo las filas sin suma asegurada. */
+  soloSinSumaAsegurada = signal(false);
+
+  /** Sin suma: el BE la marca, o la base viene nula o no es positiva. */
+  private sinSuma(f: CandidatoListadoSeguro): boolean {
+    return f.sinSumaAsegurada || !(Number(f.base) > 0);
+  }
+
+  /** Total de la consulta sin suma asegurada (no depende del buscador de texto). */
+  cantidadSinSumaConsulta = computed(() => this.filasSumaAsegurada().filter((f) => this.sinSuma(f)).length);
+
   filasSumaAseguradaFiltradas = computed(() => {
     const texto = this.normalizarTexto(this.filtroTextoSumaAsegurada());
-    if (!texto) return this.filasSumaAsegurada();
-    return this.filasSumaAsegurada().filter(
+    const base = this.soloSinSumaAsegurada()
+      ? this.filasSumaAsegurada().filter((f) => this.sinSuma(f))
+      : this.filasSumaAsegurada();
+    if (!texto) return base;
+    return base.filter(
       (f) =>
         this.normalizarTexto(f.numeroPrestamo).includes(texto) ||
         this.normalizarTexto(f.nombreParticipe).includes(texto) ||
