@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialog } from '@angular/material/dialog';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
-import { forkJoin } from 'rxjs';
+import { Observable, catchError, forkJoin, of } from 'rxjs';
 import { ExterHistoricoDialogComponent } from '../../../dialog/exter-historico-dialog/exter-historico-dialog.component';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../../shared/model/permisos';
@@ -254,7 +254,12 @@ export class EntidadParticipeInfoComponent implements OnInit {
   participeForm!: FormGroup;
 
   // Computeds
-  modoEdicion = computed(() => !!this.codigoEntidad() && !!this.codigoParticipe());
+  /** La entidad ya existe (llegó `codigoEntidad`): la pantalla es de EDICIÓN aunque todavía no haya fila de partícipe. */
+  modoEdicion = computed(() => !!this.codigoEntidad());
+  /** Hay una fila de partícipe (CRD.PRTC) cargada o guardada. Una entidad nueva desde «Nuevo Partícipe» no la tiene. */
+  hayParticipe = computed(() => !!this.participeActual()?.codigo);
+  /** Entidad existente sin partícipe: la pestaña «Datos del Partícipe» queda para crearlo al guardar. */
+  sinParticipe = computed(() => this.modoEdicion() && !this.hayParticipe() && !this.loading());
   /**
    * «Fecha Jubilación» (ENTDFCJB, campo de la ENTIDAD): solo para un jubilado antiguo que no pasó por el proceso nuevo
    * y quedó sin fecha. Jubilado = los tres estados JUBILADO_* del catálogo; si ya tiene fecha, se corrige desde entidad-edit.
@@ -564,35 +569,28 @@ export class EntidadParticipeInfoComponent implements OnInit {
     // Cargar opciones de selects
     this.cargarOpcionesSelects();
 
-    // Si tiene codigoEntidad pero no codigoParticipe, buscar el partícipe por la entidad
-    if (codigoEntidadParam && !codigoParticipeParam) {
+    // Sin entidad: alta desde cero.
+    if (!this.codigoEntidad()) {
+      this.loading.set(false);
+      return;
+    }
+
+    // Con entidad pero sin codigoParticipe: buscar el partícipe por la entidad. Si no tiene (el BE responde «no devolvió
+    // ningún registro», que llega como error), se trata como lista vacía y se carga igual la entidad con sus hijos.
+    if (!codigoParticipeParam) {
       const criterio = new DatosBusqueda();
-      criterio.asignaValorConCampoPadre(TipoDatos.LONG, 'entidad', 'codigo', codigoEntidadParam, TipoComandosBusqueda.IGUAL);
-      this.participeService.selectByCriteria([criterio]).subscribe({
-        next: (participes) => {
-          const p = participes?.[0];
-          if (p?.codigo) {
-            this.codigoParticipe.set(p.codigo);
-          }
-          if (this.modoEdicion()) {
-            this.cargarDatosEdicion();
-          } else {
-            this.loading.set(false);
-          }
-        },
-        error: () => {
-          this.loading.set(false);
+      criterio.asignaValorConCampoPadre(TipoDatos.LONG, 'entidad', 'codigo', codigoEntidadParam!, TipoComandosBusqueda.IGUAL);
+      this.participeService.selectByCriteria([criterio]).pipe(catchError(() => of([] as Participe[]))).subscribe((participes) => {
+        const p = participes?.[0];
+        if (p?.codigo) {
+          this.codigoParticipe.set(p.codigo);
         }
+        this.cargarDatosEdicion();
       });
       return;
     }
 
-    // Si es modo edición, cargar datos
-    if (this.modoEdicion()) {
-      this.cargarDatosEdicion();
-    } else {
-      this.loading.set(false);
-    }
+    this.cargarDatosEdicion();
   }
 
   private cargarOpcionesSelects(): void {
@@ -649,22 +647,32 @@ export class EntidadParticipeInfoComponent implements OnInit {
     const codigoEnt = this.codigoEntidad();
     const codigoPart = this.codigoParticipe();
 
-    if (!codigoEnt || !codigoPart) {
+    if (!codigoEnt) {
       this.loading.set(false);
       return;
     }
 
+    // Cada fuente lleva su catchError: el BE responde «no devolvió ningún registro» como error cuando un hijo está
+    // vacío, y un solo hijo sin filas no puede tumbar la carga de toda la ficha. El partícipe es opcional.
+    const o = <T>(fuente: Observable<T>, vacio: T): Observable<T> => fuente.pipe(catchError(() => of(vacio)));
+
     forkJoin({
-      entidad: this.entidadService.getById(codigoEnt.toString()),
-      participe: this.participeService.getById(codigoPart.toString()),
-      direcciones: this.direccionService.getByParent(codigoEnt),
-      conyuges: this.conyugeService.getByParent(codigoEnt),
-      referenciasFamiliares: this.referenciaFamiliarService.getByParent(codigoEnt),
-      referenciasPersonales: this.referenciaPersonalService.getByParent(codigoEnt),
-      cuentasBancarias: this.cuentaBancariaParticipeService.getByParent(codigoEnt),
-      beneficiarios: this.cuentaBancariaBeneficiarioService.porEntidad(codigoEnt)
+      entidad: o<Entidad | null>(this.entidadService.getById(codigoEnt.toString()), null),
+      participe: codigoPart ? o<Participe | null>(this.participeService.getById(codigoPart.toString()), null) : of(null),
+      direcciones: o<Direccion[] | null>(this.direccionService.getByParent(codigoEnt), []),
+      conyuges: o<Conyuge[] | null>(this.conyugeService.getByParent(codigoEnt), []),
+      referenciasFamiliares: o<ReferenciaFamiliar[] | null>(this.referenciaFamiliarService.getByParent(codigoEnt), []),
+      referenciasPersonales: o<ReferenciaPersonal[] | null>(this.referenciaPersonalService.getByParent(codigoEnt), []),
+      cuentasBancarias: o<CuentaBancariaParticipe[] | null>(this.cuentaBancariaParticipeService.getByParent(codigoEnt), []),
+      beneficiarios: o<CuentaBancariaBeneficiario[]>(this.cuentaBancariaBeneficiarioService.porEntidad(codigoEnt), [])
     }).subscribe({
       next: (data) => {
+        if (!data.entidad) {
+          this.hasError.set(true);
+          this.errorMsg.set('No se encontró la entidad. Verifique el código e intente nuevamente.');
+          this.loading.set(false);
+          return;
+        }
         if (data.entidad) {
           this.entidadActual.set(data.entidad);
           this.cargarDatosEnFormularioEntidad(data.entidad);
@@ -824,13 +832,22 @@ export class EntidadParticipeInfoComponent implements OnInit {
     entidadObservable.subscribe({
       next: (entidadGuardada: Entidad | null) => {
         if (entidadGuardada) {
+          // La entidad ya existe: de aquí en adelante la pantalla es de edición (un segundo clic no la duplica).
+          this.entidadActual.set(entidadGuardada);
+          if (!this.codigoEntidad() && entidadGuardada.codigo) this.codigoEntidad.set(entidadGuardada.codigo);
           const participeData = this.prepararDatosParticipe(entidadGuardada);
-          const participeObservable = this.modoEdicion()
+          // Add o update según exista la fila de partícipe (no según haya entidad): una entidad sin PRTC crea el partícipe.
+          const participeObservable = this.participeActual()?.codigo
             ? this.participeService.update(participeData, usuario)
             : this.participeService.add(participeData, usuario);
 
           participeObservable.subscribe({
-            next: () => {
+            next: (participeGuardado) => {
+              if (participeGuardado?.codigo) {
+                this.participeActual.set(participeGuardado);
+                this.codigoParticipe.set(participeGuardado.codigo);
+                this.participeForm.patchValue({ codigo: participeGuardado.codigo });
+              }
               // Guardar dirección si el formulario tiene datos
               this.guardarDireccion(entidadGuardada);
             },

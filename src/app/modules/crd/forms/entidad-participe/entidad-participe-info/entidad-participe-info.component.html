@@ -9,6 +9,11 @@
       <p class="subtitle">
         Complete la información tanto de la entidad como del partícipe
       </p>
+      @if (sinParticipe()) {
+        <p class="subtitle">
+          Esta entidad todavía no tiene datos de partícipe: complételos en la pestaña «Datos del Partícipe» y se crearán al guardar.
+        </p>
+      }
       @if (ultimaModif().usuario) {
         <div class="audit-info">
           <mat-icon class="audit-icon">edit_note</mat-icon>

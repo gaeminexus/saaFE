@@ -392,21 +392,18 @@ export class ParticipeDashComponent implements OnInit, AfterViewInit {
       return;
     }
 
-    if (!this.participeEncontrado || !this.participeEncontrado.codigo) {
-      this.snackBar.open('No hay información de partícipe para editar', 'Cerrar', {
-        duration: 3000,
-      });
-      return;
-    }
+    // Una entidad sin fila en CRD.PRTC (p. ej. creada desde «Nuevo Partícipe») también se edita: entidad-participe-info
+    // carga la entidad con sus datos y deja vacía la pestaña del partícipe para crearlo.
+    const codigoParticipe = this.participeEncontrado?.codigo;
 
-    // Navegar a entidad-participe-info con los códigos de entidad y partícipe
+    // Navegar a entidad-participe-info con los códigos de entidad y (si existe) de partícipe
     // Mantener el query param para poder regresar a la misma entidad
     this.permisosService.ejecutarSiPermitido(
       Permisos.CRD_INFORMACION_DEL_PARTICIPE,
       () => this.router.navigate(['/menucreditos/entidad-participe-info'], {
         queryParams: {
           codigoEntidad: this.entidadEncontrada!.codigo,
-          codigoParticipe: this.participeEncontrado!.codigo,
+          ...(codigoParticipe ? { codigoParticipe } : {}),
           returnUrl: `/menucreditos/participe-dash`,
         },
       }),
