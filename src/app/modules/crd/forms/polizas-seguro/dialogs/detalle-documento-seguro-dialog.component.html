@@ -144,6 +144,8 @@
               <div><span class="dds-label">Valor total</span> {{ formatMoneda(preview.valorTotal) }}</div>
               <div><span class="dds-label">Suma préstamos</span> {{ formatMoneda(preview.sumaPrestamos) }}</div>
               <div><span class="dds-label">Suma cuotas</span> {{ formatMoneda(preview.sumaCuotas) }}</div>
+              <div><span class="dds-label">Ya cobrado en cuotas pagadas</span> {{ monedaOGuion(preview.valorCobrado) }}</div>
+              <div><span class="dds-label">A distribuir</span> {{ monedaOGuion(preview.valorADistribuir) }}</div>
               <div class="dds-cuadra" [class.ok]="preview.cuadra" [class.no-ok]="!preview.cuadra">
                 <mat-icon>{{ preview.cuadra ? 'check_circle' : 'error' }}</mat-icon>
                 {{ preview.cuadra ? 'Cuadra' : 'No cuadra' }}
@@ -168,8 +170,11 @@
                     <th>Préstamo</th>
                     <th>Base</th>
                     <th>Meses cubiertos</th>
+                    <th>Cuotas pendientes</th>
                     <th>Peso</th>
-                    <th>Valor asignado</th>
+                    <th>Parte anual</th>
+                    <th>Ya cobrado</th>
+                    <th>A distribuir</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -179,13 +184,16 @@
                       <td>{{ p.numeroPrestamo }}</td>
                       <td>{{ formatMoneda(p.base) }}</td>
                       <td>{{ p.mesesCubiertos }}</td>
+                      <td>{{ p.cuotasPendientes ?? '—' }}</td>
                       <td>{{ formatMoneda(p.peso) }}</td>
+                      <td>{{ monedaOGuion(p.valorParte) }}</td>
+                      <td>{{ monedaOGuion(p.valorCobrado) }}</td>
                       <td><b>{{ formatMoneda(p.valorAsignado) }}</b></td>
                     </tr>
                     @if (prestamoExpandido(p.idPrestamo)) {
                       <tr class="dds-fila-cuotas">
                         <td></td>
-                        <td colspan="5">
+                        <td colspan="8">
                           <table class="dds-tabla dds-tabla-anidada">
                             <thead>
                               <tr>

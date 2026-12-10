@@ -169,9 +169,15 @@ export interface PrestamoDistribucionSeguro {
   idPrestamo: number;
   numeroPrestamo: string;
   base: number;
+  /** Cuotas en la vigencia, pagadas y pendientes. */
   mesesCubiertos: number;
   peso: number;
+  /** Lo que va a las cuotas pendientes (parte anual menos lo ya cobrado). */
   valorAsignado: number;
+  /** S18. Opcionales: un BE anterior no los manda y la pantalla muestra «—». */
+  valorParte?: number;
+  valorCobrado?: number;
+  cuotasPendientes?: number;
   cuotas: CuotaDistribucionSeguro[];
 }
 
@@ -183,8 +189,12 @@ export interface PrestamoSinCuotasVigenciaSeguro {
 /** 200 de `GET /posg/{id}/distribucion/preview` — no graba nada. */
 export interface DistribucionPreviewSeguro {
   valorTotal: number;
+  /** Con S18, lo que se reparte en cuotas pendientes (no la parte anual completa). */
   sumaPrestamos: number;
   sumaCuotas: number;
+  /** S18, opcionales: seguro ya cobrado en cuotas pagadas de la vigencia y lo que queda por distribuir. */
+  valorCobrado?: number;
+  valorADistribuir?: number;
   cuadra: boolean;
   prestamosSinCuotasEnVigencia: PrestamoSinCuotasVigenciaSeguro[];
   prestamos: PrestamoDistribucionSeguro[];

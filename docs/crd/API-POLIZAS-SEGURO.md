@@ -142,15 +142,21 @@ Calcula **sin grabar**. El cálculo exacto está en el diseño §5.3:
 - **Valor de cada préstamo:** `valor_i = total × w_i / Σw`.
 - **Valor de cada cuota:** `valor_i × DTPRSICP_cuota / Σ DTPRSICP`, sumando las cuotas del préstamo
   dentro de la vigencia.
+- **S18 — lo ya cobrado (2026-12-09):** por préstamo, `valorParte` es la parte anual de la factura; se le
+  resta `valorCobrado` (seguro ya cobrado en las cuotas pagadas de la vigencia) y el resto,
+  `valorAsignado`, se reparte solo en las `cuotasPendientes`. `mesesCubiertos` cuenta las cuotas en la
+  vigencia, pagadas y pendientes. Del documento: `valorCobrado` y `valorADistribuir`; `sumaPrestamos` y
+  `sumaCuotas` pasan a ser lo que se reparte en pendientes. Los campos nuevos son aditivos: los de antes
+  siguen. La pantalla del documento (tab Distribución) los muestra y, si el BE no los manda, pone «—».
 - **Redondeo** a 2 decimales. El sobrante va al préstamo de mayor valor y, dentro de él, a su cuota de
   mayor valor.
 
 **200:**
 ```json
-{ "valorTotal": 41235.67, "sumaPrestamos": 41235.67, "sumaCuotas": 41235.67, "cuadra": true,
+{ "valorTotal": 41235.67, "valorCobrado": 0, "valorADistribuir": 41235.67, "sumaPrestamos": 41235.67, "sumaCuotas": 41235.67, "cuadra": true,
   "prestamosSinCuotasEnVigencia": [ { "idPrestamo": 1, "numeroPrestamo": "..." } ],
   "prestamos": [{ "idPrestamo": 4567, "numeroPrestamo": "60123", "base": 49786.36,
-     "mesesCubiertos": 12, "peso": 49786.36, "valorAsignado": 512.30,
+     "mesesCubiertos": 12, "peso": 49786.36, "valorParte": 512.30, "valorCobrado": 0, "cuotasPendientes": 12, "valorAsignado": 512.30,
      "cuotas": [{ "idCuota": 99, "numeroCuota": 85, "fechaVencimiento": [2026,10,31],
                   "saldoInicialCapital": 49786.36, "seguroAnterior": 55.76, "seguroNuevo": 45.12 }] }] }
 ```

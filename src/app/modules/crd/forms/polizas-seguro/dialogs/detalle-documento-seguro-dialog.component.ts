@@ -57,6 +57,11 @@ export class DetalleDocumentoSeguroDialogComponent {
   readonly textoClase = TEXTO_CLASE_DOCUMENTO_SEGURO;
   formatMoneda = formatearMoneda;
 
+  /** Campos de S18 que un BE anterior no manda: sin dato, «—» en vez de romper la tabla. */
+  monedaOGuion(valor: number | null | undefined): string {
+    return valor == null ? '—' : formatearMoneda(valor);
+  }
+
   cargando = signal(true);
   error = signal<string | null>(null);
   documento = signal<DocumentoSeguro | null>(null);
