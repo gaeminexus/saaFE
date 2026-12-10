@@ -255,13 +255,13 @@
             <div class="dds-filtros">
               <mat-form-field appearance="outline">
                 <mat-label>Desde</mat-label>
-                <input matInput [matDatepicker]="pickerNovDesde" [(ngModel)]="filtroDesdeNovedades" />
+                <input matInput [matDatepicker]="pickerNovDesde" [ngModel]="filtroDesdeNovedades" (ngModelChange)="cambiarFechaNovedades('desde', $event)" />
                 <mat-datepicker-toggle matSuffix [for]="pickerNovDesde"></mat-datepicker-toggle>
                 <mat-datepicker #pickerNovDesde></mat-datepicker>
               </mat-form-field>
               <mat-form-field appearance="outline">
                 <mat-label>Hasta</mat-label>
-                <input matInput [matDatepicker]="pickerNovHasta" [max]="hoy" [(ngModel)]="filtroHastaNovedades" />
+                <input matInput [matDatepicker]="pickerNovHasta" [max]="hoy" [ngModel]="filtroHastaNovedades" (ngModelChange)="cambiarFechaNovedades('hasta', $event)" />
                 <mat-datepicker-toggle matSuffix [for]="pickerNovHasta"></mat-datepicker-toggle>
                 <mat-datepicker #pickerNovHasta></mat-datepicker>
               </mat-form-field>

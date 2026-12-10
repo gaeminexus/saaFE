@@ -349,6 +349,14 @@ export class DetalleDocumentoSeguroDialogComponent {
     () => this.plazoVencidoElegido() ?? this.documento()?.tipoSeguro === TipoSeguro.INCENDIO
   );
 
+  /** Cambiar Desde o Hasta descarta el resultado: ya no corresponde al rango. */
+  cambiarFechaNovedades(cual: 'desde' | 'hasta', valor: Date | null): void {
+    if (cual === 'desde') this.filtroDesdeNovedades = valor;
+    else this.filtroHastaNovedades = valor;
+    this.novedades.set(null);
+    this.errorNovedades.set(null);
+  }
+
   /** Cambiar el check descarta el resultado: ya no corresponde al filtro. */
   cambiarIncluirPlazoVencidoNovedades(valor: boolean): void {
     this.plazoVencidoElegido.set(valor);
