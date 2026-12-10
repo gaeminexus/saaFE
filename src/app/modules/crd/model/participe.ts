@@ -5,7 +5,6 @@ import { TipoAporte } from "./tipo-aporte";
 export interface Participe {
     codigo: number;                 // PRTCCDGO - Código
     entidad: Entidad;          // ENTDCDGO - FK Código Entidad
-    codigoAlterno: number;          // PRTCCDAL - Código alterno (FL-PART)
     tipoParticipante: TipoParticipe;    // TPPCCDGO - FK Código Tipo Partícipe
     remuneracionUnificada: number;  // PRTCRMUN - Remuneración unificada
     fechaIngresoTrabajo: Date;      // PRTCFCIT - Fecha ingreso trabajo

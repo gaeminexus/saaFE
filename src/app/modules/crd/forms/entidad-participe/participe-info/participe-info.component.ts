@@ -19,6 +19,7 @@ import { EstadoCivil } from '../../../model/estado-civil';
 import { EstadoCivilService } from '../../../service/estado-civil.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { entidadCargadaParaGuardar } from '../entidad-ficha.util';
+import { enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
 import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
 
@@ -222,6 +223,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
 
       // Identificación
       numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20), identificacionValidator()]],
+      rolPetroComercial: [null as number | null, [Validators.min(0), rolPetroRequerido]],
       razonSocial: ['', [Validators.required, Validators.maxLength(200)]],
       nombreComercial: ['', [Validators.maxLength(200)]],
       fechaNacimiento: [null, [Validators.required]],
@@ -260,6 +262,9 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       ipIngreso: [{ value: '', disabled: true }],
       ipModificacion: [{ value: '', disabled: true }]
     });
+
+    // El Código Petro (rol) depende de la filial elegida.
+    enlazarRolPetro(this.entidadForm);
 
     // L-4: la fecha de nacimiento no se exige cuando la identificación es un RUC de persona jurídica.
     this.entidadForm.get('numeroIdentificacion')!.valueChanges.subscribe(valor => {
@@ -369,6 +374,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       tipoIdentificacion: entidad.tipoIdentificacion || null,
       tipoVivienda: entidad.tipoVivienda || null,
       numeroIdentificacion: entidad.numeroIdentificacion,
+      rolPetroComercial: entidad.rolPetroComercial || null,
       razonSocial: entidad.razonSocial,
       nombreComercial: entidad.nombreComercial,
       fechaNacimiento: entidad.fechaNacimiento ? new Date(entidad.fechaNacimiento) : null,
@@ -519,6 +525,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       fechaNacimiento: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaNacimiento) as any,
       sexo: formValue.sexo || null,
       codigoDactilar: String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null,
+      rolPetroComercial: rolPetroParaBackend(formValue.rolPetroComercial),
       // Convertir checkboxes a números
       tieneCorreoPersonal: formValue.tieneCorreoPersonal ? 1 : 0,
       tieneCorreoTrabajo: formValue.tieneCorreoTrabajo ? 1 : 0,
@@ -585,6 +592,11 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
   esCampoRequerido(nombreCampo: string): boolean {
     const control = this.entidadForm.get(nombreCampo);
     return control?.hasError('required') || false;
+  }
+
+  /** El Código Petro (rol) es obligatorio solo con la filial Petrocomercial. */
+  get rolPetroObligatorio(): boolean {
+    return esFilialPetrocomercialElegida(this.entidadForm.get('filial')?.value);
   }
 
   esCampoInvalido(nombreCampo: string): boolean {

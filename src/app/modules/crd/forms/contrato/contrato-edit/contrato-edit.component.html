@@ -245,11 +245,30 @@
                   <div class="entidad-elegida-texto">
                     <strong>{{ ent.razonSocial || ent.nombreComercial }}</strong>
                     <span>C.I./RUC {{ ent.numeroIdentificacion || '—' }} · Código {{ ent.codigo }}</span>
+                    <span>
+                      Remuneración unificada:
+                      @if (cargandoParticipe()) {
+                        consultando…
+                      } @else if (remuneracionElegida() !== null) {
+                        <strong>{{ remuneracionElegida() | currency: 'USD' : 'symbol' : '1.2-2' }}</strong>
+                      } @else {
+                        <strong>—</strong>
+                      }
+                    </span>
                   </div>
                   <button mat-icon-button type="button" title="Cambiar entidad" (click)="quitarEntidad()">
                     <mat-icon>close</mat-icon>
                   </button>
                 </div>
+                @if (sinRemuneracion()) {
+                  <div class="entidad-aviso">
+                    <mat-icon>warning</mat-icon>
+                    <span>Este partícipe no tiene remuneración unificada: complétela en su ficha antes de ingresar el contrato.</span>
+                    <button mat-stroked-button type="button" (click)="completarFicha()">
+                      <mat-icon>edit</mat-icon> Completar ficha
+                    </button>
+                  </div>
+                }
               } @else {
                 <div class="entidad-buscar-fila">
                   <mat-form-field appearance="outline" class="entidad-buscar-campo">
@@ -404,7 +423,7 @@
           <mat-icon>cancel</mat-icon>
           Cancelar
         </button>
-        <button mat-raised-button color="primary" type="button" (click)="guardar()" [disabled]="form.invalid || loading()">
+        <button mat-raised-button color="primary" type="button" (click)="guardar()" [disabled]="form.invalid || loading() || bloqueadoPorRemuneracion()">
           <mat-icon>save</mat-icon>
           {{ editMode() ? 'Actualizar' : 'Guardar' }}
         </button>

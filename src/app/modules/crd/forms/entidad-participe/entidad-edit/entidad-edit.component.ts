@@ -8,6 +8,7 @@ import { Subscription } from 'rxjs';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { entidadCargadaParaGuardar } from '../entidad-ficha.util';
+import { enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
 import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
@@ -286,6 +287,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
 
       // Identificación
       numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20), identificacionValidator()]],
+      rolPetroComercial: [null as number | null, [Validators.min(0), rolPetroRequerido]],
       razonSocial: ['', [Validators.required, Validators.maxLength(200)]],
       nombreComercial: ['', [Validators.maxLength(200)]],
       fechaNacimiento: [null, [Validators.required]],
@@ -319,7 +321,6 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       // Tabla Partícipe (PRTC)
       codigoParticipe: [{ value: null, disabled: true }],
       tipoParticipe: [null as TipoParticipe | null, [Validators.required]],
-      codigoAlterno: [0],
       remuneracionUnificada: [0, [Validators.min(0)]],
       fechaIngresoTrabajo: [null],
       lugarTrabajo: ['', [Validators.maxLength(200)]],
@@ -349,6 +350,9 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       ipIngreso: [{ value: '', disabled: true }],
       ipModificacion: [{ value: '', disabled: true }]
     });
+
+    // El Código Petro (rol) depende de la filial elegida.
+    enlazarRolPetro(this.entidadForm);
 
     // L-4: los datos personales no se exigen cuando la identificación es un RUC de persona jurídica.
     const identificacionSub = this.entidadForm.get('numeroIdentificacion')!.valueChanges.subscribe(valor => {
@@ -430,7 +434,6 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       porcentajeSimilitud: 0,
       codigoParticipe: null,
       tipoParticipe: null,
-      codigoAlterno: 0,
       remuneracionUnificada: 0,
       ingresoAdicionalMensual: 0,
       tipoCalificacion: 0,
@@ -479,6 +482,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       tipoIdentificacion: entidad.tipoIdentificacion || null,
       tipoVivienda: entidad.tipoVivienda || null,
       numeroIdentificacion: entidad.numeroIdentificacion,
+      rolPetroComercial: entidad.rolPetroComercial || null,
       razonSocial: entidad.razonSocial,
       nombreComercial: entidad.nombreComercial,
       fechaNacimiento: this.convertirFecha(entidad.fechaNacimiento) || (entidad.fechaNacimiento ? new Date(entidad.fechaNacimiento) : null),
@@ -545,7 +549,6 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
           this.entidadForm.patchValue({
             codigoParticipe: participe.codigo,
             tipoParticipe: participe.tipoParticipante || null,
-            codigoAlterno: participe.codigoAlterno || 0,
             remuneracionUnificada: participe.remuneracionUnificada || 0,
             fechaIngresoTrabajo: this.convertirFecha(participe.fechaIngresoTrabajo),
             lugarTrabajo: participe.lugarTrabajo || '',
@@ -705,6 +708,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       tipoVivienda: formValue.tipoVivienda || undefined,
       sexo: formValue.sexo || null,
       codigoDactilar: String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null,
+      rolPetroComercial: rolPetroParaBackend(formValue.rolPetroComercial),
       fechaNacimiento: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaNacimiento) as any,
       // Campo de la ENTIDAD (ENTDFCJB), no del partícipe: viaja como yyyy-MM-dd o null si se vacía.
       fechaJubilacion: (this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaJubilacion, TipoFormatoFechaBackend.SOLO_FECHA) as any) || null,
@@ -718,7 +722,6 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
 
     delete (datos as any).codigoParticipe;
     delete (datos as any).tipoParticipe;
-    delete (datos as any).codigoAlterno;
     delete (datos as any).remuneracionUnificada;
     delete (datos as any).fechaIngresoTrabajo;
     delete (datos as any).lugarTrabajo;
@@ -758,7 +761,6 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       // Solo el código: la Entidad que devuelve /entd trae su grafo anidado y rompe la deserialización en /prtc
       // (mismo defecto confirmado en prepararDatosParticipe de entidad-participe-info).
       entidad: { codigo: entidadGuardada.codigo } as any,
-      codigoAlterno: Number(formValue.codigoAlterno || 0),
       tipoParticipante: formValue.tipoParticipe || undefined,
       remuneracionUnificada: Number(formValue.remuneracionUnificada || 0),
       fechaIngresoTrabajo: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaIngresoTrabajo) as any,
@@ -824,6 +826,11 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
   esCampoRequerido(nombreCampo: string): boolean {
     const control = this.entidadForm.get(nombreCampo);
     return control?.hasError('required') || false;
+  }
+
+  /** El Código Petro (rol) es obligatorio solo con la filial Petrocomercial. */
+  get rolPetroObligatorio(): boolean {
+    return esFilialPetrocomercialElegida(this.entidadForm.get('filial')?.value);
   }
 
   esCampoInvalido(nombreCampo: string): boolean {

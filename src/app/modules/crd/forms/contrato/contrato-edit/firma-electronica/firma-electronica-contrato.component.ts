@@ -69,6 +69,8 @@ export class FirmaElectronicaContratoComponent implements OnInit {
   operando = signal<string | null>(null);
   /** Mensaje del último intento, en texto claro (no es un error genérico). */
   aviso = signal<{ texto: string; ok: boolean } | null>(null);
+  /** Avisos informativos del último intento (no son errores): se muestran todos en un panel hasta la próxima operación. */
+  avisos = signal<string[]>([]);
   mostrandoAnular = signal(false);
   motivoAnulacion = signal('');
   historialAbierto = signal(false);
@@ -188,6 +190,23 @@ export class FirmaElectronicaContratoComponent implements OnInit {
       });
   }
 
+  /** «Cargar contrato firmado»: el socio firmó en papel/por otro medio; se sube el PDF y queda un trámite MANUAL FIRMADO. */
+  cargarFirmado(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    input.value = ''; // permite volver a escoger el mismo archivo
+    if (!archivo) return;
+    if (archivo.type !== 'application/pdf' && !archivo.name.toLowerCase().endsWith('.pdf')) {
+      this.aviso.set({ texto: 'El archivo debe ser un PDF.', ok: false });
+      return;
+    }
+    if (archivo.size > 10 * 1024 * 1024) {
+      this.aviso.set({ texto: 'El PDF no puede pasar de 10 MB.', ok: false });
+      return;
+    }
+    this.ejecutar('cargar', this.servicio.cargarFirmado(this.idContrato(), archivo));
+  }
+
   actualizar(): void {
     const f = this.actual()?.firma;
     if (f) this.ejecutar('actualizar', this.servicio.actualizar(f.codigo));
@@ -241,14 +260,18 @@ export class FirmaElectronicaContratoComponent implements OnInit {
   private ejecutar(operacion: string, llamada: Observable<RespuestaFirma>, alTerminar?: () => void): void {
     this.operando.set(operacion);
     this.aviso.set(null);
+    this.avisos.set([]);
     llamada.subscribe((resp) => {
       this.operando.set(null);
       alTerminar?.();
+      this.avisos.set((resp.avisos ?? []).filter((a) => !!a));
       const texto = resp.exito ? (resp.mensaje || 'Operación realizada.') : this.traducir(resp.mensaje, resp.error);
       this.aviso.set({ texto, ok: resp.exito });
       this.snackBar.open(texto, 'Cerrar', { duration: resp.exito ? 4000 : 10000 });
       if (resp.tramite?.firma) this.reemplazarTramite(resp.tramite);
       else this.cargar();
+      // Tras cargar el firmado se vuelve a consultar el historial: debe aparecer «Descargar firmado».
+      if (operacion === 'cargar' && resp.exito) this.cargar();
     });
   }
 

@@ -127,3 +127,16 @@
   justify-content: flex-end;
   margin-bottom: 0.75rem;
 }
+
+.firma-avisos {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #1565c0;
+  background: #e3f2fd;
+  color: #0d47a1;
+  border-radius: 4px;
+}
+.firma-avisos ul { margin: 0; padding-left: 1.1rem; flex: 1 1 auto; }

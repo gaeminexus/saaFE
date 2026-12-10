@@ -54,6 +54,7 @@ import { FuncionesDatosService, TipoFormatoFechaBackend } from '../../../../../s
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { mensajeErrorGuardadoFicha } from '../../../../../shared/utils/mensaje-error-ficha.util';
 import { esPersonaJuridica, identificacionValidator, mensajeErrorIdentificacion } from '../../../../../shared/validators/identificacion.validator';
+import { enlazarRolPetro, esFilialPetrocomercialElegida, rolPetroParaBackend, rolPetroRequerido } from '../rol-petro.util';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoDatosBusqueda as TipoDatos } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
@@ -320,7 +321,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
     numeroIdentificacion: 'Número de Identificación',
     razonSocial: 'Razón Social',
     nombreComercial: 'Nombre Comercial',
-    rolPetroComercial: 'Rol Petro Comercial',
+    rolPetroComercial: 'Código Petro / Rol técnico',
     fechaNacimiento: 'Fecha de Nacimiento',
     correoPersonal: 'Correo Personal',
     correoInstitucional: 'Correo Institucional',
@@ -335,7 +336,6 @@ export class EntidadParticipeInfoComponent implements OnInit {
     porcentajeSimilitud: 'Porcentaje de similitud',
   };
   private readonly etiquetasParticipe: Record<string, string> = {
-    codigoAlterno: 'Código Petro',
     tipoParticipante: 'Tipo Partícipe',
     tipoAporte: 'Tipo Aporte',
     remuneracionUnificada: 'Remuneración Unificada',
@@ -426,7 +426,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       numeroIdentificacion: ['', [Validators.required, Validators.maxLength(20), identificacionValidator()]],
       razonSocial: ['', [Validators.required, Validators.maxLength(200)]],
       nombreComercial: ['', Validators.maxLength(200)],
-      rolPetroComercial: [0],
+      rolPetroComercial: [null as number | null, [Validators.min(0), rolPetroRequerido]],
       correoPersonal: ['', [Validators.email, Validators.maxLength(100)]],
       correoInstitucional: ['', [Validators.email, Validators.maxLength(100)]],
       telefono: ['', Validators.maxLength(200)],
@@ -460,7 +460,6 @@ export class EntidadParticipeInfoComponent implements OnInit {
     this.participeForm = this.fb.group({
       codigo: [{ value: null, disabled: true }],
       entidad: [null as Entidad | null],
-      codigoAlterno: [0],
       tipoParticipante: [null as TipoParticipe | null, Validators.required],
       tipoAporte: [null as TipoAporte | null],
       remuneracionUnificada: [0, Validators.min(0)],
@@ -484,6 +483,9 @@ export class EntidadParticipeInfoComponent implements OnInit {
       fechaIngreso: [{ value: null, disabled: true }],
       idEstado: [1]
     });
+
+    // El Código Petro (rol) depende de la filial elegida.
+    enlazarRolPetro(this.entidadForm);
 
     // L-4: los datos obligatorios de la ficha no se exigen cuando la identificación es un RUC de persona jurídica.
     this.entidadForm.get('numeroIdentificacion')!.valueChanges.subscribe(valor => this.aplicarReglaPersonaJuridica(valor));
@@ -715,7 +717,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       numeroIdentificacion: entidad.numeroIdentificacion || '',
       razonSocial: entidad.razonSocial || '',
       nombreComercial: entidad.nombreComercial || '',
-      rolPetroComercial: entidad.rolPetroComercial ?? 0,
+      rolPetroComercial: entidad.rolPetroComercial || null,
       correoPersonal: entidad.correoPersonal || '',
       correoInstitucional: entidad.correoInstitucional || '',
       telefono: entidad.telefono || '',
@@ -757,7 +759,6 @@ export class EntidadParticipeInfoComponent implements OnInit {
     this.participeForm.patchValue({
       codigo: participe.codigo,
       entidad: participe.entidad,
-      codigoAlterno: participe.codigoAlterno || 0,
       tipoParticipante: participe.tipoParticipante,
       tipoAporte: participe.tipoAporte || null,
       remuneracionUnificada: participe.remuneracionUnificada || 0,
@@ -1528,6 +1529,8 @@ export class EntidadParticipeInfoComponent implements OnInit {
     formValue.sexo = formValue.sexo || null;
     // Código dactilar: 6 alfanuméricos en mayúsculas, o null si está vacío.
     formValue.codigoDactilar = String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null;
+    // Código Petro: el rol si es > 0; si no, null (nunca 0).
+    formValue.rolPetroComercial = rolPetroParaBackend(formValue.rolPetroComercial);
 
     /**
      * `TipoHidrocarburifica` es el único catálogo del formulario con una relación anidada:
@@ -1598,6 +1601,11 @@ export class EntidadParticipeInfoComponent implements OnInit {
   }
 
   // Validación de campos
+  /** El Código Petro (rol) es obligatorio solo con la filial Petrocomercial. */
+  get rolPetroObligatorio(): boolean {
+    return esFilialPetrocomercialElegida(this.entidadForm.get('filial')?.value);
+  }
+
   esCampoInvalido(nombreCampo: string, formulario: 'entidad' | 'participe' = 'entidad'): boolean {
     const form = formulario === 'entidad' ? this.entidadForm : this.participeForm;
     const campo = form.get(nombreCampo);
@@ -1638,7 +1646,6 @@ export class EntidadParticipeInfoComponent implements OnInit {
       estadoCesante: 0,
       remuneracionUnificada: 0,
       ingresoAdicionalMensual: 0,
-      codigoAlterno: 0,
       tipoCalificacion: null,
       tipoAporte: null
     });

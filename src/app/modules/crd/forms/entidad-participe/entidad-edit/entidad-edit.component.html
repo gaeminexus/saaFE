@@ -138,7 +138,7 @@
               </div>
 
               <div class="form-row">
-                <mat-form-field appearance="fill" class="full-width">
+                <mat-form-field appearance="fill" class="half-width">
                   <mat-label>Número de Identificación *</mat-label>
                   <input matInput formControlName="numeroIdentificacion" maxlength="20">
                   <mat-icon matSuffix>badge</mat-icon>
@@ -146,6 +146,20 @@
                     <mat-error>{{ obtenerErrorCampo('numeroIdentificacion') }}</mat-error>
                   }
                 </mat-form-field>
+                @if (rolPetroObligatorio || entidadForm.get('rolPetroComercial')?.value) {
+                  <mat-form-field appearance="fill" class="half-width">
+                    <mat-label>{{ rolPetroObligatorio ? 'Código Petro *' : 'Rol técnico' }}</mat-label>
+                    <input matInput type="number" min="1" step="1" formControlName="rolPetroComercial" autocomplete="off" [readonly]="!rolPetroObligatorio">
+                    <mat-icon matSuffix>confirmation_number</mat-icon>
+                    <mat-hint>{{ rolPetroObligatorio ? 'Código que entrega PETROCOMERCIAL' : 'Solo lectura: lo asigna la carga' }}</mat-hint>
+                    @if (entidadForm.get('rolPetroComercial')?.hasError('rolPetroRequerido')) {
+                      <mat-error>Obligatorio (mayor a 0) para la filial Petrocomercial</mat-error>
+                    }
+                    @if (entidadForm.get('rolPetroComercial')?.hasError('min')) {
+                      <mat-error>No puede ser negativo</mat-error>
+                    }
+                  </mat-form-field>
+                }
               </div>
 
               <div class="form-row">
@@ -435,11 +449,6 @@
               </div>
 
               <div class="form-row">
-                <mat-form-field appearance="fill" class="third-width">
-                  <mat-label>Código Petro</mat-label>
-                  <input matInput formControlName="codigoAlterno" type="number" min="0">
-                </mat-form-field>
-
                 <mat-form-field appearance="fill" class="third-width">
                   <mat-label>Remuneración Unificada</mat-label>
                   <input matInput formControlName="remuneracionUnificada" type="number" min="0">

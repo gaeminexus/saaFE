@@ -61,4 +61,6 @@ export interface RespuestaFirma {
   mensaje: string | null;
   error: string | null;
   tramite?: TramiteFirma | null;
+  /** Avisos informativos del BE (no son errores): viajan en enviar, reintentar, actualizar y cargar contrato firmado. */
+  avisos?: string[] | null;
 }

@@ -37,6 +37,17 @@ export class FirmaContratoService {
     return this.post(`${ServiciosCrd.RS_FRCN}/anular/${idFirma}`, params);
   }
 
+  /**
+   * Carga el contrato YA firmado a mano (PDF, máx. 10 MB): crea un trámite MANUAL en estado FIRMADO. Multipart con el campo
+   * `archivo`, igual que el certificado de `/cnbp/conCertificado`. Errores con el mismo cuerpo {exito:false, mensaje, error}.
+   */
+  cargarFirmado(idContrato: number, archivo: File): Observable<RespuestaFirma> {
+    const formData = new FormData();
+    formData.append('archivo', archivo, archivo.name);
+    // Sin Content-Type: el navegador pone el suyo con el boundary del multipart.
+    return this.post(`${ServiciosCrd.RS_FRCN}/contrato/${idContrato}/firmado`, this.soloUsuario(), formData);
+  }
+
   /** Historial de trámites del contrato, el más reciente primero. */
   porContrato(idContrato: number): Observable<TramiteFirma[]> {
     return this.http.get<TramiteFirma[]>(`${ServiciosCrd.RS_FRCN}/contrato/${idContrato}`).pipe(

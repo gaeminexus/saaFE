@@ -18,9 +18,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ContratoService } from '../../../service/contrato.service';
 import { FirmaContratoService } from '../../../service/firma-contrato.service';
-import { ParticipeService } from '../../../service/participe.service';
 import { imprimirContratoPdf } from '../imprimir-contrato';
-import { Observable, catchError, forkJoin, map, of } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { FilialService } from '../../../service/filial.service';
 import { ExportService } from '../../../../../shared/services/export.service';
 import { FuncionesDatosService, TipoFormatoFechaBackend } from '../../../../../shared/services/funciones-datos.service';
@@ -67,7 +66,7 @@ export class ContratoConsultaComponent implements OnInit {
   filtrosForm = new FormGroup({
     codigo: new FormControl<number | null>(null),
     codigoEntidad: new FormControl<number | null>(null),
-    /** Participe.codigoAlterno (PRTCCDAL), la etiqueta «Código Petro». */
+    /** Entidad.rolPetroComercial (ENTDRLPC), el «Código Petro»: se filtra directo sobre la entidad del contrato. */
     codigoPetro: new FormControl<number | null>(null),
     /** Entidad.numeroIdentificacion (LIKE). */
     identificacion: new FormControl<string | null>(null),
@@ -86,7 +85,6 @@ export class ContratoConsultaComponent implements OnInit {
     private router: Router,
     private snackBar: MatSnackBar,
     private permisosService: PermisosService,
-    private participeService: ParticipeService,
     private firmaContratoService: FirmaContratoService,
   ) {}
 
@@ -119,46 +117,7 @@ export class ContratoConsultaComponent implements OnInit {
     this.loading.set(true);
     this.error.set('');
 
-    this.entidadesPorCodigoPetro().subscribe({
-      next: (entidades) => this.consultarContratos(entidades),
-      error: () => {
-        this.error.set('Error al buscar por Código Petro');
-        this.loading.set(false);
-        this.busquedaRealizada.set(true);
-      },
-    });
-  }
-
-  /**
-   * Contrato no llega a Participe: el Código Petro (Participe.codigoAlterno) se resuelve primero a las entidades de
-   * esos partícipes y luego se filtran los contratos por entidad. `null` = no se filtró por Código Petro;
-   * lista vacía = ningún partícipe con ese código (o ninguno que coincida con el código de entidad ya digitado).
-   */
-  private entidadesPorCodigoPetro(): Observable<number[] | null> {
-    const { codigoPetro, codigoEntidad } = this.filtrosForm.value;
-    if (!codigoPetro) return of(null);
-    const db = new DatosBusqueda();
-    db.asignaUnCampoSinTrunc(TipoDatos.LONG, 'codigoAlterno', String(codigoPetro), TipoComandosBusqueda.IGUAL);
-    return this.participeService.selectByCriteria([db]).pipe(
-      // El BE responde «no devolvió ningún registro» como error cuando no hay filas: es lista vacía.
-      catchError(() => of([])),
-      map((participes) => {
-        const codigos = (participes ?? []).map((p) => p.entidad?.codigo).filter((c): c is number => c != null);
-        const unicos = Array.from(new Set(codigos));
-        return codigoEntidad ? unicos.filter((c) => c === Number(codigoEntidad)) : unicos;
-      })
-    );
-  }
-
-  private consultarContratos(entidadesPetro: number[] | null): void {
-    // Una consulta por entidad (un código Petro casi siempre es de una sola); sin Código Petro, una sola consulta.
-    const consultas: Observable<Contrato[]>[] =
-      entidadesPetro === null
-        ? [this.consultaContratos(this.buildCriterios())]
-        : entidadesPetro.slice(0, 20).map((codigo) => this.consultaContratos(this.buildCriterios(codigo)));
-    const todo$ = consultas.length ? forkJoin(consultas).pipe(map((listas) => listas.flat())) : of([] as Contrato[]);
-
-    todo$.subscribe({
+    this.consultaContratos(this.buildCriterios()).subscribe({
       next: (data) => {
         this.allContratos = (data || []).map(contrato => ({
           ...contrato,
@@ -208,11 +167,9 @@ export class ContratoConsultaComponent implements OnInit {
     return null;
   }
 
-  /** @param entidadForzada código de entidad que sale de resolver el Código Petro (reemplaza al «Código Entidad» digitado). */
-  private buildCriterios(entidadForzada?: number): DatosBusqueda[] {
+  private buildCriterios(): DatosBusqueda[] {
     const criterios: DatosBusqueda[] = [];
-    const { codigo, codigoEntidad: codigoEntidadForm, identificacion, nombre, filial, fechaInicio, fechaFin } = this.filtrosForm.value;
-    const codigoEntidad = entidadForzada ?? codigoEntidadForm;
+    const { codigo, codigoEntidad, codigoPetro, identificacion, nombre, filial, fechaInicio, fechaFin } = this.filtrosForm.value;
 
     if (codigo) {
       const db = new DatosBusqueda();
@@ -233,6 +190,13 @@ export class ContratoConsultaComponent implements OnInit {
         codigoEntidad.toString(),
         TipoComandosBusqueda.IGUAL
       );
+      criterios.push(db);
+    }
+
+    // Código Petro: Contrato.entidad.rolPetroComercial (JPQL b.entidad.rolPetroComercial), sin pasar por Participe.
+    if (codigoPetro) {
+      const db = new DatosBusqueda();
+      db.asignaValorConCampoPadre(TipoDatos.LONG, 'entidad', 'rolPetroComercial', String(codigoPetro), TipoComandosBusqueda.IGUAL);
       criterios.push(db);
     }
 

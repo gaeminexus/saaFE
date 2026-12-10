@@ -19,6 +19,12 @@ import { ContratoService } from '../../../service/contrato.service';
 import { VigenciaContratoService } from '../../../service/vigencia-contrato.service';
 import { Entidad } from '../../../model/entidad';
 import { Filial } from '../../../model/filial';
+import { Participe } from '../../../model/participe';
+import { ParticipeService } from '../../../service/participe.service';
+import { PermisosService } from '../../../../../shared/services/permisos.service';
+import { Permisos } from '../../../../../shared/model/permisos';
+import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
+import { catchError, of } from 'rxjs';
 import { EntidadService } from '../../../service/entidad.service';
 import { FilialService } from '../../../service/filial.service';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
@@ -75,6 +81,15 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
   busquedaEntidadHecha = signal<boolean>(false);
   entidadElegida = signal<Entidad | null>(null);
   readonly maxCoincidencias = 15;
+  /** Partícipe (CRD.PRTC) de la entidad elegida; null si no tiene. */
+  participeElegido = signal<Participe | null>(null);
+  cargandoParticipe = signal<boolean>(false);
+  /** Remuneración unificada del partícipe de la entidad elegida (null si no hay partícipe). */
+  remuneracionElegida = computed(() => this.participeElegido()?.remuneracionUnificada ?? null);
+  /** El alta exige remuneración unificada > 0: sin ella el BE no puede crear el historial de sueldo para Petro. */
+  sinRemuneracion = computed(() => !!this.entidadElegida() && !this.cargandoParticipe() && !((this.remuneracionElegida() ?? 0) > 0));
+  /** Mientras se consulta el partícipe, o si le falta la remuneración, no se puede guardar. */
+  bloqueadoPorRemuneracion = computed(() => this.cargandoParticipe() || this.sinRemuneracion());
   /** Solo las filiales activas. */
   filiales = signal<Filial[]>([]);
   readonly estadosContrato = [
@@ -132,7 +147,9 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
     private funcionesDatosS: FuncionesDatosService,
     private dialog: MatDialog,
     private entidadService: EntidadService,
-    private filialService: FilialService
+    private filialService: FilialService,
+    private participeService: ParticipeService,
+    private permisosService: PermisosService
   ) {
     this.buildForm();
     this.formVigencia = this.fb.group({
@@ -208,7 +225,8 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
       },
       error: (err) => {
         console.error('Error al guardar:', err);
-        this.snackBar.open('Error al guardar contrato', 'Cerrar', { duration: 3000 });
+        // El 400 del BE (p. ej. falta la remuneración del partícipe) se muestra tal cual.
+        this.snackBar.open(mensajeDeError(err, 'Error al guardar contrato'), 'Cerrar', { duration: 10000 });
         this.loading.set(false);
       }
     });
@@ -272,6 +290,7 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
 
   elegirEntidad(entidad: Entidad): void {
     this.entidadElegida.set(entidad);
+    this.cargarParticipeDeEntidad(entidad.codigo);
     this.form.get('codigoEntidad')?.setValue(entidad.codigo);
     this.form.get('codigoEntidad')?.markAsTouched();
     this.entidadesEncontradas.set([]);
@@ -279,8 +298,37 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
     this.busquedaEntidad.setValue('');
   }
 
+  /** Consulta el partícipe de la entidad (el «sin registros» del BE cuenta como lista vacía). */
+  private cargarParticipeDeEntidad(codigoEntidad: number): void {
+    this.participeElegido.set(null);
+    this.cargandoParticipe.set(true);
+    const criterio = new DatosBusqueda();
+    criterio.asignaValorConCampoPadre(TipoDatosBusqueda.LONG, 'entidad', 'codigo', String(codigoEntidad), TipoComandosBusqueda.IGUAL);
+    this.participeService.selectByCriteria([criterio]).pipe(catchError(() => of([] as Participe[]))).subscribe((lista) => {
+      // Si el usuario cambió de entidad mientras tanto, se descarta esta respuesta.
+      if (this.entidadElegida()?.codigo !== codigoEntidad) return;
+      this.participeElegido.set((lista ?? [])[0] ?? null);
+      this.cargandoParticipe.set(false);
+    });
+  }
+
+  /** Abre la ficha de la entidad para completar la remuneración unificada. */
+  completarFicha(): void {
+    const codigo = this.entidadElegida()?.codigo;
+    if (!codigo) return;
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CRD_INFORMACION_DEL_PARTICIPE,
+      () => this.router.navigate(['/menucreditos/entidad-participe-info'], {
+        queryParams: { codigoEntidad: codigo, returnUrl: '/menucreditos/contrato-edit' },
+      }),
+      (mensaje) => this.snackBar.open(mensaje.toUpperCase(), 'Cerrar', { duration: 4000 }),
+    );
+  }
+
   quitarEntidad(): void {
     this.entidadElegida.set(null);
+    this.participeElegido.set(null);
+    this.cargandoParticipe.set(false);
     this.form.get('codigoEntidad')?.setValue(null);
     this.form.get('codigoEntidad')?.markAsTouched();
   }

@@ -306,3 +306,5 @@
 .entidad-resultado span { font-size: 12px; color: #546e7a; }
 .entidad-sin-resultados { padding: 8px 12px; font-size: 13px; color: #546e7a; }
 .entidad-error { font-size: 12px; color: #b71c1c; padding-left: 4px; }
+.entidad-aviso { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-left: 4px solid #f9a825; background: #fff8e1; border-radius: 4px; font-size: 13px; }
+.entidad-aviso span { flex: 1 1 auto; }
