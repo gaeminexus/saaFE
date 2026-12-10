@@ -187,6 +187,8 @@ export interface PrestamoDistribucionSeguro {
   valorParte?: number;
   valorCobrado?: number;
   cuotasPendientes?: number;
+  /** S26: plazo vencido sin cuotas futuras; su prima se suma al seguro de sus cuotas vencidas no pagadas. */
+  cuotasVencidas?: boolean;
   cuotas: CuotaDistribucionSeguro[];
 }
 

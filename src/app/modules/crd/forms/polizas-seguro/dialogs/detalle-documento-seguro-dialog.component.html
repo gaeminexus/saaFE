@@ -188,7 +188,12 @@
                   @for (p of preview.prestamos; track p.idPrestamo) {
                     <tr class="dds-fila-prestamo" (click)="alternarExpansionPrestamo(p.idPrestamo)">
                       <td><mat-icon>{{ prestamoExpandido(p.idPrestamo) ? 'expand_more' : 'chevron_right' }}</mat-icon></td>
-                      <td>{{ p.numeroPrestamo }}</td>
+                      <td>
+                        {{ p.numeroPrestamo }}
+                        @if (p.cuotasVencidas) {
+                          <span class="dds-etiqueta" matTooltip="Plazo vencido sin cuotas futuras: la prima se suma al seguro de sus cuotas vencidas no pagadas">Cuotas vencidas</span>
+                        }
+                      </td>
                       <td>{{ formatMoneda(p.base) }}</td>
                       <td>{{ p.mesesCubiertos }}</td>
                       <td>{{ p.cuotasPendientes ?? '—' }}</td>

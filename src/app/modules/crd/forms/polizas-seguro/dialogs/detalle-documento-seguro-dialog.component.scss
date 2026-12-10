@@ -163,6 +163,19 @@
   color: #666;
 }
 
+.dds-etiqueta {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: #fff3e0;
+  color: #b45309;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: help;
+}
+
 .dds-vacio {
   text-align: center;
   color: #888;
