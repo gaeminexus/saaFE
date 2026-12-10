@@ -16,6 +16,7 @@ import { Entidad } from '../../../../model/entidad';
 import { ESTADO_FIRMA, FirmaContrato, RespuestaFirma, TramiteFirma } from '../../../../model/firma-contrato';
 import { FuncionesDatosService } from '../../../../../../shared/services/funciones-datos.service';
 import { EnviarFirmaDialogComponent, EnviarFirmaDialogData } from './enviar-firma-dialog.component';
+import { imprimirContratoPdf } from '../../imprimir-contrato';
 
 const ESTADOS: Record<number, { texto: string; clase: string }> = {
   [ESTADO_FIRMA.PENDIENTE_ENVIO]: { texto: 'Pendiente de envío', clase: 'pendiente' },
@@ -208,33 +209,9 @@ export class FirmaElectronicaContratoComponent implements OnInit {
     this.ejecutar('anular', this.servicio.anular(f.codigo, motivo), () => this.mostrandoAnular.set(false));
   }
 
-  /**
-   * Imprime el contrato de adhesión (PDF) sin pasar por la firma. La pestaña se abre en el mismo clic (si no, el
-   * navegador bloquea la ventana al llegar la respuesta); si igual la bloquea, se descarga el archivo.
-   */
+  /** Imprime el contrato sin pasar por la firma (flujo compartido con la consulta de contratos). */
   imprimirContrato(): void {
-    const ventana = window.open('', '_blank');
-    this.operando.set('imprimir');
-    this.servicio.contratoPdf(this.idContrato()).subscribe({
-      next: (blob) => {
-        this.operando.set(null);
-        const url = URL.createObjectURL(blob);
-        if (ventana) {
-          ventana.location.href = url;
-        } else {
-          const enlace = document.createElement('a');
-          enlace.href = url;
-          enlace.download = `contrato-adhesion-${this.idContrato()}.pdf`;
-          enlace.click();
-        }
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-      },
-      error: (msg) => {
-        this.operando.set(null);
-        ventana?.close();
-        this.snackBar.open(typeof msg === 'string' && msg ? msg : 'No se pudo generar el PDF del contrato', 'Cerrar', { duration: 8000 });
-      },
-    });
+    imprimirContratoPdf(this.servicio, this.snackBar, this.idContrato(), (ocupado) => this.operando.set(ocupado ? 'imprimir' : null));
   }
 
   descargar(f: FirmaContrato, tipo: 'ORIGINAL' | 'FIRMADO'): void {

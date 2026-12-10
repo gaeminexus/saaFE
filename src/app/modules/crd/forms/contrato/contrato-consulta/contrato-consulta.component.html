@@ -39,6 +39,24 @@
               </mat-form-field>
 
               <mat-form-field appearance="fill" class="filter-field">
+                <mat-label>Código Petro</mat-label>
+                <mat-icon matPrefix>confirmation_number</mat-icon>
+                <input matInput type="number" formControlName="codigoPetro" (keyup.enter)="aplicarFiltros()">
+              </mat-form-field>
+
+              <mat-form-field appearance="fill" class="filter-field">
+                <mat-label>Cédula/RUC</mat-label>
+                <mat-icon matPrefix>badge</mat-icon>
+                <input matInput formControlName="identificacion" autocomplete="off" (keyup.enter)="aplicarFiltros()">
+              </mat-form-field>
+
+              <mat-form-field appearance="fill" class="filter-field">
+                <mat-label>Nombre</mat-label>
+                <mat-icon matPrefix>person_search</mat-icon>
+                <input matInput formControlName="nombre" autocomplete="off" (keyup.enter)="aplicarFiltros()">
+              </mat-form-field>
+
+              <mat-form-field appearance="fill" class="filter-field">
                 <mat-label>Filial</mat-label>
                 <mat-icon matPrefix>business</mat-icon>
                 <mat-select formControlName="filial">
@@ -146,6 +164,16 @@
               <td mat-cell *matCellDef="let contrato">{{ contrato.entidad.codigo }}</td>
             </ng-container>
 
+            <ng-container matColumnDef="identificacion">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Cédula/RUC</th>
+              <td mat-cell *matCellDef="let contrato">{{ contrato.entidad?.numeroIdentificacion || '—' }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="nombre">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Nombre</th>
+              <td mat-cell *matCellDef="let contrato">{{ contrato.entidad?.razonSocial || contrato.entidad?.nombreComercial || '—' }}</td>
+            </ng-container>
+
             <ng-container matColumnDef="fechaInicio">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Fecha Inicio</th>
               <td mat-cell *matCellDef="let contrato">{{ contrato.fechaInicio | date:'dd/MM/yyyy' }}</td>
@@ -180,6 +208,14 @@
               <td mat-cell *matCellDef="let contrato" class="acciones-cell">
                 <button mat-icon-button color="primary" (click)="$event.stopPropagation(); editar(contrato.codigo)" matTooltip="Editar">
                   <mat-icon>edit</mat-icon>
+                </button>
+                <button mat-icon-button (click)="$event.stopPropagation(); imprimirContrato(contrato)"
+                        [disabled]="imprimiendo() === contrato.codigo" matTooltip="Imprimir contrato">
+                  @if (imprimiendo() === contrato.codigo) {
+                    <mat-spinner diameter="18"></mat-spinner>
+                  } @else {
+                    <mat-icon>print</mat-icon>
+                  }
                 </button>
               </td>
             </ng-container>

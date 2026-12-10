@@ -17,6 +17,10 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ContratoService } from '../../../service/contrato.service';
+import { FirmaContratoService } from '../../../service/firma-contrato.service';
+import { ParticipeService } from '../../../service/participe.service';
+import { imprimirContratoPdf } from '../imprimir-contrato';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { FilialService } from '../../../service/filial.service';
 import { ExportService } from '../../../../../shared/services/export.service';
 import { FuncionesDatosService, TipoFormatoFechaBackend } from '../../../../../shared/services/funciones-datos.service';
@@ -54,13 +58,21 @@ export class ContratoConsultaComponent implements OnInit {
   filialesOptions = signal<Filial[]>([]);
   allContratos: Contrato[] = [];
   dataSource = new MatTableDataSource<Contrato>([]);
-  displayedColumns = ['codigo', 'codigoEntidad', 'fechaInicio', 'filial', 'porcentajeIndividual', 'porcentajeJubilacion', 'estado', 'acciones'];
+  /** Contrato cuyo PDF se está generando (deshabilita su botón). */
+  imprimiendo = signal<number | null>(null);
+  displayedColumns = ['codigo', 'codigoEntidad', 'identificacion', 'nombre', 'fechaInicio', 'filial', 'porcentajeIndividual', 'porcentajeJubilacion', 'estado', 'acciones'];
 
   filtrosPrincipalesExpandidos = true;
 
   filtrosForm = new FormGroup({
     codigo: new FormControl<number | null>(null),
     codigoEntidad: new FormControl<number | null>(null),
+    /** Participe.codigoAlterno (PRTCCDAL), la etiqueta «Código Petro». */
+    codigoPetro: new FormControl<number | null>(null),
+    /** Entidad.numeroIdentificacion (LIKE). */
+    identificacion: new FormControl<string | null>(null),
+    /** Entidad.razonSocial o nombreComercial (LIKE). */
+    nombre: new FormControl<string | null>(null),
     filial: new FormControl<number | null>(null),
     fechaInicio: new FormControl<Date | null>(null),
     fechaFin: new FormControl<Date | null>(null)
@@ -74,10 +86,25 @@ export class ContratoConsultaComponent implements OnInit {
     private router: Router,
     private snackBar: MatSnackBar,
     private permisosService: PermisosService,
+    private participeService: ParticipeService,
+    private firmaContratoService: FirmaContratoService,
   ) {}
 
   ngOnInit(): void {
     this.dataSource = new MatTableDataSource<Contrato>([]);
+    // Los campos de la entidad están anidados: matSort necesita decir cómo leerlos.
+    this.dataSource.sortingDataAccessor = (c: Contrato, columna: string): string | number => {
+      switch (columna) {
+        case 'codigoEntidad': return c.entidad?.codigo ?? 0;
+        case 'identificacion': return c.entidad?.numeroIdentificacion ?? '';
+        case 'nombre': return (c.entidad?.razonSocial || c.entidad?.nombreComercial || '').toLowerCase();
+        case 'filial': return (c.filial?.nombre ?? '').toLowerCase();
+        case 'porcentajeIndividual': return c.porcentajeAporteIndividual ?? 0;
+        case 'porcentajeJubilacion': return c.porcentajeAporteJubilacion ?? 0;
+        case 'fechaInicio': return c.fechaInicio ? new Date(c.fechaInicio).getTime() : 0;
+        default: return ((c as any)[columna] ?? '') as string | number;
+      }
+    };
     this.cargarFiliales();
   }
 
@@ -91,9 +118,47 @@ export class ContratoConsultaComponent implements OnInit {
   cargarDatos(): void {
     this.loading.set(true);
     this.error.set('');
-    const criterios = this.buildCriterios();
 
-    this.contratoService.selectByCriteria(criterios).subscribe({
+    this.entidadesPorCodigoPetro().subscribe({
+      next: (entidades) => this.consultarContratos(entidades),
+      error: () => {
+        this.error.set('Error al buscar por Código Petro');
+        this.loading.set(false);
+        this.busquedaRealizada.set(true);
+      },
+    });
+  }
+
+  /**
+   * Contrato no llega a Participe: el Código Petro (Participe.codigoAlterno) se resuelve primero a las entidades de
+   * esos partícipes y luego se filtran los contratos por entidad. `null` = no se filtró por Código Petro;
+   * lista vacía = ningún partícipe con ese código (o ninguno que coincida con el código de entidad ya digitado).
+   */
+  private entidadesPorCodigoPetro(): Observable<number[] | null> {
+    const { codigoPetro, codigoEntidad } = this.filtrosForm.value;
+    if (!codigoPetro) return of(null);
+    const db = new DatosBusqueda();
+    db.asignaUnCampoSinTrunc(TipoDatos.LONG, 'codigoAlterno', String(codigoPetro), TipoComandosBusqueda.IGUAL);
+    return this.participeService.selectByCriteria([db]).pipe(
+      // El BE responde «no devolvió ningún registro» como error cuando no hay filas: es lista vacía.
+      catchError(() => of([])),
+      map((participes) => {
+        const codigos = (participes ?? []).map((p) => p.entidad?.codigo).filter((c): c is number => c != null);
+        const unicos = Array.from(new Set(codigos));
+        return codigoEntidad ? unicos.filter((c) => c === Number(codigoEntidad)) : unicos;
+      })
+    );
+  }
+
+  private consultarContratos(entidadesPetro: number[] | null): void {
+    // Una consulta por entidad (un código Petro casi siempre es de una sola); sin Código Petro, una sola consulta.
+    const consultas: Observable<Contrato[]>[] =
+      entidadesPetro === null
+        ? [this.consultaContratos(this.buildCriterios())]
+        : entidadesPetro.slice(0, 20).map((codigo) => this.consultaContratos(this.buildCriterios(codigo)));
+    const todo$ = consultas.length ? forkJoin(consultas).pipe(map((listas) => listas.flat())) : of([] as Contrato[]);
+
+    todo$.subscribe({
       next: (data) => {
         this.allContratos = (data || []).map(contrato => ({
           ...contrato,
@@ -118,6 +183,17 @@ export class ContratoConsultaComponent implements OnInit {
     });
   }
 
+  private consultaContratos(criterios: DatosBusqueda[]): Observable<Contrato[]> {
+    return this.contratoService.selectByCriteria(criterios).pipe(map((lista) => lista ?? []));
+  }
+
+  /** Imprime el contrato (mismo flujo que la tarjeta de firma: pestaña en el clic, descarga si se bloquea). */
+  imprimirContrato(contrato: Contrato): void {
+    imprimirContratoPdf(this.firmaContratoService, this.snackBar, contrato.codigo, (ocupado) =>
+      this.imprimiendo.set(ocupado ? contrato.codigo : null)
+    );
+  }
+
   private convertirFecha(fecha: any): Date | null {
     if (!fecha) return null;
     if (Array.isArray(fecha)) {
@@ -132,9 +208,11 @@ export class ContratoConsultaComponent implements OnInit {
     return null;
   }
 
-  private buildCriterios(): DatosBusqueda[] {
+  /** @param entidadForzada código de entidad que sale de resolver el Código Petro (reemplaza al «Código Entidad» digitado). */
+  private buildCriterios(entidadForzada?: number): DatosBusqueda[] {
     const criterios: DatosBusqueda[] = [];
-    const { codigo, codigoEntidad, filial, fechaInicio, fechaFin } = this.filtrosForm.value;
+    const { codigo, codigoEntidad: codigoEntidadForm, identificacion, nombre, filial, fechaInicio, fechaFin } = this.filtrosForm.value;
+    const codigoEntidad = entidadForzada ?? codigoEntidadForm;
 
     if (codigo) {
       const db = new DatosBusqueda();
@@ -156,6 +234,35 @@ export class ContratoConsultaComponent implements OnInit {
         TipoComandosBusqueda.IGUAL
       );
       criterios.push(db);
+    }
+
+    // Cédula/RUC: Contrato.entidad.numeroIdentificacion (JPQL b.entidad.numeroIdentificacion LIKE).
+    const ident = (identificacion ?? '').trim();
+    if (ident) {
+      const db = new DatosBusqueda();
+      db.asignaValorConCampoPadre(TipoDatos.STRING, 'entidad', 'numeroIdentificacion', ident, TipoComandosBusqueda.LIKE);
+      criterios.push(db);
+    }
+
+    // Nombre: (entidad.razonSocial LIKE x OR entidad.nombreComercial LIKE x), entre paréntesis para no mezclarse con los AND.
+    const nom = (nombre ?? '').trim();
+    if (nom) {
+      const abre = new DatosBusqueda();
+      abre.usaParentesis(TipoComandosBusqueda.ABRE_PARENTESIS);
+      criterios.push(abre);
+
+      const porRazon = new DatosBusqueda();
+      porRazon.asignaValorConCampoPadre(TipoDatos.STRING, 'entidad', 'razonSocial', nom, TipoComandosBusqueda.LIKE);
+      criterios.push(porRazon);
+
+      const porComercial = new DatosBusqueda();
+      porComercial.asignaValorConCampoPadre(TipoDatos.STRING, 'entidad', 'nombreComercial', nom, TipoComandosBusqueda.LIKE);
+      porComercial.setTipoOperadorLogico(TipoComandosBusqueda.OR);
+      criterios.push(porComercial);
+
+      const cierra = new DatosBusqueda();
+      cierra.usaParentesis(TipoComandosBusqueda.CIERRA_PARENTESIS);
+      criterios.push(cierra);
     }
 
     if (filial) {
@@ -305,13 +412,13 @@ export class ContratoConsultaComponent implements OnInit {
 
   exportarCSV(): void {
     const rows = this.dataSource.data.map(c => ({
-      Código: c.codigo, 'Cód. Entidad': c.entidad.codigo, 'Fecha Inicio': c.fechaInicio,
+      Código: c.codigo, 'Cód. Entidad': c.entidad.codigo, 'Cédula/RUC': c.entidad.numeroIdentificacion || '', Nombre: c.entidad.razonSocial || c.entidad.nombreComercial || '', 'Fecha Inicio': c.fechaInicio,
       'Fecha Fin': c.fechaTerminacion || 'N/A', Filial: c.filial?.nombre || 'N/A',
       '% Individual': c.porcentajeAporteIndividual || 0, '% Jubilación': c.porcentajeAporteJubilacion || 0,
       Estado: c.estado || 'Activo'
     }));
-    const headers = ['Código', 'Cód. Entidad', 'Fecha Inicio', 'Fecha Fin', 'Filial', '% Individual', '% Jubilación', 'Estado'];
-    const dataKeys = ['Código', 'Cód. Entidad', 'Fecha Inicio', 'Fecha Fin', 'Filial', '% Individual', '% Jubilación', 'Estado'];
+    const headers = ['Código', 'Cód. Entidad', 'Cédula/RUC', 'Nombre', 'Fecha Inicio', 'Fecha Fin', 'Filial', '% Individual', '% Jubilación', 'Estado'];
+    const dataKeys = ['Código', 'Cód. Entidad', 'Cédula/RUC', 'Nombre', 'Fecha Inicio', 'Fecha Fin', 'Filial', '% Individual', '% Jubilación', 'Estado'];
     this.exportService.exportToCSV(rows, 'contratos', headers, dataKeys);
   }
 
@@ -319,6 +426,8 @@ export class ContratoConsultaComponent implements OnInit {
     const rows = this.dataSource.data.map(c => ({
       codigo: c.codigo.toString(),
       entidad: c.entidad.codigo.toString(),
+      cedula: c.entidad.numeroIdentificacion || '',
+      nombre: c.entidad.razonSocial || c.entidad.nombreComercial || '',
       inicio: c.fechaInicio || '',
       filial: c.filial?.nombre || 'N/A',
       individual: (c.porcentajeAporteIndividual || 0).toString(),
@@ -326,8 +435,8 @@ export class ContratoConsultaComponent implements OnInit {
       estado: c.estado || 'Activo'
     }));
 
-    const headers = ['Código', 'Entidad', 'Inicio', 'Filial', '% Ind', '% Jub', 'Estado'];
-    const dataKeys = ['codigo', 'entidad', 'inicio', 'filial', 'individual', 'jubilacion', 'estado'];
+    const headers = ['Código', 'Entidad', 'Cédula/RUC', 'Nombre', 'Inicio', 'Filial', '% Ind', '% Jub', 'Estado'];
+    const dataKeys = ['codigo', 'entidad', 'cedula', 'nombre', 'inicio', 'filial', 'individual', 'jubilacion', 'estado'];
 
     this.exportService.exportToPDF(rows, 'contratos', 'Consulta de Contratos', headers, dataKeys);
   }
