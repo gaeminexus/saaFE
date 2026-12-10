@@ -267,6 +267,9 @@ export class PolizaSeguroService {
     return {
       inclusiones: Array.isArray(raw?.inclusiones) ? raw.inclusiones : [],
       exclusiones: Array.isArray(raw?.exclusiones) ? raw.exclusiones.map((e: unknown) => this.convertirExclusion(e)) : [],
+      cancelados: Array.isArray(raw?.cancelados)
+        ? raw.cancelados.map((c: any) => ({ ...c, fecha: this.fechas.convertirFechaDesdeBackend(c?.fecha) }))
+        : undefined,
     };
   }
 

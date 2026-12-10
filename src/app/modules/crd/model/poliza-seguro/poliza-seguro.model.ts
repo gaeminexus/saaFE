@@ -221,12 +221,31 @@ export type MotivoExclusionNovedadSeguro = 'PRECANCELACION' | 'ABONO_CAPITAL' | 
 export interface ExclusionNovedadSeguro extends CandidatoListadoSeguro {
   motivo: MotivoExclusionNovedadSeguro;
   fecha: Date | null;
+  /** S20: monto abonado a capital (solo ABONO_CAPITAL); `null` o ausente en los demás. */
+  montoAbonado?: number | null;
+}
+
+export type MotivoCanceladoNovedadSeguro = 'CANCELADO' | 'PRECANCELADO' | 'NOVACION' | 'REESTRUCTURACION';
+
+/** S20: préstamo que el broker aseguró al corte y que después se canceló, precanceló o novó. */
+export interface CanceladoNovedadSeguro {
+  idPrestamo: number;
+  numeroPrestamo: string;
+  cedula: string;
+  nombreParticipe: string;
+  base: number;
+  motivo: MotivoCanceladoNovedadSeguro;
+  fecha: Date | null;
+  /** `true` si el préstamo está en el listado de la factura. */
+  enListado: boolean;
 }
 
 /** 200 de `GET /posg/{idFactura}/novedades?desde=&hasta=`. */
 export interface NovedadesSeguro {
   inclusiones: CandidatoListadoSeguro[];
   exclusiones: ExclusionNovedadSeguro[];
+  /** S20. `undefined` si el BE todavía no lo manda: la sección no se muestra. */
+  cancelados?: CanceladoNovedadSeguro[];
 }
 
 /** Cuerpo de `POST /posg/{idFactura}/nota` — registra una ND (`clase:2`) o NC (`clase:3`). */

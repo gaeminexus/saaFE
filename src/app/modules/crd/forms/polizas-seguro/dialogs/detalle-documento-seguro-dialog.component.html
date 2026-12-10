@@ -304,13 +304,13 @@
               <div class="dds-novedades-seccion">
                 <div class="dds-novedades-titulo">
                   Exclusiones ({{ nov.exclusiones.length }})
-                  <button mat-stroked-button [disabled]="!nov.exclusiones.length" (click)="registrarNotaCredito()">
+                  <button mat-stroked-button [disabled]="!nov.exclusiones.length && !nov.cancelados?.length" (click)="registrarNotaCredito()">
                     <mat-icon>remove_circle</mat-icon> Registrar nota de crédito
                   </button>
                 </div>
                 <div class="dds-tabla-scroll">
                   <table class="dds-tabla">
-                    <thead><tr><th>Préstamo</th><th>Partícipe</th><th>Motivo</th><th>Fecha</th></tr></thead>
+                    <thead><tr><th>Préstamo</th><th>Partícipe</th><th>Motivo</th><th>Fecha</th><th>Monto abonado</th></tr></thead>
                     <tbody>
                       @for (ex of nov.exclusiones; track ex.idPrestamo) {
                         <tr>
@@ -318,14 +318,45 @@
                           <td>{{ ex.nombreParticipe }}</td>
                           <td>{{ ex.motivo }}</td>
                           <td>{{ formatFecha(ex.fecha) }}</td>
+                          <td>{{ ex.montoAbonado == null ? '—' : formatMoneda(ex.montoAbonado) }}</td>
                         </tr>
                       } @empty {
-                        <tr><td colspan="4" class="dds-vacio">Sin exclusiones en el rango.</td></tr>
+                        <tr><td colspan="5" class="dds-vacio">Sin exclusiones en el rango.</td></tr>
                       }
                     </tbody>
                   </table>
                 </div>
               </div>
+
+              @if (nov.cancelados; as cancelados) {
+                <div class="dds-novedades-seccion">
+                  <div class="dds-novedades-titulo">Cancelados y precancelados ({{ cancelados.length }})</div>
+                  <div class="dds-tabla-scroll">
+                    <table class="dds-tabla">
+                      <thead>
+                        <tr>
+                          <th>Número</th><th>Cédula</th><th>Partícipe</th><th>Base</th><th>Motivo</th><th>Fecha</th><th>En listado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (c of cancelados; track c.idPrestamo) {
+                          <tr>
+                            <td>{{ c.numeroPrestamo }}</td>
+                            <td>{{ c.cedula }}</td>
+                            <td>{{ c.nombreParticipe }}</td>
+                            <td>{{ formatMoneda(c.base) }}</td>
+                            <td>{{ c.motivo }}</td>
+                            <td>{{ formatFecha(c.fecha) }}</td>
+                            <td>{{ c.enListado ? 'Sí' : 'No' }}</td>
+                          </tr>
+                        } @empty {
+                          <tr><td colspan="7" class="dds-vacio">Sin cancelados en el rango.</td></tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              }
             }
 
           </div>

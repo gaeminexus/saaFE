@@ -207,7 +207,12 @@ Contra una factura en estado 3 o 4, del mismo tipo:
   **abono a capital**, o se declararon **en plazo vencido**. Se detectan por los eventos o pagos del
   rango.
 
-`{ "inclusiones": [...elegible + base...], "exclusiones": [{ ..., "motivo": "PRECANCELACION|ABONO_CAPITAL|PLAZO_VENCIDO", "fecha": [...] }] }`
+`{ "inclusiones": [...elegible + base...], "exclusiones": [{ ..., "motivo": "PRECANCELACION|ABONO_CAPITAL|PLAZO_VENCIDO", "fecha": [...], "montoAbonado": 120.50 }], "cancelados": [...] }`
+
+**S20 (2026-12-10), aditivo.**
+- `exclusiones[].montoAbonado`: número o `null`.
+- `cancelados`: préstamos que el broker aseguró al corte y que después se cancelaron, precancelaron o novaron (no salen en el listado): `[{ idPrestamo, numeroPrestamo, cedula, nombreParticipe, base, motivo: "CANCELADO|PRECANCELADO|NOVACION|REESTRUCTURACION", fecha: "yyyy-MM-dd"|null, enListado: boolean }]`.
+- Pantalla (tab Novedades): tercera sección «Cancelados y precancelados (N)», y columna «Monto abonado» en Exclusiones («—» si es `null`). «Registrar nota de crédito» ofrece exclusiones y cancelados (sin repetir un préstamo) y se habilita si hay de cualquiera. Si el BE no manda `cancelados`, la sección no se muestra.
 
 ### `POST /posg/{idFactura}/nota`
 ```json

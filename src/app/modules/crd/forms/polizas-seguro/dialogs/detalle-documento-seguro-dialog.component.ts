@@ -10,7 +10,6 @@ import { FuncionesDatosService } from '../../../../../shared/services/funciones-
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { formatearMoneda } from '../../../../../shared/utils/moneda.util';
 import {
-  CandidatoListadoSeguro,
   ClaseDocumentoSeguro,
   DistribucionPreviewSeguro,
   DocumentoSeguro,
@@ -24,6 +23,7 @@ import { PolizaSeguroService } from '../../../service/poliza-seguro.service';
 import { ConfirmarDistribucionDialogComponent } from './confirmar-distribucion-dialog.component';
 import { MotivoAnularSeguroDialogComponent } from './motivo-anular-seguro-dialog.component';
 import {
+  CandidatoNotaSeguro,
   RegistrarNotaSeguroDialogComponent,
   RegistrarNotaSeguroDialogResultado,
 } from './registrar-nota-seguro-dialog.component';
@@ -368,13 +368,22 @@ export class DetalleDocumentoSeguroDialogComponent {
   }
 
   registrarNotaCredito(): void {
-    const exclusiones = this.novedades()?.exclusiones ?? [];
-    this.abrirRegistrarNota(ClaseDocumentoSeguro.NOTA_CREDITO, exclusiones);
+    this.abrirRegistrarNota(ClaseDocumentoSeguro.NOTA_CREDITO, this.candidatosNotaCredito());
+  }
+
+  /** Exclusiones más cancelados (S20), sin repetir un préstamo que esté en las dos listas. */
+  candidatosNotaCredito(): CandidatoNotaSeguro[] {
+    const nov = this.novedades();
+    const porId = new Map<number, CandidatoNotaSeguro>();
+    for (const x of [...(nov?.exclusiones ?? []), ...(nov?.cancelados ?? [])]) {
+      if (!porId.has(x.idPrestamo)) porId.set(x.idPrestamo, x);
+    }
+    return [...porId.values()];
   }
 
   private abrirRegistrarNota(
     clase: ClaseDocumentoSeguro.NOTA_DEBITO | ClaseDocumentoSeguro.NOTA_CREDITO,
-    candidatos: CandidatoListadoSeguro[]
+    candidatos: CandidatoNotaSeguro[]
   ): void {
     if (!candidatos.length) {
       this.mostrarError('No hay préstamos para esta nota.');

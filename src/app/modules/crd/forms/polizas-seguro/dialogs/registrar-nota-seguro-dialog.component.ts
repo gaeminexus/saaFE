@@ -6,10 +6,16 @@ import { MaterialFormModule } from '../../../../../shared/modules/material-form.
 import { formatearMoneda } from '../../../../../shared/utils/moneda.util';
 import { CandidatoListadoSeguro, ClaseDocumentoSeguro } from '../../../model/poliza-seguro/poliza-seguro.model';
 
+/** Lo mínimo que el diálogo muestra de un préstamo: sirve igual a un candidato, una exclusión o un cancelado (S20). */
+export type CandidatoNotaSeguro = Pick<
+  CandidatoListadoSeguro,
+  'idPrestamo' | 'numeroPrestamo' | 'nombreParticipe' | 'cedula' | 'base'
+>;
+
 export interface RegistrarNotaSeguroDialogData {
   clase: ClaseDocumentoSeguro.NOTA_DEBITO | ClaseDocumentoSeguro.NOTA_CREDITO;
-  /** Las filas del reporte de novedades de origen: inclusiones si es ND, exclusiones si es NC. */
-  candidatos: CandidatoListadoSeguro[];
+  /** Las filas del reporte de novedades de origen: inclusiones si es ND; exclusiones y cancelados si es NC. */
+  candidatos: CandidatoNotaSeguro[];
 }
 
 export interface RegistrarNotaSeguroDialogResultado {
