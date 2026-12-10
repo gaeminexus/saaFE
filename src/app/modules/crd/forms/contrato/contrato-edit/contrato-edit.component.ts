@@ -1,7 +1,7 @@
 import { Component, ElementRef, OnInit, computed, signal, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, FormControl, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -17,8 +17,13 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { FirmaElectronicaContratoComponent } from './firma-electronica/firma-electronica-contrato.component';
 import { ContratoService } from '../../../service/contrato.service';
 import { VigenciaContratoService } from '../../../service/vigencia-contrato.service';
-import { Contrato } from '../../../model/contrato';
 import { Entidad } from '../../../model/entidad';
+import { Filial } from '../../../model/filial';
+import { EntidadService } from '../../../service/entidad.service';
+import { FilialService } from '../../../service/filial.service';
+import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
+import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
+import { TipoDatosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
 import {
   ContratoPorEntidadDTO,
   ID_TIPO_APORTE,
@@ -60,6 +65,22 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
   editMode = signal<boolean>(false);
   codigoContrato: number = 0;
   formularioModificado = signal<boolean>(false);
+
+  // ---- modo creación: buscador de entidad y combo de filial ----
+  /** Texto de búsqueda (cédula/RUC o nombre). Fuera del FormGroup: no viaja en el cuerpo. */
+  busquedaEntidad = new FormControl<string>('', { nonNullable: true });
+  buscandoEntidad = signal<boolean>(false);
+  /** Coincidencias de la última búsqueda (se muestran las primeras). */
+  entidadesEncontradas = signal<Entidad[]>([]);
+  busquedaEntidadHecha = signal<boolean>(false);
+  entidadElegida = signal<Entidad | null>(null);
+  readonly maxCoincidencias = 15;
+  /** Solo las filiales activas. */
+  filiales = signal<Filial[]>([]);
+  readonly estadosContrato = [
+    { codigo: 1, nombre: 'Activo' },
+    { codigo: 0, nombre: 'Inactivo' },
+  ];
 
   // ---- modo edición: cabecera + historial de vigencias (§4.1 del plan de devengo) ----
   loading = signal<boolean>(false);
@@ -109,7 +130,9 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
     private vigenciaContratoService: VigenciaContratoService,
     private snackBar: MatSnackBar,
     private funcionesDatosS: FuncionesDatosService,
-    private dialog: MatDialog
+    private dialog: MatDialog,
+    private entidadService: EntidadService,
+    private filialService: FilialService
   ) {
     this.buildForm();
     this.formVigencia = this.fb.group({
@@ -123,6 +146,7 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
   }
 
   ngOnInit(): void {
+    this.cargarFiliales();
     this.route.params.subscribe(params => {
       if (params['id']) {
         this.codigoContrato = +params['id'];
@@ -152,10 +176,10 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
       codigoEntidad: [null, [Validators.required]],
       fechaInicio: [null, [Validators.required]],
       fechaFin: [null],
-      filial: [''],
+      filial: [null as Filial | null],
       porcentajeAporteIndividual: [0, [Validators.min(0), Validators.max(100)]],
       porcentajeAporteJubilacion: [0, [Validators.min(0), Validators.max(100)]],
-      estado: ['Activo'],
+      estado: [1],
       observacion: ['']
     }, { validators: this.alMenosUnAporteValidator });
   }
@@ -174,7 +198,7 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
     }
 
     this.loading.set(true);
-    const contrato: Contrato = { ...this.form.getRawValue() };
+    const contrato = this.armarCuerpoContrato();
 
     this.contratoService.add(contrato).subscribe({
       next: () => {
@@ -188,6 +212,88 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
         this.loading.set(false);
       }
     });
+  }
+
+  /**
+   * Cuerpo de POST /cntr: SOLO propiedades de `Contrato` (el BE no ignora campos desconocidos: un campo de más
+   * da 400 «Not able to deserialize data provided.»). `entidad` y `filial` son @ManyToOne: solo `{ codigo }`.
+   * No se manda `codigo` (la alta lo asigna el BE) ni `codigoEntidad` / `fechaFin`, que Contrato no tiene.
+   */
+  private armarCuerpoContrato(): Record<string, unknown> {
+    const raw = this.form.getRawValue();
+    const fechaInicio = this.funcionesDatosS.formatearFechaParaBackend(raw.fechaInicio as Date, TipoFormatoFechaBackend.FECHA_HORA_ISO);
+    const fechaTerminacion = raw.fechaFin
+      ? this.funcionesDatosS.formatearFechaParaBackend(raw.fechaFin as Date, TipoFormatoFechaBackend.FECHA_HORA_ISO)
+      : null;
+    const cuerpo: Record<string, unknown> = {
+      entidad: { codigo: Number(raw.codigoEntidad) },
+      fechaInicio,
+      porcentajeAporteIndividual: Number(raw.porcentajeAporteIndividual || 0),
+      porcentajeAporteJubilacion: Number(raw.porcentajeAporteJubilacion || 0),
+      estado: Number(raw.estado ?? 1),
+    };
+    const filial = raw.filial as Filial | null;
+    if (filial?.codigo != null) cuerpo['filial'] = { codigo: filial.codigo };
+    if (fechaTerminacion) cuerpo['fechaTerminacion'] = fechaTerminacion;
+    const observacion = String(raw.observacion ?? '').trim();
+    if (observacion) cuerpo['observacion'] = observacion;
+    return cuerpo;
+  }
+
+  // ══════════════════════ Buscador de entidad y filiales ══════════════════════
+
+  /** Misma consulta que pago-cuotas: número de identificación, razón social o nombre comercial (LIKE, unidos por OR). */
+  buscarEntidad(): void {
+    const texto = this.busquedaEntidad.value.trim();
+    if (!texto) {
+      this.snackBar.open('Escriba una cédula/RUC o un nombre para buscar', 'Cerrar', { duration: 3000 });
+      return;
+    }
+    const criterios: DatosBusqueda[] = [];
+    for (const [i, campo] of ['numeroIdentificacion', 'razonSocial', 'nombreComercial'].entries()) {
+      const criterio = new DatosBusqueda();
+      criterio.asignaUnCampoSinTrunc(TipoDatosBusqueda.STRING, campo, texto, TipoComandosBusqueda.LIKE);
+      if (i > 0) criterio.setTipoOperadorLogico(TipoComandosBusqueda.OR);
+      criterios.push(criterio);
+    }
+    this.buscandoEntidad.set(true);
+    this.entidadService.selectByCriteria(criterios).subscribe({
+      next: (entidades) => {
+        this.buscandoEntidad.set(false);
+        this.busquedaEntidadHecha.set(true);
+        this.entidadesEncontradas.set(Array.isArray(entidades) ? entidades : []);
+      },
+      error: () => {
+        this.buscandoEntidad.set(false);
+        this.snackBar.open('Error al buscar la entidad', 'Cerrar', { duration: 3000 });
+      },
+    });
+  }
+
+  elegirEntidad(entidad: Entidad): void {
+    this.entidadElegida.set(entidad);
+    this.form.get('codigoEntidad')?.setValue(entidad.codigo);
+    this.form.get('codigoEntidad')?.markAsTouched();
+    this.entidadesEncontradas.set([]);
+    this.busquedaEntidadHecha.set(false);
+    this.busquedaEntidad.setValue('');
+  }
+
+  quitarEntidad(): void {
+    this.entidadElegida.set(null);
+    this.form.get('codigoEntidad')?.setValue(null);
+    this.form.get('codigoEntidad')?.markAsTouched();
+  }
+
+  cargarFiliales(): void {
+    this.filialService.getAll().subscribe({
+      next: (lista) => this.filiales.set((lista ?? []).filter((f) => f.estado === 1)),
+      error: () => this.snackBar.open('No se pudieron cargar las filiales', 'Cerrar', { duration: 3000 }),
+    });
+  }
+
+  compararPorCodigo(a: { codigo: number } | null, b: { codigo: number } | null): boolean {
+    return !!a && !!b && a.codigo === b.codigo;
   }
 
   volver(): void {

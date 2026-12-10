@@ -238,13 +238,54 @@
               </mat-form-field>
             }
 
-            <mat-form-field appearance="outline">
-              <mat-label>Código Entidad</mat-label>
-              <input matInput type="number" formControlName="codigoEntidad" required>
-              @if (form.get('codigoEntidad')?.hasError('required') && form.get('codigoEntidad')?.touched) {
-                <mat-error>Campo requerido</mat-error>
+            <div class="entidad-buscador">
+              @if (entidadElegida(); as ent) {
+                <div class="entidad-elegida">
+                  <mat-icon>person</mat-icon>
+                  <div class="entidad-elegida-texto">
+                    <strong>{{ ent.razonSocial || ent.nombreComercial }}</strong>
+                    <span>C.I./RUC {{ ent.numeroIdentificacion || '—' }} · Código {{ ent.codigo }}</span>
+                  </div>
+                  <button mat-icon-button type="button" title="Cambiar entidad" (click)="quitarEntidad()">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </div>
+              } @else {
+                <div class="entidad-buscar-fila">
+                  <mat-form-field appearance="outline" class="entidad-buscar-campo">
+                    <mat-label>Entidad (cédula/RUC o nombre)</mat-label>
+                    <input matInput [formControl]="busquedaEntidad" (keyup.enter)="buscarEntidad()" autocomplete="off">
+                  </mat-form-field>
+                  <button mat-stroked-button color="primary" type="button" (click)="buscarEntidad()" [disabled]="buscandoEntidad()">
+                    @if (buscandoEntidad()) {
+                      <mat-spinner diameter="18"></mat-spinner>
+                    } @else {
+                      <mat-icon>search</mat-icon>
+                    }
+                    Buscar
+                  </button>
+                </div>
+                @if (busquedaEntidadHecha() && entidadesEncontradas().length === 0) {
+                  <div class="entidad-sin-resultados">No se encontró ninguna entidad con ese criterio.</div>
+                }
+                @if (entidadesEncontradas().length > 0) {
+                  <div class="entidad-resultados">
+                    @for (e of entidadesEncontradas().slice(0, maxCoincidencias); track e.codigo) {
+                      <button type="button" class="entidad-resultado" (click)="elegirEntidad(e)">
+                        <strong>{{ e.razonSocial || e.nombreComercial }}</strong>
+                        <span>C.I./RUC {{ e.numeroIdentificacion || '—' }} · Código {{ e.codigo }}</span>
+                      </button>
+                    }
+                    @if (entidadesEncontradas().length > maxCoincidencias) {
+                      <div class="entidad-sin-resultados">Hay {{ entidadesEncontradas().length }} coincidencias; se muestran las primeras {{ maxCoincidencias }}. Afine la búsqueda.</div>
+                    }
+                  </div>
+                }
               }
-            </mat-form-field>
+              @if (form.get('codigoEntidad')?.hasError('required') && form.get('codigoEntidad')?.touched) {
+                <div class="entidad-error">Debe escoger una entidad</div>
+              }
+            </div>
 
             <mat-form-field appearance="outline">
               <mat-label>Fecha Inicio</mat-label>
@@ -282,12 +323,21 @@
 
             <mat-form-field appearance="outline">
               <mat-label>Filial</mat-label>
-              <input matInput formControlName="filial">
+              <mat-select formControlName="filial" [compareWith]="compararPorCodigo">
+                <mat-option [value]="null">— Ninguna —</mat-option>
+                @for (f of filiales(); track f.codigo) {
+                  <mat-option [value]="f">{{ f.nombre }}</mat-option>
+                }
+              </mat-select>
             </mat-form-field>
 
             <mat-form-field appearance="outline">
               <mat-label>Estado</mat-label>
-              <input matInput formControlName="estado">
+              <mat-select formControlName="estado">
+                @for (e of estadosContrato; track e.codigo) {
+                  <mat-option [value]="e.codigo">{{ e.nombre }}</mat-option>
+                }
+              </mat-select>
             </mat-form-field>
           </div>
         </mat-card-content>
