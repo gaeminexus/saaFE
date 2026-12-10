@@ -735,6 +735,8 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
     delete (datos as any).fechaSalida;
     delete (datos as any).estadoCesante;
     delete (datos as any).idEstadoParticipe;
+    // Control del formulario sin propiedad en Entidad (se manda como `cargasFamiliares`): el BE rechaza campos desconocidos.
+    delete (datos as any).numeroCargasFamiliares;
 
     // No enviar campos de metadata disabled al backend (los maneja automáticamente)
     delete (datos as any).usuarioIngreso;
