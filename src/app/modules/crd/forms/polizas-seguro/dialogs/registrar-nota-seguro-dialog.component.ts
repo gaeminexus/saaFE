@@ -28,6 +28,8 @@ export interface RegistrarNotaSeguroDialogData {
   idFactura: number;
   desde?: string | null;
   hasta?: string | null;
+  /** S25: el check «Incluir plazo vencido» de las novedades, para «Marcar desde Excel». */
+  incluirPlazoVencido?: boolean;
 }
 
 export interface RegistrarNotaSeguroDialogResultado {
@@ -109,7 +111,7 @@ export class RegistrarNotaSeguroDialogComponent {
     this.resumenExcel.set(null);
     this.errorExcel.set(null);
     this.servicio
-      .marcarDesdeExcel(this.data.idFactura, this.esDebito() ? 'INCLUSION' : 'EXCLUSION', archivo, this.data.desde, this.data.hasta)
+      .marcarDesdeExcel(this.data.idFactura, this.esDebito() ? 'INCLUSION' : 'EXCLUSION', archivo, this.data.desde, this.data.hasta, this.data.incluirPlazoVencido)
       .subscribe({
         next: (r) => {
           this.marcandoExcel.set(false);

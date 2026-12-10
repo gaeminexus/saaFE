@@ -150,8 +150,8 @@ export class PolizaSeguroService {
   // ===================== §7. Novedades =====================
 
   /** `GET /posg/{idFactura}/novedades?desde=&hasta=`. Solo contra una factura en estado 3 o 4. */
-  novedades(idFactura: number, desde?: string | null, hasta?: string | null): Observable<NovedadesSeguro> {
-    const params = this.paramsRangoFechas(desde, hasta);
+  novedades(idFactura: number, desde?: string | null, hasta?: string | null, incluirPlazoVencido?: boolean): Observable<NovedadesSeguro> {
+    const params = this.paramsRangoFechas(desde, hasta, incluirPlazoVencido);
     return this.http.get<unknown>(`${ServiciosCrd.RS_POSG}/${idFactura}/novedades`, { params }).pipe(
       map((f) => this.convertirNovedades(f)),
       catchError((e: HttpErrorResponse) => this.lanzarError(e))
@@ -159,8 +159,8 @@ export class PolizaSeguroService {
   }
 
   /** `GET /posg/{idFactura}/novedades/excel?desde=&hasta=`. Dos hojas: Inclusiones y Exclusiones. */
-  novedadesExcel(idFactura: number, desde?: string | null, hasta?: string | null): Observable<ArchivoExcelSeguro> {
-    const params = this.paramsRangoFechas(desde, hasta);
+  novedadesExcel(idFactura: number, desde?: string | null, hasta?: string | null, incluirPlazoVencido?: boolean): Observable<ArchivoExcelSeguro> {
+    const params = this.paramsRangoFechas(desde, hasta, incluirPlazoVencido);
     return this.descargarExcel(`${ServiciosCrd.RS_POSG}/${idFactura}/novedades/excel`, params);
   }
 
@@ -168,8 +168,8 @@ export class PolizaSeguroService {
    * `GET /posg/{idFactura}/novedades/bajas/excel?desde=&hasta=` (S22). Las bajas pendientes (cancelados
    * sin nota de crédito) para mandar al broker.
    */
-  bajasBrokerExcel(idFactura: number, desde?: string | null, hasta?: string | null): Observable<ArchivoExcelSeguro> {
-    const params = this.paramsRangoFechas(desde, hasta);
+  bajasBrokerExcel(idFactura: number, desde?: string | null, hasta?: string | null, incluirPlazoVencido?: boolean): Observable<ArchivoExcelSeguro> {
+    const params = this.paramsRangoFechas(desde, hasta, incluirPlazoVencido);
     return this.descargarExcel(`${ServiciosCrd.RS_POSG}/${idFactura}/novedades/bajas/excel`, params);
   }
 
@@ -182,11 +182,12 @@ export class PolizaSeguroService {
     tipo: TipoMarcaExcelSeguro,
     archivo: File,
     desde?: string | null,
-    hasta?: string | null
+    hasta?: string | null,
+    incluirPlazoVencido?: boolean
   ): Observable<ResultadoMarcarExcelSeguro> {
     const formData = new FormData();
     formData.append('archivo', archivo, archivo.name);
-    const params = this.paramsRangoFechas(desde, hasta).set('tipo', tipo);
+    const params = this.paramsRangoFechas(desde, hasta, incluirPlazoVencido).set('tipo', tipo);
     return this.http
       .post<ResultadoMarcarExcelSeguro>(`${ServiciosCrd.RS_POSG}/${idFactura}/novedades/marcar-excel`, formData, { params })
       .pipe(catchError((e: HttpErrorResponse) => this.lanzarError(e)));
@@ -252,10 +253,11 @@ export class PolizaSeguroService {
     return `${d.getFullYear()}-${mes}-${dia}`;
   }
 
-  private paramsRangoFechas(desde?: string | null, hasta?: string | null): HttpParams {
+  private paramsRangoFechas(desde?: string | null, hasta?: string | null, incluirPlazoVencido?: boolean): HttpParams {
     let params = new HttpParams();
     if (desde) params = params.set('desde', desde);
     if (hasta) params = params.set('hasta', hasta);
+    if (incluirPlazoVencido != null) params = params.set('incluirPlazoVencido', incluirPlazoVencido);
     return params;
   }
 
@@ -299,6 +301,7 @@ export class PolizaSeguroService {
 
   private convertirNovedades(raw: any): NovedadesSeguro {
     return {
+      incluirPlazoVencido: typeof raw?.incluirPlazoVencido === 'boolean' ? raw.incluirPlazoVencido : undefined,
       inclusiones: Array.isArray(raw?.inclusiones) ? raw.inclusiones : [],
       exclusiones: Array.isArray(raw?.exclusiones) ? raw.exclusiones.map((e: unknown) => this.convertirExclusion(e)) : [],
       cancelados: Array.isArray(raw?.cancelados)

@@ -343,15 +343,32 @@ export class DetalleDocumentoSeguroDialogComponent {
   exportandoNovedadesExcel = signal(false);
   exportandoBajasBroker = signal(false);
 
+  /** S25: `null` hasta que el usuario o la primera respuesta lo fijen; entonces rige el valor por tipo. */
+  private plazoVencidoElegido = signal<boolean | null>(null);
+  incluirPlazoVencidoNovedades = computed(
+    () => this.plazoVencidoElegido() ?? this.documento()?.tipoSeguro === TipoSeguro.INCENDIO
+  );
+
+  /** Cambiar el check descarta el resultado: ya no corresponde al filtro. */
+  cambiarIncluirPlazoVencidoNovedades(valor: boolean): void {
+    this.plazoVencidoElegido.set(valor);
+    this.novedades.set(null);
+    this.errorNovedades.set(null);
+  }
+
   consultarNovedades(): void {
     const desde = this.servicio.formatearFecha(this.filtroDesdeNovedades);
     const hasta = this.servicio.formatearFecha(this.filtroHastaNovedades);
     this.cargandoNovedades.set(true);
     this.errorNovedades.set(null);
-    this.servicio.novedades(this.data.idDocumento, desde, hasta).subscribe({
+    this.servicio.novedades(this.data.idDocumento, desde, hasta, this.incluirPlazoVencidoNovedades()).subscribe({
       next: (resp) => {
         this.cargandoNovedades.set(false);
         this.novedades.set(resp);
+        // Valor inicial: el que usó el BE. Solo la primera vez; después manda lo que elija el usuario.
+        if (this.plazoVencidoElegido() === null && resp.incluirPlazoVencido != null) {
+          this.plazoVencidoElegido.set(resp.incluirPlazoVencido);
+        }
       },
       error: (e: Error) => {
         this.cargandoNovedades.set(false);
@@ -365,7 +382,7 @@ export class DetalleDocumentoSeguroDialogComponent {
     const desde = this.servicio.formatearFecha(this.filtroDesdeNovedades);
     const hasta = this.servicio.formatearFecha(this.filtroHastaNovedades);
     this.exportandoNovedadesExcel.set(true);
-    this.servicio.novedadesExcel(this.data.idDocumento, desde, hasta).subscribe({
+    this.servicio.novedadesExcel(this.data.idDocumento, desde, hasta, this.incluirPlazoVencidoNovedades()).subscribe({
       next: (archivo) => {
         this.exportandoNovedadesExcel.set(false);
         const doc = this.documento();
@@ -383,7 +400,7 @@ export class DetalleDocumentoSeguroDialogComponent {
     const desde = this.servicio.formatearFecha(this.filtroDesdeNovedades);
     const hasta = this.servicio.formatearFecha(this.filtroHastaNovedades);
     this.exportandoBajasBroker.set(true);
-    this.servicio.bajasBrokerExcel(this.data.idDocumento, desde, hasta).subscribe({
+    this.servicio.bajasBrokerExcel(this.data.idDocumento, desde, hasta, this.incluirPlazoVencidoNovedades()).subscribe({
       next: (archivo) => {
         this.exportandoBajasBroker.set(false);
         const doc = this.documento();
@@ -432,6 +449,7 @@ export class DetalleDocumentoSeguroDialogComponent {
           idFactura: this.data.idDocumento,
           desde: this.servicio.formatearFecha(this.filtroDesdeNovedades),
           hasta: this.servicio.formatearFecha(this.filtroHastaNovedades),
+          incluirPlazoVencido: this.incluirPlazoVencidoNovedades(),
         },
         width: '640px',
         maxWidth: '96vw',
@@ -448,6 +466,8 @@ export class DetalleDocumentoSeguroDialogComponent {
         this.servicio
           .registrarNota(this.data.idDocumento, {
             clase,
+            // S25: solo la inclusión (ND o factura) lleva el check de las novedades.
+            ...(claseBase === ClaseDocumentoSeguro.NOTA_DEBITO ? { incluirPlazoVencido: this.incluirPlazoVencidoNovedades() } : {}),
             prestamos: resultado.prestamos,
             usuario: usuarioSesion(),
             aseguradora: resultado.aseguradora,

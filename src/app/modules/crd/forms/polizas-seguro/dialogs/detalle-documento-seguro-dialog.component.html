@@ -265,6 +265,9 @@
                 <mat-datepicker-toggle matSuffix [for]="pickerNovHasta"></mat-datepicker-toggle>
                 <mat-datepicker #pickerNovHasta></mat-datepicker>
               </mat-form-field>
+              <mat-checkbox [ngModel]="incluirPlazoVencidoNovedades()" (ngModelChange)="cambiarIncluirPlazoVencidoNovedades($event)">
+                Incluir plazo vencido
+              </mat-checkbox>
               <button mat-raised-button color="primary" [disabled]="cargandoNovedades()" (click)="consultarNovedades()">
                 <mat-icon>search</mat-icon> Consultar
               </button>
@@ -293,7 +296,7 @@
                 <div class="dds-novedades-titulo">
                   Inclusiones ({{ nov.inclusiones.length }})
                   <button mat-stroked-button [disabled]="!nov.inclusiones.length" (click)="registrarNotaDebito()">
-                    <mat-icon>add_circle</mat-icon> Registrar nota de débito
+                    <mat-icon>add_circle</mat-icon> Registrar débito / factura
                   </button>
                 </div>
                 <div class="dds-tabla-scroll">

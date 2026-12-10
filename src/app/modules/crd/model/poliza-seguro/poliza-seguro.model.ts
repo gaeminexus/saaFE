@@ -265,6 +265,8 @@ export interface CanceladoNovedadSeguro {
 
 /** 200 de `GET /posg/{idFactura}/novedades?desde=&hasta=`. */
 export interface NovedadesSeguro {
+  /** S25: lo que el BE usó para el cálculo; `undefined` si todavía no lo devuelve. */
+  incluirPlazoVencido?: boolean;
   inclusiones: CandidatoListadoSeguro[];
   exclusiones: ExclusionNovedadSeguro[];
   /** S20. `undefined` si el BE todavía no lo manda: la sección no se muestra. */
@@ -282,6 +284,8 @@ export interface ResultadoMarcarExcelSeguro {
 
 /** Cuerpo de `POST /posg/{idFactura}/nota` — registra una ND (`clase:2`), una NC (`clase:3`) o, S23, una factura de inclusión (`clase:1`). */
 export interface SolicitudRegistrarNotaSeguro {
+  /** S25: solo en la inclusión (ND o factura): el valor del check de las novedades. */
+  incluirPlazoVencido?: boolean;
   clase: ClaseDocumentoSeguro.FACTURA | ClaseDocumentoSeguro.NOTA_DEBITO | ClaseDocumentoSeguro.NOTA_CREDITO;
   prestamos: number[];
   usuario: string;
