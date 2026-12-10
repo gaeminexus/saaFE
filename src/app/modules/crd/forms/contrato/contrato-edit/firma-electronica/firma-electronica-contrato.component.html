@@ -7,6 +7,17 @@
     </mat-card-subtitle>
   </mat-card-header>
   <mat-card-content>
+    <div class="firma-imprimir">
+      <button mat-stroked-button type="button" (click)="imprimirContrato()" [disabled]="operando() === 'imprimir'">
+        @if (operando() === 'imprimir') {
+          <mat-spinner diameter="18"></mat-spinner>
+        } @else {
+          <mat-icon>print</mat-icon>
+        }
+        Imprimir contrato
+      </button>
+    </div>
+
     @if (cargando()) {
       <div class="firma-cargando"><mat-spinner diameter="28"></mat-spinner> Consultando el trámite de firma...</div>
     } @else if (errorCarga()) {

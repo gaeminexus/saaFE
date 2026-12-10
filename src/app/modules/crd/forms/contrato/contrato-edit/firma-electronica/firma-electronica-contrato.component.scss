@@ -121,3 +121,9 @@
   > div { display: flex; flex-direction: column; flex: 1 1 260px; }
   > div span { font-size: 0.85rem; }
 }
+
+.firma-imprimir {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}

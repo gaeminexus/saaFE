@@ -298,6 +298,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       correoInstitucional: ['', [Validators.email, Validators.maxLength(100)]],
       telefono: ['', [Validators.maxLength(20)]],
       movil: ['', [Validators.maxLength(20)]],
+      codigoDactilar: ['', [Validators.pattern(/^[A-Za-z0-9]{6}$/)]],
 
       // Opciones booleanas
       tieneCorreoPersonal: [0],
@@ -486,6 +487,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       correoInstitucional: entidad.correoInstitucional,
       telefono: entidad.telefono,
       movil: entidad.movil,
+      codigoDactilar: entidad.codigoDactilar || '',
       sexo: entidad.sexo ?? null,
       estadoCivil: entidad.estadoCivil || null,
       tieneCorreoPersonal: entidad.tieneCorreoPersonal || 0,
@@ -702,6 +704,7 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       tipoIdentificacion: formValue.tipoIdentificacion || undefined,
       tipoVivienda: formValue.tipoVivienda || undefined,
       sexo: formValue.sexo || null,
+      codigoDactilar: String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null,
       fechaNacimiento: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaNacimiento) as any,
       // Campo de la ENTIDAD (ENTDFCJB), no del partícipe: viaja como yyyy-MM-dd o null si se vacía.
       fechaJubilacion: (this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaJubilacion, TipoFormatoFechaBackend.SOLO_FECHA) as any) || null,

@@ -12,12 +12,14 @@ export interface EnviarFirmaDialogData {
   cedula: string;
   correo: string;
   celular: string;
+  /** Código dactilar de la ficha de la entidad, si lo tiene: precarga el campo. */
+  codigoDactilar?: string;
 }
 
 /**
  * Confirmación de «Enviar a firmar». Pide el código dactilar del reverso de la cédula del socio
  * (6 caracteres alfanuméricos, en mayúsculas). Se devuelve solo al confirmar y vive únicamente en
- * este diálogo: no se guarda en ningún almacenamiento y se pierde al cerrarlo.
+ * este diálogo; si la ficha de la entidad ya lo trae, llega precargado.
  */
 @Component({
   selector: 'app-enviar-firma-dialog',
@@ -40,7 +42,7 @@ export interface EnviarFirmaDialogData {
       <mat-form-field appearance="outline" class="campo">
         <mat-label>Código dactilar</mat-label>
         <input matInput maxlength="6" autocomplete="off" [ngModel]="codigo" (ngModelChange)="cambiar($event)" required>
-        <mat-hint>6 caracteres, del reverso de la cédula del socio. No se guarda.</mat-hint>
+        <mat-hint>6 caracteres, del reverso de la cédula del socio. Se precarga si está en su ficha.</mat-hint>
       </mat-form-field>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -59,7 +61,7 @@ export class EnviarFirmaDialogComponent {
   data = inject<EnviarFirmaDialogData>(MAT_DIALOG_DATA);
   private ref = inject(MatDialogRef<EnviarFirmaDialogComponent, string | null>);
 
-  codigo = '';
+  codigo = (this.data.codigoDactilar || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
   cambiar(valor: string): void {
     this.codigo = (valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '');

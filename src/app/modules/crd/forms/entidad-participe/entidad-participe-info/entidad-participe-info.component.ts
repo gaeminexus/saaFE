@@ -310,6 +310,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
   /** Etiqueta visible (mat-label) de cada control, para el aviso de «qué falta». */
   private readonly etiquetasEntidad: Record<string, string> = {
     filial: 'Filial',
+    codigoDactilar: 'Código dactilar',
     tipoIdentificacion: 'Tipo Identificación',
     numeroIdentificacion: 'Número de Identificación',
     razonSocial: 'Razón Social',
@@ -329,7 +330,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
     porcentajeSimilitud: 'Porcentaje de similitud',
   };
   private readonly etiquetasParticipe: Record<string, string> = {
-    codigoAlterno: 'Código Alterno',
+    codigoAlterno: 'Código Petro',
     tipoParticipante: 'Tipo Partícipe',
     tipoAporte: 'Tipo Aporte',
     remuneracionUnificada: 'Remuneración Unificada',
@@ -425,6 +426,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       correoInstitucional: ['', [Validators.email, Validators.maxLength(100)]],
       telefono: ['', Validators.maxLength(200)],
       movil: ['', Validators.maxLength(200)],
+      codigoDactilar: ['', [Validators.pattern(/^[A-Za-z0-9]{6}$/)]],
       tieneCorreoPersonal: [0],
       tieneCorreoTrabajo: [0],
       tieneTelefono: [0],
@@ -710,6 +712,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       correoInstitucional: entidad.correoInstitucional || '',
       telefono: entidad.telefono || '',
       movil: entidad.movil || '',
+      codigoDactilar: entidad.codigoDactilar || '',
       tieneCorreoPersonal: entidad.tieneCorreoPersonal || 0,
       tieneCorreoTrabajo: entidad.tieneCorreoTrabajo || 0,
       tieneTelefono: entidad.tieneTelefono || 0,
@@ -1506,6 +1509,8 @@ export class EntidadParticipeInfoComponent implements OnInit {
     formValue.tieneCorreoTrabajo  = formValue.tieneCorreoTrabajo  ? 1 : 0;
     formValue.tieneTelefono       = formValue.tieneTelefono       ? 1 : 0;
     formValue.sexo = formValue.sexo || null;
+    // Código dactilar: 6 alfanuméricos en mayúsculas, o null si está vacío.
+    formValue.codigoDactilar = String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null;
 
     /**
      * `TipoHidrocarburifica` es el único catálogo del formulario con una relación anidada:

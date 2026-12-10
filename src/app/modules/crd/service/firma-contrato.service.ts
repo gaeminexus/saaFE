@@ -47,6 +47,23 @@ export class FirmaContratoService {
     );
   }
 
+  /** PDF del contrato de adhesión para imprimir; no depende del estado de la firma. El error del BE llega como texto. */
+  contratoPdf(idContrato: number): Observable<Blob> {
+    return this.http.get(`${ServiciosCrd.RS_FRCN}/contrato/${idContrato}/pdf`, { responseType: 'blob' }).pipe(
+      catchError((error: HttpErrorResponse) => {
+        if (error.error instanceof Blob) {
+          return new Observable<never>((obs) => {
+            error.error.text().then(
+              (texto: string) => obs.error(this.mensajeDeTexto(texto, error)),
+              () => obs.error(mensajeDeError(error, 'No se pudo generar el PDF del contrato'))
+            );
+          });
+        }
+        return throwError(() => mensajeDeError(error, 'No se pudo generar el PDF del contrato'));
+      })
+    );
+  }
+
   /** PDF del trámite (`ORIGINAL` o `FIRMADO`). */
   descargar(idFirma: number, tipo: 'ORIGINAL' | 'FIRMADO'): Observable<Blob> {
     const params = new HttpParams().set('tipo', tipo);

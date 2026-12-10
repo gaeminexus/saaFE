@@ -233,6 +233,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       correoInstitucional: ['', [Validators.email, Validators.maxLength(100)]],
       telefono: ['', [Validators.maxLength(20)]],
       movil: ['', [Validators.maxLength(20)]],
+      codigoDactilar: ['', [Validators.pattern(/^[A-Za-z0-9]{6}$/)]],
 
       // Opciones booleanas
       tieneCorreoPersonal: [0],
@@ -377,6 +378,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       correoInstitucional: entidad.correoInstitucional,
       telefono: entidad.telefono,
       movil: entidad.movil,
+      codigoDactilar: entidad.codigoDactilar || '',
       tieneCorreoPersonal: entidad.tieneCorreoPersonal || 0,
       tieneCorreoTrabajo: entidad.tieneCorreoTrabajo || 0,
       tieneTelefono: entidad.tieneTelefono || 0,
@@ -516,6 +518,7 @@ export class ParticipeInfoComponent implements OnInit, OnChanges {
       // Convertir fechas al formato yyyy-MM-dd HH:mm:ss usando el servicio centralizado
       fechaNacimiento: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaNacimiento) as any,
       sexo: formValue.sexo || null,
+      codigoDactilar: String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null,
       // Convertir checkboxes a números
       tieneCorreoPersonal: formValue.tieneCorreoPersonal ? 1 : 0,
       tieneCorreoTrabajo: formValue.tieneCorreoTrabajo ? 1 : 0,

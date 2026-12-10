@@ -167,7 +167,7 @@ export class FirmaElectronicaContratoComponent implements OnInit {
       this.ejecutar('reintentar', this.servicio.reintentar(f.codigo, codigo)));
   }
 
-  /** El código dactilar no se guarda: se pide cada vez y solo vive mientras dura el diálogo. */
+  /** Se precarga con el de la ficha de la entidad si lo tiene; si no, se digita y solo vive mientras dura el diálogo. */
   private pedirCodigoDactilar(titulo: string, alConfirmar: (codigo: string) => void): void {
     const datos: EnviarFirmaDialogData = {
       titulo,
@@ -175,6 +175,7 @@ export class FirmaElectronicaContratoComponent implements OnInit {
       cedula: this.cedula(),
       correo: this.correo(),
       celular: this.celular(),
+      codigoDactilar: (this.entidad()?.codigoDactilar || '').trim(),
     };
     this.dialog
       .open<EnviarFirmaDialogComponent, EnviarFirmaDialogData, string | null>(EnviarFirmaDialogComponent, {
@@ -205,6 +206,35 @@ export class FirmaElectronicaContratoComponent implements OnInit {
     const motivo = this.motivoAnulacion().trim();
     if (!f || !motivo) return;
     this.ejecutar('anular', this.servicio.anular(f.codigo, motivo), () => this.mostrandoAnular.set(false));
+  }
+
+  /**
+   * Imprime el contrato de adhesión (PDF) sin pasar por la firma. La pestaña se abre en el mismo clic (si no, el
+   * navegador bloquea la ventana al llegar la respuesta); si igual la bloquea, se descarga el archivo.
+   */
+  imprimirContrato(): void {
+    const ventana = window.open('', '_blank');
+    this.operando.set('imprimir');
+    this.servicio.contratoPdf(this.idContrato()).subscribe({
+      next: (blob) => {
+        this.operando.set(null);
+        const url = URL.createObjectURL(blob);
+        if (ventana) {
+          ventana.location.href = url;
+        } else {
+          const enlace = document.createElement('a');
+          enlace.href = url;
+          enlace.download = `contrato-adhesion-${this.idContrato()}.pdf`;
+          enlace.click();
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      },
+      error: (msg) => {
+        this.operando.set(null);
+        ventana?.close();
+        this.snackBar.open(typeof msg === 'string' && msg ? msg : 'No se pudo generar el PDF del contrato', 'Cerrar', { duration: 8000 });
+      },
+    });
   }
 
   descargar(f: FirmaContrato, tipo: 'ORIGINAL' | 'FIRMADO'): void {

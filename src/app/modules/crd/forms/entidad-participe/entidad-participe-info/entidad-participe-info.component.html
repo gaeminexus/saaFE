@@ -262,6 +262,17 @@
                   </mat-form-field>
                 </div>
                 <div class="form-row">
+                  <mat-form-field appearance="outline" class="half-width">
+                    <mat-label>Código dactilar</mat-label>
+                    <input matInput formControlName="codigoDactilar" maxlength="6" autocomplete="off" style="text-transform: uppercase">
+                    <mat-icon matSuffix>fingerprint</mat-icon>
+                    <mat-hint>Opcional. 6 letras o números, del reverso de la cédula</mat-hint>
+                    @if (entidadForm.get('codigoDactilar')?.hasError('pattern')) {
+                      <mat-error>Deben ser exactamente 6 letras o números</mat-error>
+                    }
+                  </mat-form-field>
+                </div>
+                <div class="form-row">
                   <div class="checkbox-group">
                     <mat-checkbox
                       [checked]="entidadForm.get('tieneCorreoPersonal')?.value === 1"
@@ -366,7 +377,7 @@
                     <mat-hint>Generado automáticamente</mat-hint>
                   </mat-form-field>
                   <mat-form-field appearance="outline" class="half-width">
-                    <mat-label>Código Alterno</mat-label>
+                    <mat-label>Código Petro</mat-label>
                     <input matInput formControlName="codigoAlterno" type="number">
                     <mat-icon matSuffix>qr_code</mat-icon>
                   </mat-form-field>
