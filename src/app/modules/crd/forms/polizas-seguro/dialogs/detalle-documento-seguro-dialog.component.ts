@@ -290,6 +290,8 @@ export class DetalleDocumentoSeguroDialogComponent {
         data: {
           cantidadPrestamos: preview.prestamos.length,
           valorTotal: preview.valorTotal,
+          valorCobrado: preview.valorCobrado,
+          valorADistribuir: preview.valorADistribuir,
           sumaPrestamos: preview.sumaPrestamos,
           sumaCuotas: preview.sumaCuotas,
           cuadra: preview.cuadra,

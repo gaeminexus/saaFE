@@ -8,6 +8,9 @@ import { formatearMoneda } from '../../../../../shared/utils/moneda.util';
 export interface ConfirmarDistribucionDialogData {
   cantidadPrestamos: number;
   valorTotal: number;
+  /** S18, opcionales: sin ellos (BE viejo) el resumen se ve como antes. */
+  valorCobrado?: number;
+  valorADistribuir?: number;
   sumaPrestamos: number;
   sumaCuotas: number;
   cuadra: boolean;
@@ -34,6 +37,10 @@ export interface ConfirmarDistribucionDialogData {
       <ul class="resumen">
         <li><b>{{ data.cantidadPrestamos }}</b> préstamo{{ data.cantidadPrestamos === 1 ? '' : 's' }}</li>
         <li>Valor total del documento: <b>{{ formatMoneda(data.valorTotal) }}</b></li>
+        @if (data.valorCobrado != null) {
+          <li>Ya cobrado en cuotas pagadas: <b>{{ formatMoneda(data.valorCobrado) }}</b></li>
+          <li>A distribuir en cuotas pendientes: <b>{{ data.valorADistribuir != null ? formatMoneda(data.valorADistribuir) : '—' }}</b></li>
+        }
         <li>Suma asignada a préstamos: <b>{{ formatMoneda(data.sumaPrestamos) }}</b></li>
         <li>Suma asignada a cuotas: <b>{{ formatMoneda(data.sumaCuotas) }}</b></li>
       </ul>
