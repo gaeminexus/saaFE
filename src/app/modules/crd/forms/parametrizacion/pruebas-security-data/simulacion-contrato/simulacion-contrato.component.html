@@ -1,0 +1,280 @@
+<mat-card class="simulacion">
+  <mat-card-header>
+    <mat-icon mat-card-avatar class="icono">assignment_ind</mat-icon>
+    <mat-card-title>Simulación de contrato</mat-card-title>
+    <mat-card-subtitle>Trabajador de ASOPREP (no partícipe) que firma de verdad el contrato de adhesión. Nada se graba en el SAA.</mat-card-subtitle>
+  </mat-card-header>
+  <mat-card-content>
+    @let d = datos();
+
+    <!-- 1. Datos del trabajador -->
+    <h3><span class="n">1</span> Datos del trabajador</h3>
+    <div class="campos">
+      <mat-form-field appearance="outline">
+        <mat-label>Cédula *</mat-label>
+        <input matInput maxlength="10" autocomplete="off" [ngModel]="d.cedula" (ngModelChange)="poner('cedula', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="ancho2">
+        <mat-label>Nombres y apellidos *</mat-label>
+        <input matInput autocomplete="off" [ngModel]="d.nombres" (ngModelChange)="poner('nombres', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Sexo</mat-label>
+        <mat-select [ngModel]="d.sexo" (ngModelChange)="poner('sexo', $event)">
+          @for (s of sexos; track s.valor) { <mat-option [value]="s.valor">{{ s.texto }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Estado civil</mat-label>
+        <mat-select [ngModel]="d.estadoCivil" (ngModelChange)="poner('estadoCivil', $event)">
+          @for (e of estadosCiviles; track e) { <mat-option [value]="e">{{ e }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Fecha de nacimiento *</mat-label>
+        <input matInput type="date" [ngModel]="d.fechaNacimiento" (ngModelChange)="poner('fechaNacimiento', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Correo *</mat-label>
+        <input matInput type="email" autocomplete="off" [ngModel]="d.correo" (ngModelChange)="poner('correo', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Celular *</mat-label>
+        <input matInput maxlength="10" autocomplete="off" [ngModel]="d.celular" (ngModelChange)="poner('celular', $event)">
+        <mat-hint>09XXXXXXXX</mat-hint>
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="ancho2">
+        <mat-label>Dirección</mat-label>
+        <input matInput autocomplete="off" [ngModel]="d.direccion" (ngModelChange)="poner('direccion', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Cargo</mat-label>
+        <input matInput autocomplete="off" [ngModel]="d.cargo" (ngModelChange)="poner('cargo', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Lugar de trabajo</mat-label>
+        <input matInput autocomplete="off" [ngModel]="d.lugarTrabajo" (ngModelChange)="poner('lugarTrabajo', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Fecha de ingreso *</mat-label>
+        <input matInput type="date" [ngModel]="d.fechaIngreso" (ngModelChange)="poner('fechaIngreso', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Remuneración unificada *</mat-label>
+        <input matInput type="number" min="0" step="0.01" [ngModel]="d.remuneracionUnificada" (ngModelChange)="ponerNumero('remuneracionUnificada', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Filial *</mat-label>
+        <input matInput autocomplete="off" [ngModel]="d.filial" (ngModelChange)="poner('filial', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Rol Petro</mat-label>
+        <input matInput type="number" min="0" step="1" [ngModel]="d.rolPetro" (ngModelChange)="ponerNumero('rolPetro', $event)">
+        <mat-hint>Opcional («Rol No» del contrato)</mat-hint>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Fecha de firma</mat-label>
+        <input matInput type="date" [ngModel]="d.fechaFirma" (ngModelChange)="poner('fechaFirma', $event ?? '')">
+        <mat-hint>Vacío = hoy</mat-hint>
+      </mat-form-field>
+    </div>
+    <p class="nota">Aportes (cláusula CUARTA): el % es el total. Vacíos todos = 5 % jubilación y 2 % cesantía; un monto vacío no se manda.</p>
+    <div class="campos">
+      <mat-form-field appearance="outline">
+        <mat-label>% jubilación</mat-label>
+        <input matInput type="number" min="0" step="0.01" [ngModel]="d.porcentajeJubilacion" (ngModelChange)="ponerNumero('porcentajeJubilacion', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>% cesantía</mat-label>
+        <input matInput type="number" min="0" step="0.01" [ngModel]="d.porcentajeCesantia" (ngModelChange)="ponerNumero('porcentajeCesantia', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Monto jubilación</mat-label>
+        <input matInput type="number" min="0" step="0.01" [ngModel]="d.montoJubilacion" (ngModelChange)="ponerNumero('montoJubilacion', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Monto cesantía</mat-label>
+        <input matInput type="number" min="0" step="0.01" [ngModel]="d.montoCesantia" (ngModelChange)="ponerNumero('montoCesantia', $event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Código dactilar</mat-label>
+        <input matInput maxlength="6" autocomplete="off" spellcheck="false" [ngModel]="dactilar()" (ngModelChange)="ponerDactilar($event)">
+        <mat-hint>Solo para «Validar firmante». No se guarda; se borra al validar.</mat-hint>
+      </mat-form-field>
+    </div>
+
+    <!-- 2. Vista previa -->
+    <h3><span class="n">2</span> Vista previa</h3>
+    <div class="acciones">
+      <button mat-flat-button color="primary" type="button" (click)="vistaPrevia()" [disabled]="ocupado() !== null">
+        @if (ocupado() === 'vista') { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>preview</mat-icon> }
+        Vista previa
+      </button>
+      @if (vista()) {
+        <button mat-stroked-button type="button" (click)="abrirVista()"><mat-icon>open_in_new</mat-icon> Abrir PDF</button>
+        <button mat-stroked-button type="button" (click)="descargarVista()"><mat-icon>download</mat-icon> Descargar</button>
+      }
+    </div>
+    @if (vista(); as v) {
+      <div class="posiciones-detalle" [class.vencida]="!vistaVigente()">
+        @if (!vistaVigente()) { <b class="alerta">Los datos cambiaron: vuelva a generar la vista previa antes de crear la tarea.</b> }
+        <b>Trabajador:</b>
+        @for (x of v.posiciones.participe; track $index) { <span>{{ textoPosicion(x) }}</span> }
+        <b>Representante:</b>
+        @for (x of v.posiciones.representante; track $index) { <span>{{ textoPosicion(x) }}</span> }
+      </div>
+    }
+
+    <!-- 3. Validar firmante y completar datos -->
+    <h3><span class="n">3</span> Validar firmante y completar datos</h3>
+    <div class="acciones">
+      <button mat-flat-button color="primary" type="button" (click)="validarFirmante()" [disabled]="ocupado() !== null">
+        @if (ocupado() === 'validar') { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>verified_user</mat-icon> }
+        Validar firmante
+      </button>
+      <span class="nota">Usa la cédula, el correo, el celular y el código dactilar de arriba (como el paso 2).</span>
+    </div>
+    <ng-container *ngTemplateOutlet="res; context: { $implicit: resultado('validar') }"></ng-container>
+
+    <div class="campos">
+      <mat-form-field appearance="outline">
+        <mat-label>signatoryId</mat-label>
+        <input matInput autocomplete="off" [ngModel]="signatoryId()" (ngModelChange)="signatoryId.set($event)">
+        <mat-hint>Se llena solo al validar</mat-hint>
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="ancho2">
+        <mat-label>Campos para completar (clave=valor, uno por línea)</mat-label>
+        <textarea matInput rows="3" [ngModel]="camposCompletar()" (ngModelChange)="camposCompletar.set($event)"></textarea>
+        <mat-hint>Solo si la validación respondió STY-0002. Ej.: CP_EMI_NOMBRES=JUAN</mat-hint>
+      </mat-form-field>
+    </div>
+    <div class="archivo">
+      <label>Adjuntos PDF ({{ '{' }}NEMONICO{{ '}' }}_{{ d.cedula || 'DNI' }}.pdf)</label>
+      <input type="file" accept="application/pdf" multiple (change)="elegirAdjuntos($event)">
+    </div>
+    <div class="acciones">
+      <button mat-stroked-button type="button" (click)="completarDatos()" [disabled]="ocupado() !== null">
+        @if (ocupado() === 'completar') { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>edit_note</mat-icon> }
+        Completar datos
+      </button>
+    </div>
+    <ng-container *ngTemplateOutlet="res; context: { $implicit: resultado('completar') }"></ng-container>
+
+    <!-- 4. Crear tarea -->
+    <h3><span class="n">4</span> Crear tarea</h3>
+    <div class="campos">
+      <mat-form-field appearance="outline" class="ancho2">
+        <mat-label>Representante: referenceCode *</mat-label>
+        <input matInput autocomplete="off" [ngModel]="representante()" (ngModelChange)="representante.set($event)">
+        <mat-hint>Del paso 4, 10 o 12 de la consola</mat-hint>
+      </mat-form-field>
+    </div>
+    <div class="acciones">
+      <button mat-flat-button color="warn" type="button" (click)="crearTarea()" [disabled]="ocupado() !== null">
+        @if (ocupado() === 'crear') { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>send</mat-icon> }
+        Crear tarea
+      </button>
+      <span class="nota">Envía correo y WhatsApp reales al trabajador.</span>
+    </div>
+    <ng-container *ngTemplateOutlet="res; context: { $implicit: resultado('crear') }"></ng-container>
+    @if (processId()) {
+      <div class="id-destacado"><span>processId:</span> <code>{{ processId() }}</code></div>
+    }
+
+    <!-- 5. Avisos -->
+    <h3><span class="n">5</span> Avisos del webhook</h3>
+    <div class="acciones">
+      <button mat-stroked-button type="button" (click)="actualizarAvisos()" [disabled]="ocupado() !== null">
+        @if (ocupado() === 'avisos') { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>refresh</mat-icon> }
+        Actualizar
+      </button>
+      <span class="nota">Sin sondeo automático: presione Actualizar después de que el trabajador firme. El registro vive en memoria del servidor y se pierde al reiniciar WildFly (el firmado se baja igual con «Detalle de tarea» + «Descargar firmado»).</span>
+    </div>
+    @if (errorAvisos(); as e) { <div class="fallo">{{ e }}</div> }
+    @if (avisos(); as lista) {
+      @if (lista.length === 0) {
+        <p class="nota">No hay tareas de prueba registradas.</p>
+      } @else {
+        <table class="avisos">
+          <thead>
+            <tr><th>processId</th><th>Creada</th><th>Usuario</th><th>PDF</th><th>Webhook</th><th>Status</th><th>Vence</th><th>pdfIds</th></tr>
+          </thead>
+          <tbody>
+            @for (a of lista; track $index) {
+              <tr [class.propio]="!!a.processId && a.processId === processId()">
+                <td><button mat-button type="button" (click)="usarAviso(a)">{{ a.processId || '—' }}</button></td>
+                <td>{{ a.creada || '—' }}</td>
+                <td>{{ a.usuario || '—' }}</td>
+                <td>{{ a.pdfNombre || '—' }}</td>
+                <td>
+                  @if (a.webhookRecibido) { <span class="chip ok">Llegó {{ a.webhookHora || '' }}{{ (a.avisos ?? 0) > 1 ? ' (' + a.avisos + ' avisos)' : '' }}</span> }
+                  @else { <span class="chip aviso">Pendiente</span> }
+                  @if (a.errorConsulta) { <div class="fallo">Error al consultar la tarea: {{ a.errorConsulta }}</div> }
+                </td>
+                <td>{{ a.status || '—' }}</td>
+                <td>{{ a.dateEnd || '—' }}</td>
+                <td>
+                  @for (p of a.pdfIds ?? []; track p) {
+                    <button mat-button type="button" (click)="usarAviso(a, p)">{{ p }}</button>
+                  } @empty { — }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+    <div class="campos">
+      <mat-form-field appearance="outline">
+        <mat-label>processId</mat-label>
+        <input matInput autocomplete="off" [ngModel]="processId()" (ngModelChange)="processId.set($event)">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>pdfId</mat-label>
+        <input matInput autocomplete="off" [ngModel]="pdfIdElegido()" (ngModelChange)="pdfIdElegido.set($event)">
+      </mat-form-field>
+    </div>
+    <div class="acciones">
+      <button mat-stroked-button type="button" (click)="detalleTarea()" [disabled]="ocupado() !== null">
+        <mat-icon>info</mat-icon> Detalle de tarea
+      </button>
+      <button mat-stroked-button type="button" (click)="descargarFirmado()" [disabled]="ocupado() !== null || !pdfIdElegido()">
+        <mat-icon>picture_as_pdf</mat-icon> Descargar firmado
+      </button>
+      <button mat-stroked-button type="button" (click)="certificado()" [disabled]="ocupado() !== null">
+        <mat-icon>workspace_premium</mat-icon> Certificado
+      </button>
+    </div>
+    <ng-container *ngTemplateOutlet="res; context: { $implicit: resultado('detalle') }"></ng-container>
+    <ng-container *ngTemplateOutlet="res; context: { $implicit: resultado('firmado') }"></ng-container>
+    <ng-container *ngTemplateOutlet="res; context: { $implicit: resultado('certificado') }"></ng-container>
+  </mat-card-content>
+</mat-card>
+
+<ng-template #res let-r>
+  @if (r) {
+    <div class="resultado">
+      @if (r.datos; as dt) {
+        <div class="chips">
+          <span class="chip" [ngClass]="claseHttp(dt.httpStatus)">HTTP {{ dt.httpStatus }}</span>
+          <span class="chip neutro">{{ dt.duracionMs }} ms</span>
+          <span class="ruta">{{ dt.metodo }} {{ dt.ruta }}</span>
+        </div>
+        <details>
+          <summary>Petición y respuesta</summary>
+          <pre>{{ json(dt.peticion) }}</pre>
+          <pre>{{ json(dt.respuesta) }}</pre>
+        </details>
+      } @else {
+        <div class="chips"><span class="chip" [ngClass]="claseHttp(r.estadoHttp)">HTTP {{ r.estadoHttp || 'sin respuesta' }}</span></div>
+        <div class="fallo">
+          @if (r.error === 'PRUEBAS_DESHABILITADAS') {
+            Las pruebas están deshabilitadas en el servidor (falta la propiedad saa.firma.securitydata.pruebas = true).
+          } @else {
+            {{ r.mensaje }}
+          }
+        </div>
+      }
+    </div>
+  }
+</ng-template>

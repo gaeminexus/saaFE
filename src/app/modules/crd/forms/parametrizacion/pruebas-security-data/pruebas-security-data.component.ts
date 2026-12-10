@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/basics/confirm-dialog/confirm-dialog.component';
 import { PosicionFirma, PosicionesContrato, PruebasSecurityDataService, ResultadoEjecucion } from '../../../service/pruebas-security-data.service';
 import { CampoPaso, IdEncadenado, PASOS, PasoPrueba } from './pruebas-security-data.config';
+import { SimulacionContratoComponent } from './simulacion-contrato/simulacion-contrato.component';
 
 const IDS_ENCADENADOS: IdEncadenado[] = ['signatoryId', 'processId', 'pdfId', 'referenceCode'];
 
@@ -24,7 +25,7 @@ const IDS_ENCADENADOS: IdEncadenado[] = ['signatoryId', 'processId', 'pdfId', 'r
 @Component({
   selector: 'app-pruebas-security-data',
   standalone: true,
-  imports: [MaterialFormModule, FormsModule],
+  imports: [MaterialFormModule, FormsModule, SimulacionContratoComponent],
   templateUrl: './pruebas-security-data.component.html',
   styleUrl: './pruebas-security-data.component.scss',
 })

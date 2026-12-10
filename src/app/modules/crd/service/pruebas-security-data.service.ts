@@ -64,6 +64,26 @@ export class PruebasSecurityDataService {
     );
   }
 
+  /**
+   * Simulación de contrato: PDF del contrato de adhesión en el formato real (con marca de agua DOCUMENTO DE PRUEBA)
+   * para un trabajador que NO es partícipe, más las posiciones de firma calculadas sobre ese PDF. Nada se graba.
+   */
+  vistaPreviaSimulacion(datos: DatosSimulacion): Observable<VistaPreviaSimulacion | { error: string }> {
+    const params = new HttpParams().set('usuario', usuarioSesion());
+    return this.http.post<VistaPreviaSimulacion>(`${ServiciosCrd.RS_SDPR}/simulacion/vista-previa`, datos, { params }).pipe(
+      catchError((error: HttpErrorResponse) => of({ error: mensajeDeError(error, 'No se pudo generar la vista previa') }))
+    );
+  }
+
+  /** Tareas de prueba creadas desde la consola y si ya llegó el webhook de Security Data (sin sondeo: se pide a mano). */
+  avisosSimulacion(): Observable<AvisoSimulacion[] | { error: string }> {
+    const params = new HttpParams().set('usuario', usuarioSesion());
+    return this.http.get<AvisoSimulacion[]>(`${ServiciosCrd.RS_SDPR}/simulacion/avisos`, { params }).pipe(
+      map((lista) => lista ?? []),
+      catchError((error: HttpErrorResponse) => of({ error: mensajeDeError(error, 'No se pudieron consultar los avisos') }))
+    );
+  }
+
   /** `configuracion` no trae la forma común: se envuelve para mostrarla igual que los demás pasos. */
   private normalizar(paso: string, datos: any): RespuestaPaso {
     if (datos && typeof datos === 'object' && 'httpStatus' in datos) return datos as RespuestaPaso;
@@ -129,4 +149,63 @@ export interface PosicionFirma {
 export interface PosicionesContrato {
   participe: PosicionFirma[];
   representante: PosicionFirma[];
+}
+
+/**
+ * Datos del trabajador de ASOPREP (no es partícipe) para la simulación de contrato. Viaja tal cual en
+ * `sdpr/simulacion/vista-previa` y como `datos.simulacion` en `crear-tarea`. Fechas LocalDate como yyyy-MM-dd.
+ * Contrato: API-PRUEBAS-SECURITY-DATA.md §5bis (solo los campos que usa la pantalla). El código dactilar NO va aquí.
+ * Los opcionales vacíos no se mandan (el BE pone sus defaults: aportes 5 % + 2 %, fechaFirma hoy).
+ */
+export interface DatosSimulacion {
+  cedula: string;
+  nombres: string;
+  sexo: string;
+  estadoCivil: string;
+  fechaNacimiento: string;
+  correo: string;
+  celular: string;
+  direccion: string;
+  cargo: string;
+  lugarTrabajo: string;
+  fechaIngreso: string;
+  remuneracionUnificada: number;
+  aportes?: AportesSimulacion;
+  filial: string;
+  /** «Rol No» del contrato (número). */
+  rolPetro?: number;
+  /** yyyy-MM-dd; sin él, hoy. */
+  fechaFirma?: string;
+}
+
+/** Cláusula CUARTA: el % es el TOTAL (el adicional impreso es % − mínimo). Sin ninguno, 5 % jubilación + 2 % cesantía. */
+export interface AportesSimulacion {
+  porcentajeJubilacion?: number;
+  porcentajeCesantia?: number;
+  montoJubilacion?: number;
+  montoCesantia?: number;
+}
+
+export interface VistaPreviaSimulacion {
+  pdfBase64: string;
+  pdfNombre?: string | null;
+  posiciones: PosicionesContrato;
+}
+
+/** Una tarea de prueba creada desde la consola (en memoria del BE: se pierde al reiniciar WildFly) y su webhook. */
+export interface AvisoSimulacion {
+  processId?: string | null;
+  creada?: string | null;
+  usuario?: string | null;
+  pdfNombre?: string | null;
+  simulacion?: boolean | null;
+  /** Cuántos avisos llegaron. */
+  avisos?: number | null;
+  dateEnd?: string | null;
+  /** Si taskDetail falló al procesar el webhook. */
+  errorConsulta?: string | null;
+  webhookRecibido?: boolean | null;
+  webhookHora?: string | null;
+  status?: string | null;
+  pdfIds?: string[] | null;
 }

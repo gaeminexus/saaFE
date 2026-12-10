@@ -12,6 +12,9 @@
     </span>
   </div>
 
+  <!-- Flujo guiado con un trabajador de ASOPREP (no partícipe); los pasos numerados siguen igual debajo. -->
+  <app-simulacion-contrato [representanteInicial]="$any(valores()['5.representanteSignatoryId']) ?? ''"></app-simulacion-contrato>
+
   @for (p of pasos; track p.numero) {
     <mat-card class="paso">
       <mat-card-header>

@@ -1,0 +1,115 @@
+.simulacion {
+  margin-bottom: 1.5rem;
+  border-radius: 12px;
+  border: 2px solid #3b5bdb;
+
+  .icono { color: #3b5bdb; font-size: 36px; width: 40px; height: 40px; }
+}
+
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+
+  .n {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #3b5bdb;
+    color: #fff;
+    font-size: 0.85rem;
+  }
+}
+
+.campos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+
+  mat-form-field { flex: 1 1 200px; min-width: 0; }
+  .ancho2 { flex: 2 1 320px; }
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+
+  mat-spinner { display: inline-block; margin-right: 0.25rem; }
+}
+
+.nota { color: #64748b; font-size: 0.85rem; }
+
+.archivo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.posiciones-detalle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #3b5bdb;
+  background: #eef2ff;
+  border-radius: 4px;
+  font-size: 0.85rem;
+
+  &.vencida { border-left-color: #d97706; background: #fef3c7; }
+  .alerta { color: #92400e; }
+}
+
+.id-destacado {
+  margin: 0.5rem 0;
+  code { font-weight: 600; }
+}
+
+.resultado {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  background: #f8fafc;
+  border-radius: 8px;
+
+  pre { max-height: 300px; overflow: auto; font-size: 0.75rem; white-space: pre-wrap; word-break: break-all; }
+  summary { cursor: pointer; font-size: 0.85rem; }
+}
+
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.ruta { font-family: monospace; font-size: 0.8rem; color: #475569; }
+
+.chip {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+
+  &.ok { background: #dcfce7; color: #166534; }
+  &.aviso { background: #fef3c7; color: #92400e; }
+  &.error { background: #fee2e2; color: #991b1b; }
+  &.neutro { background: #e2e8f0; color: #334155; }
+}
+
+.fallo { color: #991b1b; font-size: 0.85rem; margin-top: 0.25rem; }
+
+.avisos {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  margin: 0.5rem 0;
+  display: block;
+  overflow-x: auto;
+
+  th, td { padding: 0.25rem 0.5rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
+  tr.propio { background: #eef2ff; }
+}
