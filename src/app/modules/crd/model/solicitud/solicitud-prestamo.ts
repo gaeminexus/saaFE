@@ -371,6 +371,8 @@ export interface PrestamoResumenComite {
   producto: string | null;
   estado: number | null;
   monto: number | null;
+  /** Valor original del préstamo (PRSTTTPR, el «Monto Total» del dash del partícipe). Aún no lo manda el BE: mientras tanto se usa `monto`. */
+  montoOriginal?: number | null;
   saldoCapital: number | null;
   saldoTotal: number | null;
   cuotasEnMora: number | null;

@@ -188,6 +188,14 @@
               </td>
             </ng-container>
 
+            <ng-container matColumnDef="saldoPrestamo">
+              <th mat-header-cell *matHeaderCellDef>Saldo pendiente del préstamo</th>
+              <td mat-cell *matCellDef="let cuota" class="valor-cell">
+                @let s = saldoPrestamo(cuota);
+                @if (s === 'cargando') { … } @else if (s === 'error') { — } @else { ${{ s | number:'1.2-2' }} }
+              </td>
+            </ng-container>
+
             <ng-container matColumnDef="nombreEntidad">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Nombre Entidad</th>
               <td mat-cell *matCellDef="let cuota">{{ cuota.nombreEntidad }}</td>

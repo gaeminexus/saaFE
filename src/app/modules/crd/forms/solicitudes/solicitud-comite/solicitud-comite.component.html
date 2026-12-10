@@ -157,13 +157,13 @@
             <h3><span class="ico">💼</span> Préstamos del partícipe</h3>
             @if ((p?.prestamosVigentes?.length ?? 0) + (p?.prestamosCancelados?.length ?? 0) > 0) {
               <table>
-                <tr><th>Operación</th><th>Producto</th><th class="n">Saldo</th><th class="n">Cuota</th><th class="n">Mora · Calif.</th></tr>
+                <tr><th>Operación</th><th>Producto</th><th class="n">Valor original</th><th class="n">Saldo</th><th class="n">Cuota</th><th class="n">Mora · Calif.</th></tr>
                 @for (x of p?.prestamosVigentes ?? []; track x.idPrestamo) {
-                  <tr><td>{{ x.idAsoprep ?? x.idPrestamo }}</td><td>{{ x.producto }}</td><td class="n">{{ x.saldoCapital | number: '1.2-2' }}</td><td class="n">{{ x.valorCuota | number: '1.2-2' }}</td>
+                  <tr><td>{{ x.idAsoprep ?? x.idPrestamo }}</td><td>{{ x.producto }}</td><td class="n">{{ (x.montoOriginal ?? x.monto) | number: '1.2-2' }}</td><td class="n">{{ x.saldoCapital | number: '1.2-2' }}</td><td class="n">{{ x.valorCuota | number: '1.2-2' }}</td>
                     <td class="n"><span class="chip" [ngClass]="(x.diasVencido ?? 0) > 0 ? 'bad' : 'ok'">{{ x.diasVencido ?? 0 }} d</span>@if (x.calificacion) { <span class="chip" title="Calificación de riesgo{{ x.porcentajeProvision != null ? ' · provisión ' + x.porcentajeProvision + ' %' : '' }}">{{ x.calificacion }}</span> }</td></tr>
                 }
                 @for (x of p?.prestamosCancelados ?? []; track x.idPrestamo) {
-                  <tr class="inactivo"><td>{{ x.idAsoprep ?? x.idPrestamo }}</td><td>{{ x.producto }} (cancelado)</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+                  <tr class="inactivo"><td>{{ x.idAsoprep ?? x.idPrestamo }}</td><td>{{ x.producto }} (cancelado)</td><td class="n">{{ (x.montoOriginal ?? x.monto) | number: '1.2-2' }}</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
                 }
               </table>
             } @else { <p class="vacio">Sin otros préstamos.</p> }

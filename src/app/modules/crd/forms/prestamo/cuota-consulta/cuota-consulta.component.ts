@@ -17,6 +17,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { DetallePrestamoService } from '../../../service/detalle-prestamo.service';
+import { PrestamoService } from '../../../service/prestamo.service';
+import { catchError, from, mergeMap, of } from 'rxjs';
 import { ExportService } from '../../../../../shared/services/export.service';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
 import { Permisos } from '../../../../../shared/model/permisos';
@@ -72,9 +74,12 @@ export class CuotaConsultaComponent implements OnInit {
   busquedaRealizada = signal<boolean>(false);
   filtrosSecundariosExpandidos = signal<boolean>(false);
 
+  /** Saldo pendiente TOTAL del préstamo (POST /prst/saldos, calculado por el BE), por código de préstamo. */
+  saldosPrestamo = signal<Map<number, number | 'cargando' | 'error'>>(new Map());
+
   allCuotas: CuotaDisplay[] = [];
   dataSource = new MatTableDataSource<CuotaDisplay>([]);
-  displayedColumns = ['numeroPrestamo', 'tipoPrestamo', 'numeroCuota', 'fechaVencimiento', 'valorCuota', 'nombreEntidad', 'numeroIdentificacion', 'codigoPetro', 'estado', 'acciones'];
+  displayedColumns = ['numeroPrestamo', 'tipoPrestamo', 'numeroCuota', 'fechaVencimiento', 'valorCuota', 'saldoPrestamo', 'nombreEntidad', 'numeroIdentificacion', 'codigoPetro', 'estado', 'acciones'];
 
   meses = [
     { valor: 1, nombre: 'Enero' },
@@ -106,6 +111,7 @@ export class CuotaConsultaComponent implements OnInit {
 
   constructor(
     private detallePrestamoService: DetallePrestamoService,
+    private prestamoService: PrestamoService,
     private exportService: ExportService,
     private router: Router,
     private dialog: MatDialog,
@@ -148,6 +154,7 @@ export class CuotaConsultaComponent implements OnInit {
         .filter(detalle => !this.debeExcluirDetalle(detalle));
 
         this.allCuotas = this.mapearDetallesACuotas(detalles);
+        this.cargarSaldosPrestamo(this.allCuotas);
 
         // Aplicar filtros secundarios
         this.aplicarFiltrosSecundarios();
@@ -162,6 +169,34 @@ export class CuotaConsultaComponent implements OnInit {
         this.busquedaRealizada.set(true);
       }
     });
+  }
+
+  /** Saldo pendiente total de cada préstamo listado: lo calcula el BE (lotes de hasta 500), el FE no recalcula nada. */
+  private cargarSaldosPrestamo(cuotas: CuotaDisplay[]): void {
+    const codigos = Array.from(new Set(cuotas.map(c => c.codigoPrestamo).filter(c => c > 0)));
+    this.saldosPrestamo.set(new Map(codigos.map(c => [c, 'cargando' as const])));
+    const lotes: number[][] = [];
+    for (let i = 0; i < codigos.length; i += 500) lotes.push(codigos.slice(i, i + 500));
+    from(lotes).pipe(
+      mergeMap(lote => this.prestamoService.saldos(lote).pipe(
+        catchError(() => of(null)),
+        mergeMap(r => of({ lote, r })),
+      )),
+    ).subscribe(({ lote, r }) => {
+      const porCodigo = new Map((r ?? []).map(s => [s.idPrestamo, s.saldoTotal]));
+      const nuevo = new Map(this.saldosPrestamo());
+      lote.forEach(c => nuevo.set(c, porCodigo.has(c) ? (porCodigo.get(c) as number) : 'error'));
+      this.saldosPrestamo.set(nuevo);
+    });
+  }
+
+  saldoPrestamo(c: CuotaDisplay): number | 'cargando' | 'error' {
+    return this.saldosPrestamo().get(c.codigoPrestamo) ?? 'error';
+  }
+
+  private textoSaldo(c: CuotaDisplay): string {
+    const s = this.saldoPrestamo(c);
+    return typeof s === 'number' ? s.toFixed(2) : '';
   }
 
   private aplicarFiltrosSecundarios(): void {
@@ -300,13 +335,14 @@ export class CuotaConsultaComponent implements OnInit {
       'Nº Cuota': c.numeroCuota,
       'Fecha Vencimiento': this.formatearFecha(c.fechaVencimiento),
       'Valor Cuota': c.valorCuota.toFixed(2),
+      'Saldo Pendiente Préstamo': this.textoSaldo(c),
       'Nombre Entidad': c.nombreEntidad,
       'Nº Identificación': c.numeroIdentificacion,
       'Código Petro': c.codigoPetro,
       'Estado': c.estado
     }));
-    const headers = ['Nº Préstamo', 'Tipo Préstamo', 'Nº Cuota', 'Fecha Vencimiento', 'Valor Cuota', 'Nombre Entidad', 'Nº Identificación', 'Código Petro', 'Estado'];
-    const dataKeys = ['Nº Préstamo', 'Tipo Préstamo', 'Nº Cuota', 'Fecha Vencimiento', 'Valor Cuota', 'Nombre Entidad', 'Nº Identificación', 'Código Petro', 'Estado'];
+    const headers = ['Nº Préstamo', 'Tipo Préstamo', 'Nº Cuota', 'Fecha Vencimiento', 'Valor Cuota', 'Saldo Pendiente Préstamo', 'Nombre Entidad', 'Nº Identificación', 'Código Petro', 'Estado'];
+    const dataKeys = ['Nº Préstamo', 'Tipo Préstamo', 'Nº Cuota', 'Fecha Vencimiento', 'Valor Cuota', 'Saldo Pendiente Préstamo', 'Nombre Entidad', 'Nº Identificación', 'Código Petro', 'Estado'];
     this.exportService.exportToCSV(rows, 'cuotas-prestamos', headers, dataKeys);
   }
 

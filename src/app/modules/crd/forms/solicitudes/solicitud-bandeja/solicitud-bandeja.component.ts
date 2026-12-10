@@ -36,6 +36,7 @@ import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '.
 import { opcionesParticipe } from '../participe-buscador/participe-buscador.component';
 import { normalizar } from '../texto-busqueda';
 import { SolicitudDocumentosComponent } from '../solicitud-documentos/solicitud-documentos.component';
+import { SolicitudSesionesComiteComponent } from '../solicitud-sesiones-comite/solicitud-sesiones-comite.component';
 import { ingresadaPor } from '../ingresada-por';
 
 const CLAVE_BUSQUEDA = 'saa.bandejaSolicitudes.busqueda';
@@ -77,6 +78,7 @@ function guardarBusqueda(v: string): void {
     MatProgressSpinnerModule,
     MatSelectModule,
     SolicitudDocumentosComponent,
+    SolicitudSesionesComiteComponent,
   ],
   template: `
     <div class="sb">
@@ -162,6 +164,9 @@ function guardarBusqueda(v: string): void {
                     <div><small>Excepción de capacidad</small><b>{{ s.excepcionUsuario ? 'Sí (' + s.excepcionUsuario + ')' : 'No' }}</b></div>
                   </div>
                   @if (s.excepcionMotivo) { <p class="nota">Motivo de la excepción: {{ s.excepcionMotivo }}</p> }
+
+                  <!-- En qué sesión de comité está la solicitud (GET /sscm/porSolicitud); sin sesión, no pinta nada -->
+                  <app-solicitud-sesiones-comite [idSolicitud]="s.codigo ?? null"></app-solicitud-sesiones-comite>
 
                   <h4>Niveles de aprobación</h4>
                   @if (cargandoEstado()) { <mat-spinner diameter="22"></mat-spinner> }
