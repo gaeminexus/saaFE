@@ -39,6 +39,16 @@
           </mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
+          @if (!contratoActivo()) {
+            <div class="contrato-terminado">
+              <mat-icon>block</mat-icon>
+              <div>
+                <strong>Contrato inactivo</strong>
+                <span>Fecha de terminación: {{ cab.fechaTerminacion ? formatFecha(cab.fechaTerminacion) : '—' }}</span>
+                <span class="motivo">Motivo: {{ cab.motivoTerminacion || '—' }}</span>
+              </div>
+            </div>
+          }
           <div class="montos-vigentes">
             <div class="monto-vigente-item">
               <span class="mv-label"><mat-icon>elderly</mat-icon> Jubilación (vigente)</span>
@@ -55,11 +65,25 @@
               </span>
             </div>
           </div>
+          @if (contratoActivo()) {
+            <div class="acciones-contrato">
+              <button mat-stroked-button color="warn" type="button" (click)="inactivarContrato()" [disabled]="inactivando()">
+                @if (inactivando()) {
+                  <mat-spinner diameter="18"></mat-spinner>
+                } @else {
+                  <mat-icon>block</mat-icon>
+                }
+                Inactivar contrato
+              </button>
+            </div>
+          }
         </mat-card-content>
       </mat-card>
 
       <!-- Firma electrónica del contrato (solo en un contrato existente) -->
-      <app-firma-electronica-contrato [idContrato]="cab.idContrato" [entidad]="entidadReal()" />
+      @if (cab.idContrato) {
+        <app-firma-electronica-contrato [idContrato]="cab.idContrato" [entidad]="entidadReal()" />
+      }
 
       <!-- Historial de vigencias, agrupado por tipo de aporte -->
       @for (grupo of [
@@ -108,7 +132,7 @@
                       <td>
                         @if (esVigente(v)) {
                           <button mat-icon-button color="warn" matTooltip="Anular esta vigencia"
-                                  [disabled]="anulandoIdVigencia() === v.idVigencia"
+                                  [disabled]="!contratoActivo() || anulandoIdVigencia() === v.idVigencia"
                                   (click)="anularVigencia(v)">
                             @if (anulandoIdVigencia() === v.idVigencia) {
                               <mat-spinner diameter="18"></mat-spinner>
@@ -125,7 +149,7 @@
             }
 
             <button mat-stroked-button color="primary" class="btn-nueva-vigencia"
-                    (click)="abrirFormNuevaVigencia(grupo.tipo)">
+                    (click)="abrirFormNuevaVigencia(grupo.tipo)" [disabled]="!contratoActivo()">
               <mat-icon>add</mat-icon> Nueva vigencia de {{ grupo.titulo }}
             </button>
           </mat-card-content>

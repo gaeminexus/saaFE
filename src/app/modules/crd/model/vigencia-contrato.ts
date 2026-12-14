@@ -71,6 +71,18 @@ export interface ContratoPorEntidadDTO {
   porcentajeCesantia: number | null;
   remuneracionUnificada: number | null;
   vigencias: VigenciaDTO[];
+  /** Solo en `GET /cntr/conVigencias/{idContrato}`: terminación de un contrato inactivo. */
+  fechaTerminacion?: string | number[] | null;
+  motivoTerminacion?: string | null;
+}
+
+/** PUT /rest/cntr/{id}/inactivar. */
+export interface InactivarContratoRequest {
+  /** `yyyy-MM-dd`. */
+  fechaTerminacion: string;
+  /** Obligatorio, máximo 2000. */
+  motivo: string;
+  usuario: string;
 }
 
 /** POST /rest/vgcn. */

@@ -43,6 +43,10 @@ import {
   ConfirmDialogComponent,
   ConfirmDialogData,
 } from '../../../../../shared/basics/confirm-dialog/confirm-dialog.component';
+import {
+  InactivarContratoDialogComponent,
+  InactivarContratoDialogResult,
+} from '../../../dialog/contrato/inactivar-contrato-dialog.component';
 
 const TIPOS_APORTE = [
   { id: ID_TIPO_APORTE.JUBILACION, nombre: 'Jubilación' },
@@ -101,6 +105,9 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
   loading = signal<boolean>(false);
   error = signal<string>('');
   cabecera = signal<ContratoPorEntidadDTO | null>(null);
+  /** Contrato ACTIVO (estado 1): solo ahí se puede inactivar, abrir o anular vigencias. */
+  contratoActivo = computed(() => Number(this.cabecera()?.estado) === 1);
+  inactivando = signal(false);
   /** La entidad real (el mock de `cabecera()` trae identificación/razón social de relleno). */
   entidadReal = signal<Entidad | null>(null);
 
@@ -362,6 +369,8 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
   cargarCabecera(): void {
     this.loading.set(true);
     this.error.set('');
+    this.cabecera.set(null);
+    this.mostrarFormNuevaVigencia.set(false);
 
     this.contratoService.getById(this.codigoContrato.toString()).subscribe({
       next: (contrato) => {
@@ -371,7 +380,8 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
           return;
         }
         this.entidadReal.set(contrato.entidad);
-        this.vigenciaContratoService.porEntidad(contrato.entidad.codigo).subscribe({
+        // Por el id de la ruta y en cualquier estado: `porEntidad` solo trae el contrato activo.
+        this.contratoService.conVigencias(this.codigoContrato).subscribe({
           next: (data) => {
             this.loading.set(false);
             if (!data) {
@@ -382,7 +392,7 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
           },
           error: (err) => {
             this.loading.set(false);
-            this.error.set(err?.mensaje || 'No se pudo cargar el contrato');
+            this.error.set(mensajeDeError(err, 'No se pudo cargar el contrato'));
           },
         });
       },
@@ -435,9 +445,62 @@ export class ContratoEditComponent implements OnInit, CanComponentDeactivate {
     return n == null ? '—' : `${n}%`;
   }
 
+  // ══════════════════════ Inactivar contrato ══════════════════════
+
+  inactivarContrato(): void {
+    const cab = this.cabecera();
+    if (!cab?.idContrato || !this.contratoActivo()) return;
+
+    this.dialog
+      .open(InactivarContratoDialogComponent, {
+        data: { idContrato: cab.idContrato, nombreParticipe: this.entidadReal()?.razonSocial || cab.razonSocial || '' },
+        width: '520px',
+        autoFocus: false,
+      })
+      .afterClosed()
+      .subscribe((datos?: InactivarContratoDialogResult) => {
+        if (datos) this.confirmarInactivacion(cab.idContrato, datos);
+      });
+  }
+
+  private confirmarInactivacion(idContrato: number, datos: InactivarContratoDialogResult): void {
+    const fecha = this.funcionesDatosS.formatearFechaParaBackend(datos.fechaTerminacion, TipoFormatoFechaBackend.SOLO_FECHA);
+    if (!fecha) {
+      this.snackBar.open('Seleccione una fecha de terminación válida', 'Cerrar', { duration: 4000 });
+      return;
+    }
+    const confirmacion: ConfirmDialogData = {
+      title: `Inactivar contrato #${idContrato}`,
+      message: `El contrato quedará INACTIVO con fecha de terminación ${this.formatFecha(fecha)} y se cerrarán sus vigencias abiertas a esa fecha. ¿Continuar?`,
+      confirmText: 'Inactivar contrato',
+      cancelText: 'Cancelar',
+      type: 'danger',
+    };
+    this.dialog
+      .open(ConfirmDialogComponent, { data: confirmacion, width: '520px', autoFocus: false })
+      .afterClosed()
+      .subscribe((ok) => {
+        if (!ok) return;
+        const usuario = usuarioSesion();
+        this.inactivando.set(true);
+        this.contratoService.inactivar(idContrato, { fechaTerminacion: fecha, motivo: datos.motivo, usuario }).subscribe({
+          next: () => {
+            this.inactivando.set(false);
+            this.snackBar.open('Contrato inactivado', 'Cerrar', { duration: 4000 });
+            this.cargarCabecera();
+          },
+          error: (err) => {
+            this.inactivando.set(false);
+            this.snackBar.open(mensajeDeError(err, 'No se pudo inactivar el contrato'), 'Cerrar', { duration: 12000 });
+          },
+        });
+      });
+  }
+
   // ══════════════════════ Nueva vigencia ══════════════════════
 
   abrirFormNuevaVigencia(idTipoAporte?: number): void {
+    if (!this.contratoActivo()) return;
     this.formVigencia.reset({
       idTipoAporte: idTipoAporte ?? ID_TIPO_APORTE.JUBILACION,
       fechaInicio: null,

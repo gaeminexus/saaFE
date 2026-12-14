@@ -2,6 +2,7 @@ import { HttpHeaders, HttpClient, HttpErrorResponse } from '@angular/common/http
 import { Injectable } from '@angular/core';
 import { Observable, catchError, of, throwError } from 'rxjs';
 import { Contrato } from '../model/contrato';
+import { ContratoPorEntidadDTO, InactivarContratoRequest } from '../model/vigencia-contrato';
 import { ServiciosCrd } from './ws-crd';
 
 @Injectable({
@@ -31,6 +32,19 @@ export class ContratoService {
     return this.http.get<Contrato>(url).pipe(
       catchError(this.handleError)
     );
+  }
+
+  /**
+   * El contrato con sus vigencias, en CUALQUIER estado (`porEntidad` solo devuelve el activo). Sin `catchError`:
+   * el 404 llega como texto y `mensajeDeError` lo saca del `HttpErrorResponse`.
+   */
+  conVigencias(idContrato: number): Observable<ContratoPorEntidadDTO> {
+    return this.http.get<ContratoPorEntidadDTO>(`${ServiciosCrd.RS_CNTR}/conVigencias/${idContrato}`);
+  }
+
+  /** Inactiva el contrato y cierra sus vigencias abiertas. Errores `{exito:false, error, mensaje}`: mostrar `mensaje`. */
+  inactivar(idContrato: number, datos: InactivarContratoRequest): Observable<Contrato> {
+    return this.http.put<Contrato>(`${ServiciosCrd.RS_CNTR}/${idContrato}/inactivar`, datos, this.httpOptions);
   }
 
   /** POST: add new record */
