@@ -218,6 +218,7 @@ export class PlazoVencidoService {
       fechaCorte: this.fechas.convertirFechaDesdeBackend(raw?.fechaCorte),
       fechaDeclaracion: this.fechas.convertirFechaDesdeBackend(raw?.fechaDeclaracion),
       fechaReverso: this.fechas.convertirFechaDesdeBackend(raw?.fechaReverso),
+      fechaRegularizacion: this.fechas.convertirFechaDesdeBackend(raw?.fechaRegularizacion),
       cuadro: this.convertirCuadro(raw?.cuadro),
       liquidacion: this.convertirLiquidacion(raw?.liquidacion),
     };

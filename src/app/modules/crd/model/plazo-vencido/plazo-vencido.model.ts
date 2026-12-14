@@ -110,6 +110,8 @@ export enum EstadoPlazoVencido {
   DECLARADA = 1,
   LIQUIDADA = 2,
   REVERTIDA = 3,
+  /** La pone el sistema cuando un pago deja el préstamo con 6 cuotas en mora o menos (§8ter). */
+  REGULARIZADA_POR_PAGO = 4,
 }
 
 /** Texto para mostrar en pantalla; nunca el número crudo (§11). */
@@ -117,6 +119,7 @@ export const TEXTO_ESTADO_PLAZO_VENCIDO: Record<EstadoPlazoVencido, string> = {
   [EstadoPlazoVencido.DECLARADA]: 'DECLARADA',
   [EstadoPlazoVencido.LIQUIDADA]: 'LIQUIDADA',
   [EstadoPlazoVencido.REVERTIDA]: 'REVERTIDA',
+  [EstadoPlazoVencido.REGULARIZADA_POR_PAGO]: 'REGULARIZADA POR PAGO',
 };
 
 /** La declaración completa: `/listar` y `/getId/{id}` (§9). */
@@ -141,6 +144,13 @@ export interface DeclaracionPlazoVencido {
   usuarioReverso: string | null;
   fechaReverso: Date | null;
   motivoReverso: string | null;
+  // ---- solo en estado 4 (§8ter) ----
+  fechaRegularizacion?: Date | null;
+  usuarioRegularizacion?: string | null;
+  /** Operación que la regularizó; si fue una carga Petro viene `idCargaRegularizacion`. Los dos nulos: corrección de datos. */
+  idEventoRegularizacion?: number | null;
+  idCargaRegularizacion?: number | null;
+  estadoAntesRegularizacion?: EstadoPlazoVencido | null;
 }
 
 /** Filtros opcionales de `GET /plvn/listar` (§9). */

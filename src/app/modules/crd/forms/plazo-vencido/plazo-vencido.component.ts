@@ -208,6 +208,9 @@ export class PlazoVencidoComponent {
   cargandoEncabezado = signal(false);
 
   declarando = signal(false);
+  /** Rechazo de `declarar` (p. ej. 409 CUOTAS_EN_MORA_INSUFICIENTES, con su lista): queda a la vista, no solo en el snackbar. */
+  errorDeclaracion = signal<string | null>(null);
+  readonly avisoRegularizacion = 'Si un pago deja el préstamo con 6 cuotas en mora o menos, la declaración se cierra sola como regularizada por pago.';
   resultadoDeclaracion = signal<ResultadoDeclaracionPlazoVencido[] | null>(null);
 
   filasSeleccionadas = computed(() => {
@@ -292,6 +295,7 @@ export class PlazoVencidoComponent {
 
     this.consultandoCandidatos.set(true);
     this.errorCandidatos.set(null);
+    this.errorDeclaracion.set(null);
     this.resultadoDeclaracion.set(null);
     this.seleccionados.set(new Set());
     this.memorandos.set(new Map());
@@ -460,6 +464,7 @@ export class PlazoVencidoComponent {
     }));
 
     this.declarando.set(true);
+    this.errorDeclaracion.set(null);
     this.servicio
       .declarar({
         fechaCorte: fecha,
@@ -485,6 +490,7 @@ export class PlazoVencidoComponent {
         },
         error: (e: Error) => {
           this.declarando.set(false);
+          this.errorDeclaracion.set(e.message);
           this.mostrarError(e.message);
         },
       });
@@ -493,6 +499,8 @@ export class PlazoVencidoComponent {
   // ========================= Pestaña 2: Por liquidar =========================
 
   filasPorLiquidar = signal<FilaPorLiquidar[]>([]);
+  /** Memorando de la última declaración liquidada en esta sesión, para el aviso de cierre automático. */
+  liquidadaReciente = signal<string | null>(null);
   cargandoPorLiquidar = signal(false);
   errorPorLiquidar = signal<string | null>(null);
 
@@ -522,6 +530,7 @@ export class PlazoVencidoComponent {
     this.servicio.liquidar(fila.declaracion.idDeclaracion, { fechaCorte: fecha, usuario: usuarioSesion() }).subscribe({
       next: (declaracionLiquidada) => {
         fila.liquidando = false;
+        this.liquidadaReciente.set(declaracionLiquidada.numeroMemorando);
         this.snackBar.open(
           `Declaración ${declaracionLiquidada.numeroMemorando} liquidada. Ya puede descargar la liquidación desde Historial.`,
           'Cerrar',
@@ -604,6 +613,8 @@ export class PlazoVencidoComponent {
     const set = this.seleccionadosHistorial();
     return this.historialFiltrado().some((d) => set.has(d.idDeclaracion));
   });
+
+  hayLiquidadasVisibles = computed(() => this.historialFiltrado().some((d) => d.estado === EstadoPlazoVencido.LIQUIDADA));
 
   excedeMaximoDescargaMasiva = computed(() => this.seleccionadosHistorial().size > this.maximoDescargaMasiva);
 
@@ -755,6 +766,19 @@ export class PlazoVencidoComponent {
   /** Revertir solo aparece en DECLARADA o LIQUIDADA (§7, §11). */
   puedeRevertir(d: DeclaracionPlazoVencido): boolean {
     return d.estado === EstadoPlazoVencido.DECLARADA || d.estado === EstadoPlazoVencido.LIQUIDADA;
+  }
+
+  /** En REGULARIZADA la liquidación solo se ofrece si llegó a liquidarse (tiene fecha de corte de liquidación). */
+  tieneLiquidacion(d: DeclaracionPlazoVencido): boolean {
+    if (d.estado === EstadoPlazoVencido.REGULARIZADA_POR_PAGO) return !!d.liquidacion?.fechaCorte;
+    return !!d.liquidacion;
+  }
+
+  /** «Evento N», «Carga Petro N» o, sin ninguno, «Corrección de datos» (§8ter). */
+  origenRegularizacion(d: DeclaracionPlazoVencido): string {
+    if (d.idEventoRegularizacion != null) return `Evento ${d.idEventoRegularizacion}`;
+    if (d.idCargaRegularizacion != null) return `Carga Petro ${d.idCargaRegularizacion}`;
+    return 'Corrección de datos';
   }
 
   /** «Recalcular liquidación» solo sobre una declaración LIQUIDADA (§6bis). */

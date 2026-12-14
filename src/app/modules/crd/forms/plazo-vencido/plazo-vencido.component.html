@@ -56,6 +56,10 @@
           <div class="pv-aviso error"><mat-icon>error_outline</mat-icon><span>{{ error }}</span></div>
         }
 
+        @if (errorDeclaracion(); as error) {
+          <div class="pv-aviso error"><mat-icon>error_outline</mat-icon><span class="pv-mensaje-largo">{{ error }}</span></div>
+        }
+
         @if (resultadoDeclaracion(); as resultado) {
           <div class="pv-resultado">
             <div class="pv-aviso ok">
@@ -276,6 +280,13 @@
           <div class="pv-aviso error"><mat-icon>error_outline</mat-icon><span>{{ error }}</span></div>
         }
 
+        @if (liquidadaReciente(); as memorando) {
+          <div class="pv-aviso alerta">
+            <mat-icon>info</mat-icon>
+            <span>{{ memorando }} liquidada. {{ avisoRegularizacion }}</span>
+          </div>
+        }
+
         @if (cargandoPorLiquidar()) {
           <div class="pv-cargando"><mat-spinner diameter="32"></mat-spinner></div>
         } @else if (!filasPorLiquidar().length) {
@@ -341,6 +352,7 @@
               <mat-option [value]="EstadoPlazoVencido.DECLARADA">Declarada</mat-option>
               <mat-option [value]="EstadoPlazoVencido.LIQUIDADA">Liquidada</mat-option>
               <mat-option [value]="EstadoPlazoVencido.REVERTIDA">Revertida</mat-option>
+              <mat-option [value]="EstadoPlazoVencido.REGULARIZADA_POR_PAGO">Regularizada por pago</mat-option>
             </mat-select>
           </mat-form-field>
           <mat-form-field appearance="outline">
@@ -420,6 +432,10 @@
             }
           </div>
 
+          @if (hayLiquidadasVisibles()) {
+            <div class="pv-aviso alerta"><mat-icon>info</mat-icon><span>Declaraciones liquidadas: {{ avisoRegularizacion }}</span></div>
+          }
+
           @if (!historialFiltrado().length) {
             <p class="pv-vacio">Ninguna declaración coincide con los filtros. Pruebe limpiarlos.</p>
           } @else {
@@ -456,9 +472,15 @@
                     <td>
                       <span class="pv-estado" [class.pv-estado-declarada]="d.estado === EstadoPlazoVencido.DECLARADA"
                             [class.pv-estado-liquidada]="d.estado === EstadoPlazoVencido.LIQUIDADA"
-                            [class.pv-estado-revertida]="d.estado === EstadoPlazoVencido.REVERTIDA">
+                            [class.pv-estado-revertida]="d.estado === EstadoPlazoVencido.REVERTIDA"
+                            [class.pv-estado-regularizada]="d.estado === EstadoPlazoVencido.REGULARIZADA_POR_PAGO">
                         {{ textoEstado[d.estado] }}
                       </span>
+                      @if (d.estado === EstadoPlazoVencido.REGULARIZADA_POR_PAGO) {
+                        <div class="pv-regularizacion" [matTooltip]="d.usuarioRegularizacion ? 'Usuario: ' + d.usuarioRegularizacion : ''">
+                          {{ formatFecha(d.fechaRegularizacion ?? null) }} · {{ origenRegularizacion(d) }}
+                        </div>
+                      }
                     </td>
                     <td>{{ formatMoneda(d.cuadro.totalPorCobrar) }}</td>
                     <td class="pv-acciones-doc">
@@ -468,7 +490,7 @@
                       <button mat-stroked-button matTooltip="Memorando Word" (click)="descargarMemorando(d.idDeclaracion, d.numeroMemorando, 'DOCX')">
                         <mat-icon>description</mat-icon>
                       </button>
-                      @if (d.liquidacion) {
+                      @if (tieneLiquidacion(d)) {
                         <button mat-stroked-button matTooltip="Liquidación PDF" (click)="descargarLiquidacion(d.idDeclaracion, d.numeroMemorando, 'PDF')">
                           <mat-icon>picture_as_pdf</mat-icon> Liq.
                         </button>
@@ -487,7 +509,7 @@
                           <mat-icon>calculate</mat-icon> Recalcular liquidación
                         </button>
                       }
-                      @if (d.liquidacion) {
+                      @if (tieneLiquidacion(d)) {
                         <button mat-stroked-button (click)="verVersiones(d)">
                           <mat-icon>history</mat-icon> Versiones
                         </button>
