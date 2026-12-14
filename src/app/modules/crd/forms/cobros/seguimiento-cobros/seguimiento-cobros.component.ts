@@ -108,10 +108,24 @@ export class SeguimientoCobrosComponent implements AfterViewInit, AfterViewCheck
       return (
         (f.participe ?? '').toLowerCase().includes(texto) ||
         (f.identificacion ?? '').toLowerCase().includes(texto) ||
-        (f.referencia ?? '').toLowerCase().includes(texto)
+        (f.referencia ?? '').toLowerCase().includes(texto) ||
+        this.coincideValor(f.valor, texto)
       );
     });
   });
+
+  /**
+   * Búsqueda por valor: solo si el texto (sin «$» ni espacios) son dígitos, puntos y comas. Se compara contra el valor
+   * con 2 decimales (punto o coma) y con separador de miles (el de la tabla, 5,686.74, y el ecuatoriano, 5.686,74).
+   */
+  private coincideValor(valor: number | null | undefined, texto: string): boolean {
+    const buscado = texto.replace(/[$\s]/g, '');
+    if (valor == null || !/^[\d.,]*\d[\d.,]*$/.test(buscado)) return false;
+    const fijo = Number(valor).toFixed(2);
+    const tabla = Number(valor).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const ecuatoriano = tabla.replace(/[.,]/g, (c) => (c === ',' ? '.' : ','));
+    return [fijo, fijo.replace('.', ','), tabla, ecuatoriano].some((forma) => forma.includes(buscado));
+  }
 
   /** Total, suma y conteo por estado — sobre TODO el mes cargado, no sobre el filtro (para que las tarjetas no se muevan al clicarlas). */
   resumen = computed(() => {

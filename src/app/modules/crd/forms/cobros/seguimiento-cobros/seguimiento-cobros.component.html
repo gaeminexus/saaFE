@@ -65,8 +65,8 @@
     <!-- Filtros -->
     <div class="filtros">
       <mat-form-field appearance="outline" class="filtro-texto">
-        <mat-label>Buscar por partícipe, identificación o referencia</mat-label>
-        <input matInput [ngModel]="filtroTexto()" (ngModelChange)="filtroTexto.set($event)" placeholder="Ej.: Pérez, 1712345678, TRF-889210" />
+        <mat-label>Buscar por partícipe, identificación, referencia o valor</mat-label>
+        <input matInput [ngModel]="filtroTexto()" (ngModelChange)="filtroTexto.set($event)" placeholder="Ej.: Pérez, 1712345678, TRF-889210, 5,686.74" />
       </mat-form-field>
       <mat-form-field appearance="outline" class="filtro-tipo">
         <mat-label>Tipo de operación</mat-label>
