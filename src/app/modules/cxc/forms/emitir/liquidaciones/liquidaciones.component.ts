@@ -19,6 +19,7 @@ import { JasperReportesService } from '../../../../../shared/services/jasper-rep
 import { FileService } from '../../../../../shared/services/file.service';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { avisoComprobanteEnviado } from '../comprobante-enviado.util';
+import { ConfirmDialogComponent } from '../../../../../shared/basics/confirm-dialog/confirm-dialog.component';
 import { criteriosDocumentoEmitido } from '../../../../../shared/utils/criterios-documento-emitido.util';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
@@ -61,10 +62,32 @@ const LIQUIDACION_COMPRA = '03';
 const FECHA_CAMBIO_IVA = new Date('2024-04-01');
 const SIN_UTILIZACION_DEL_SISTEMA_FINANCIERO = '01';
 const EFECTIVO = '1';
-/** Rubro CXC de estadoEmision (mismo ciclo que Factura): 0/6 no válidos, 1 ingresada, 3 firmada, 4 enviada, 5 autorizada. */
-const ESTADO_EMISION_AUTORIZADA = 5;
-/** Estado (no estadoEmision) del documento: 1 activo, 0 inactivo/anulado. */
+/*
+ * Lo que graba LiquidacionCompraServiceImpl (saaBE) en CBR.LQCS, paso a paso:
+ *
+ *   paso                                   ESTADO  ESTADOEMISION
+ *   ingresada                                 1          1
+ *   firmada                                   3          1
+ *   enviada (o el SRI aún no resuelve)        4          1
+ *   autorizada                                5          1
+ *   no autorizada                             6          2
+ *   anulada                                   0          3
+ *
+ * El avance ante el SRI está en ESTADO. ESTADOEMISION vale 1 desde que se crea, así que por sí solo
+ * NO dice que la liquidación esté autorizada.
+ */
 const ESTADO_ANULADO = 0;
+const ESTADO_AUTORIZADA = 5;
+const ESTADO_EMISION_VIGENTE = 1;
+const ESTADO_EMISION_NO_AUTORIZADA = 2;
+const ESTADO_EMISION_ANULADA = 3;
+const ETIQUETAS_ESTADO: Record<number, string> = {
+  1: 'Ingresada',
+  3: 'Firmada',
+  4: 'Enviada',
+  5: 'Autorizada',
+  6: 'No autorizada',
+};
 
 @Component({
   selector: 'app-liquidaciones',
@@ -149,18 +172,19 @@ export class LiquidacionesComponent implements OnInit {
   // ── Filtros del listado (ítem 2.4 del lote 2 — no tenía ninguno) ──
   // Default: mes actual por fecha, para no traer la tabla entera en un ingreso sin filtrar.
   filtroCliente = '';
-  filtroEstadoEmision: number | '' = '';
+  filtroEstadoSri = '';
   fechaDesdeFiltroControl = new UntypedFormControl(this.primerDiaMesActual());
   fechaHastaFiltroControl = new UntypedFormControl(this.ultimoDiaMesActual());
   private _rawFechaDesdeFiltro = '';
   private _rawFechaHastaFiltro = '';
-  readonly estadoEmisionOpciones = [
-    { value: 1, label: 'Ingresada' },
-    { value: 3, label: 'Firmada' },
-    { value: 4, label: 'Enviada' },
-    { value: 5, label: 'Autorizada' },
-    { value: 6, label: 'No autorizada' },
-    { value: 0, label: 'Anulada' },
+  /** Cada opción dice por qué columna se busca: la anulada por ESTADOEMISION y el resto por ESTADO. */
+  readonly estadoSriOpciones = [
+    { value: 'INGRESADA',     label: 'Ingresada',     campo: 'estado',        codigo: 1 },
+    { value: 'FIRMADA',       label: 'Firmada',       campo: 'estado',        codigo: 3 },
+    { value: 'ENVIADA',       label: 'Enviada',       campo: 'estado',        codigo: 4 },
+    { value: 'AUTORIZADA',    label: 'Autorizada',    campo: 'estado',        codigo: ESTADO_AUTORIZADA },
+    { value: 'NO_AUTORIZADA', label: 'No autorizada', campo: 'estado',        codigo: 6 },
+    { value: 'ANULADA',       label: 'Anulada',       campo: 'estadoEmision', codigo: ESTADO_EMISION_ANULADA },
   ];
 
   registroId: number | null = null;
@@ -251,16 +275,22 @@ export class LiquidacionesComponent implements OnInit {
    */
   cargarRegistros(): void {
     this.cargando.set(true);
+    const porEstado = this.estadoSriOpciones.find((o) => o.value === this.filtroEstadoSri);
     const criterios = criteriosDocumentoEmitido(
       {
         textoCliente: this.filtroCliente,
         fechaDesde: this.fechaDesdeFiltroControl.value,
         fechaHasta: this.fechaHastaFiltroControl.value,
-        estadoEmision: this.filtroEstadoEmision !== '' ? Number(this.filtroEstadoEmision) : null,
+        estadoEmision: porEstado?.campo === 'estadoEmision' ? porEstado.codigo : null,
       },
       'titular',
       true,
     );
+    if (porEstado?.campo === 'estado') {
+      const criterio = new DatosBusqueda();
+      criterio.asignaUnCampoSinTrunc(TipoDatos.LONG, 'estado', String(porEstado.codigo), TipoComandosBusqueda.IGUAL);
+      criterios.push(criterio);
+    }
 
     this.service.selectByCriteria(criterios).subscribe({
       next: (data) => {
@@ -269,9 +299,15 @@ export class LiquidacionesComponent implements OnInit {
         this.dataSourceRegistros.data = registros;
         this.cargando.set(false);
       },
-      error: () => {
-        this.mostrarError('No se pudieron cargar las liquidaciones');
+      error: (err) => {
+        // Sin esto quedaban en pantalla las filas de la búsqueda anterior, bajo el filtro nuevo.
+        this.registros.set([]);
+        this.dataSourceRegistros.data = [];
         this.cargando.set(false);
+        // El backend contesta 500 cuando la búsqueda no encuentra filas: eso no es un error.
+        if (!/no devolvi[oó] ning[uú]n registro/i.test(mensajeDeError(err, ''))) {
+          this.mostrarError('No se pudieron cargar las liquidaciones');
+        }
       },
     });
   }
@@ -282,7 +318,7 @@ export class LiquidacionesComponent implements OnInit {
 
   limpiarFiltrosListado(): void {
     this.filtroCliente = '';
-    this.filtroEstadoEmision = '';
+    this.filtroEstadoSri = '';
     this.fechaDesdeFiltroControl.setValue(this.primerDiaMesActual(), { emitEvent: false });
     this.fechaHastaFiltroControl.setValue(this.ultimoDiaMesActual(), { emitEvent: false });
     const desdeTexto = this.funcionesDatosS.formatoFecha(this.fechaDesdeFiltroControl.value, FuncionesDatosService.SOLO_FECHA) || '';
@@ -370,11 +406,11 @@ export class LiquidacionesComponent implements OnInit {
       proveedor: this.displayPersona(r.titular || null),
       total: Number(r.total || 0),
       estado: this.estadoLabel(r.estado),
-      estadoEmision: this.estadoEmisionLabel(r.estadoEmision),
+      estadoSri: this.estadoSriLabel(r),
     }));
 
     const headers = ['ID', 'Fecha', 'Número', 'Proveedor', 'Total', 'Estado', 'Estado SRI'];
-    const keys = ['id', 'fecha', 'numero', 'proveedor', 'total', 'estado', 'estadoEmision'];
+    const keys = ['id', 'fecha', 'numero', 'proveedor', 'total', 'estado', 'estadoSri'];
     const fecha = new Date().toISOString().slice(0, 10);
     this.exportService.exportToCSV(flat, `liquidaciones_${fecha}`, headers, keys);
   }
@@ -741,7 +777,10 @@ export class LiquidacionesComponent implements OnInit {
           this.asientoEmitido.set({ idAsiento: resultado.idAsiento ?? null });
           this.registroId = resultado.idLiquidacion || this.registroId;
 
-          if (resultado.etapa === 'COMPLETADO_CON_PENDIENTES') {
+          if (resultado.exito === false) {
+            // Llega con 200 cuando el SRI la recibió pero falló la consulta de autorización: grabada, no autorizada.
+            this.mostrarError(resultado.mensaje || 'La liquidación quedó grabada, pero no está autorizada por el SRI.');
+          } else if (resultado.etapa === 'COMPLETADO_CON_PENDIENTES') {
             this.mostrarAdvertencia(resultado.mensaje || 'Liquidación autorizada, pero quedaron etapas pendientes. Revise las advertencias.');
           } else {
             this.mostrarExito(resultado.mensaje || 'Liquidación autorizada correctamente');
@@ -799,25 +838,53 @@ export class LiquidacionesComponent implements OnInit {
     return mensajeDeError(valorCrudo, fallback);
   }
 
+  /** Misma regla que el backend: con número asignado el comprobante no se borra, se anula. */
+  tieneNumero(registro: LiquidacionEmitir): boolean {
+    return !!String(registro.numero ?? '').trim();
+  }
+
   eliminar(registro: LiquidacionEmitir): void {
     if (!registro.id) {
       return;
     }
+    if (this.tieneNumero(registro)) {
+      this.mostrarError('Tiene número asignado: anúlela');
+      return;
+    }
 
-    this.service.delete(registro.id).subscribe({
-      next: () => {
-        this.mostrarExito('Liquidación eliminada');
-        this.cargarRegistros();
-      },
-      error: () => this.mostrarError('No se pudo eliminar la liquidación'),
-    });
+    this.dialog
+      .open(ConfirmDialogComponent, {
+        data: {
+          title: 'Eliminar liquidación',
+          message: `Se eliminará la liquidación con id ${registro.id}, que no tiene número asignado. Esta acción no se puede deshacer.`,
+          confirmText: 'Eliminar',
+          type: 'danger',
+        },
+      })
+      .afterClosed()
+      .subscribe((confirmado) => {
+        if (confirmado !== true) return;
+        this.service.delete(registro.id).subscribe({
+          next: () => {
+            this.mostrarExito('Liquidación eliminada');
+            this.cargarRegistros();
+          },
+          error: (err) => this.mostrarError(mensajeDeError(err, 'No se pudo eliminar la liquidación')),
+        });
+      });
   }
 
   // ═══ ACCIONES SOBRE LA LIQUIDACIÓN ACTUAL (ya emitida) ═════════════════
 
-  puedeCrearDocumentoCxp(): boolean {
+  /** Autorizada por el SRI y no anulada: ESTADO 5 con ESTADOEMISION 1. */
+  private documentoAutorizado(): boolean {
     const doc = this.documentoActual();
-    return !!doc?.id && Number(doc.estadoEmision) === ESTADO_EMISION_AUTORIZADA && !doc.documentoCxp;
+    return !!doc?.id && Number(doc.estado) === ESTADO_AUTORIZADA && Number(doc.estadoEmision) === ESTADO_EMISION_VIGENTE;
+  }
+
+  /** El backend no valida el estado al crear el documento CXP: esta condición es la que lo impide. */
+  puedeCrearDocumentoCxp(): boolean {
+    return this.documentoAutorizado() && !this.documentoActual()?.documentoCxp;
   }
 
   puedeAnular(): boolean {
@@ -826,8 +893,7 @@ export class LiquidacionesComponent implements OnInit {
   }
 
   puedeEmitirRetencion(): boolean {
-    const doc = this.documentoActual();
-    return !!doc?.id && Number(doc.estadoEmision) === ESTADO_EMISION_AUTORIZADA;
+    return this.documentoAutorizado();
   }
 
   readonly tooltipSriAnulado = 'Documento anulado: no se consulta al SRI';
@@ -886,7 +952,7 @@ export class LiquidacionesComponent implements OnInit {
 
   crearDocumentoCxp(): void {
     const id = this.documentoActual()?.id;
-    if (!id) return;
+    if (!id || !this.puedeCrearDocumentoCxp()) return;
     this.procesandoAccion.set(true);
     this.service.crearDocumentoCxp(id)
       .pipe(finalize(() => this.procesandoAccion.set(false)))
@@ -1098,20 +1164,18 @@ export class LiquidacionesComponent implements OnInit {
   }
 
   estadoLabel(estado: number | null | undefined): string {
-    return Number(estado) === 1 ? 'Activo' : 'Inactivo';
+    if (estado == null) return '—';
+    return Number(estado) === ESTADO_ANULADO ? 'Inactivo' : 'Activo';
   }
 
-  /** Mismo ciclo de estados SRI que Factura (ver estado-cuenta-titular.service.ts en TSR). */
-  estadoEmisionLabel(estadoEmision: number | null | undefined): string {
-    switch (Number(estadoEmision)) {
-      case 1: return 'Ingresada';
-      case 3: return 'Firmada';
-      case 4: return 'Enviada';
-      case 5: return 'Autorizada';
-      case 6: return 'No autorizada';
-      case 0: return 'Anulada';
-      default: return estadoEmision != null ? `Estado ${estadoEmision}` : '—';
-    }
+  estadoSriLabel(doc: { estado?: number | null; estadoEmision?: number | null } | null | undefined): string {
+    if (!doc) return '—';
+    const estado = doc.estado == null ? null : Number(doc.estado);
+    const emision = doc.estadoEmision == null ? null : Number(doc.estadoEmision);
+    if (emision === ESTADO_EMISION_ANULADA || estado === ESTADO_ANULADO) return 'Anulada';
+    if (emision === ESTADO_EMISION_NO_AUTORIZADA) return 'No autorizada';
+    if (estado === null) return '—';
+    return ETIQUETAS_ESTADO[estado] ?? `Estado ${estado}`;
   }
 
   private cargarSesion(): void {

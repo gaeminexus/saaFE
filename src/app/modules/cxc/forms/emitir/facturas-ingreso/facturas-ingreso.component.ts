@@ -731,8 +731,14 @@ export class FacturasIngresoComponent implements OnInit {
     this.guardando.set(true);
     this.facturaService.procesarCompleta(requestBody).subscribe({
       next: (resp) => {
-        this.deshabilitado = true;
         this.guardando.set(false);
+        const cuerpo = resp as any;
+        if (cuerpo?.exito === false) {
+          this.emisionBloqueada.set(avisoComprobanteEnviado(cuerpo, 'idFactura'));
+          this.mostrarError(this.emisionBloqueada() ?? (cuerpo.mensaje || 'La factura no fue autorizada por el SRI.'));
+          return;
+        }
+        this.deshabilitado = true;
         this.mostrarExito('Factura autorizada correctamente');
         this.asientoEmitido.set({ idAsiento: (resp as any)?.idAsiento ?? null, numeroAlterno: (resp as any)?.asiento });
 
