@@ -474,7 +474,7 @@ export class ReporteMayorAnaliticoComponent implements OnInit, OnDestroy {
   }
 
   estadoLabel(estado: number): string {
-    const map: Record<number, string> = { 1: 'Activo', 2: 'Anulado', 3: 'Preliminar', 4: 'Incompleto' };
+    const map: Record<number, string> = { 1: 'Activo', 2: 'Anulado', 3: 'Reversado', 4: 'Incompleto' };
     return map[estado] ?? String(estado);
   }
 }
