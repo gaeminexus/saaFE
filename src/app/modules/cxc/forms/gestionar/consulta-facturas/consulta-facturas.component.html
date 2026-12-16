@@ -176,10 +176,12 @@
         <mat-icon>cancel</mat-icon>
         <span>Anular</span>
       </button>
-      <button mat-menu-item (click)="autorizar(row)" [disabled]="!puedeAutorizar(row)">
-        <mat-icon>task</mat-icon>
-        <span>Autorizar</span>
-      </button>
+      <span style="display: block" [matTooltip]="tooltipSriAnulado" [matTooltipDisabled]="!estaAnulada(row)">
+        <button mat-menu-item (click)="autorizar(row)" [disabled]="!puedeAutorizar(row) || estaAnulada(row)" [style.pointer-events]="estaAnulada(row) ? 'none' : null">
+          <mat-icon>task</mat-icon>
+          <span>Autorizar</span>
+        </button>
+      </span>
       <button mat-menu-item (click)="reenviarMail(row)" [disabled]="!puedeEmitida(row)">
         <mat-icon>forward_to_inbox</mat-icon>
         <span>Reenviar mail</span>

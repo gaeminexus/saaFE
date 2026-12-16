@@ -819,9 +819,18 @@ export class LiquidacionesComponent implements OnInit {
     return !!doc?.id && Number(doc.estadoEmision) === ESTADO_EMISION_AUTORIZADA;
   }
 
+  readonly tooltipSriAnulado = 'Documento anulado: no se consulta al SRI';
+
+  /** Protección mientras el backend no lo valide: consultar o reintentar sobre una anulada la vuelve a dejar autorizada. */
+  documentoAnulado(): boolean {
+    const doc = this.documentoActual();
+    return !!doc && (Number(doc.estadoEmision) === 3 || (doc.estado != null && Number(doc.estado) === ESTADO_ANULADO));
+  }
+
   reintentarAutorizacion(): void {
     const id = this.documentoActual()?.id;
     if (!id) return;
+    if (this.documentoAnulado()) { this.mostrarError(this.tooltipSriAnulado); return; }
     this.procesandoAccion.set(true);
     this.service.reintentarAutorizacion(id)
       .pipe(finalize(() => this.procesandoAccion.set(false)))
@@ -834,6 +843,7 @@ export class LiquidacionesComponent implements OnInit {
   consultarEstadoSri(): void {
     const id = this.documentoActual()?.id;
     if (!id) return;
+    if (this.documentoAnulado()) { this.mostrarError(this.tooltipSriAnulado); return; }
     this.procesandoAccion.set(true);
     this.service.consultarYActualizarEstado(id)
       .pipe(finalize(() => this.procesandoAccion.set(false)))

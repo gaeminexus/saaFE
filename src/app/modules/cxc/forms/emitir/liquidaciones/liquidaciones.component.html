@@ -322,14 +322,18 @@
             <mat-icon>download</mat-icon>
             Descargar RIDE/XML
           </button>
-          <button mat-stroked-button type="button" [disabled]="procesandoAccion()" (click)="reintentarAutorizacion()">
-            <mat-icon>autorenew</mat-icon>
-            Reintentar autorización
-          </button>
-          <button mat-stroked-button type="button" [disabled]="procesandoAccion()" (click)="consultarEstadoSri()">
-            <mat-icon>sync</mat-icon>
-            Consultar estado SRI
-          </button>
+          <span style="display: inline-flex" [matTooltip]="tooltipSriAnulado" [matTooltipDisabled]="!documentoAnulado()">
+            <button mat-stroked-button type="button" [disabled]="procesandoAccion() || documentoAnulado()" [style.pointer-events]="documentoAnulado() ? 'none' : null" (click)="reintentarAutorizacion()">
+              <mat-icon>autorenew</mat-icon>
+              Reintentar autorización
+            </button>
+          </span>
+          <span style="display: inline-flex" [matTooltip]="tooltipSriAnulado" [matTooltipDisabled]="!documentoAnulado()">
+            <button mat-stroked-button type="button" [disabled]="procesandoAccion() || documentoAnulado()" [style.pointer-events]="documentoAnulado() ? 'none' : null" (click)="consultarEstadoSri()">
+              <mat-icon>sync</mat-icon>
+              Consultar estado SRI
+            </button>
+          </span>
           <button mat-stroked-button type="button" [disabled]="procesandoAccion()" (click)="reenviarEmail()">
             <mat-icon>email</mat-icon>
             Reenviar email

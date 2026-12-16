@@ -272,7 +272,18 @@ export class ConsultaFacturasComponent implements OnInit {
     );
   }
 
+  readonly tooltipSriAnulado = 'Documento anulado: no se consulta al SRI';
+
+  /** Protección mientras el backend no lo valide: reintentar la autorización de una anulada la vuelve a dejar autorizada. */
+  estaAnulada(row: FacturaEmitir): boolean {
+    return Number(row.estadoEmision) === 3 || (row.estado != null && Number(row.estado) === 0);
+  }
+
   autorizar(row: FacturaEmitir): void {
+    if (this.estaAnulada(row)) {
+      this.mostrarInfo(this.tooltipSriAnulado);
+      return;
+    }
     if (!this.puedeAutorizar(row)) {
       this.mostrarInfo('Solo se puede autorizar facturas en estado pendiente');
       return;

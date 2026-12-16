@@ -380,6 +380,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
   // ─── Acciones por fila ──────────────────────────────────────────────────
 
   autorizar(row: DocumentoElectronico): void {
+    if (this.estaAnulada(row)) { this.mostrarInfo(this.tooltipSriAnulado); return; }
     if (!this.puedeAutorizar(row)) {
       this.mostrarInfo('Solo se puede autorizar documentos en estado pendiente');
       return;
@@ -510,6 +511,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
 
   /** Busca NCs relacionadas con la factura. Si existen, abre advertencia y retorna Observable<boolean>. */
   consultarYActualizarEstado(row: DocumentoElectronico): void {
+    if (this.estaAnulada(row)) { this.mostrarInfo(this.tooltipSriAnulado); return; }
     if (!row.autorizacion) {
       this.mostrarInfo('Este documento no tiene clave de acceso disponible');
       return;
@@ -604,6 +606,17 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
    */
   soloConsulta(row: DocumentoElectronico): boolean {
     return row.tipo === 'RETENCION_V1';
+  }
+
+  readonly tooltipSriAnulado = 'Documento anulado: no se consulta al SRI';
+
+  /**
+   * Protección mientras el backend no lo valide: sus `consultarYActualizarEstado` y
+   * `reintentarAutorizacion` solo miran `estado = 5`, y un anulado (`estado = 0`) al que el SRI
+   * le responda AUTORIZADO vuelve a quedar autorizado.
+   */
+  estaAnulada(row: DocumentoElectronico): boolean {
+    return row.anulada || row.estadoElectronico === 0;
   }
 
   detalleAnulacion(row: DocumentoElectronico): string {
