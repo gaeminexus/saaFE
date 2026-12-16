@@ -14,6 +14,15 @@ export interface AnularDocumentoCompraDialogData {
    * formulario simple; solo un array no vacío pide la confirmación de cascada.
    */
   movimientos: MovimientoRelacionado[] | null;
+  /** Qué más pasa al anular este tipo de documento. Se muestra destacado, arriba de todo. */
+  aviso?: string;
+  /**
+   * Texto de un 409 que ofrece `anularEnCascada=true`. Pide la casilla de cascada aunque no se haya
+   * podido traer la lista de movimientos; sin lista, se muestra este texto.
+   */
+  detalleCascada?: string;
+  /** Motivo que el usuario ya escribió antes de llegar a este diálogo. */
+  motivoInicial?: string;
 }
 
 export interface AnularDocumentoCompraDialogResult {
@@ -41,7 +50,9 @@ export class AnularDocumentoCompraDialogComponent {
   constructor(
     private ref: MatDialogRef<AnularDocumentoCompraDialogComponent, AnularDocumentoCompraDialogResult | null>,
     @Inject(MAT_DIALOG_DATA) public data: AnularDocumentoCompraDialogData,
-  ) {}
+  ) {
+    this.motivo = data.motivoInicial ?? '';
+  }
 
   get movimientos(): MovimientoRelacionado[] {
     return this.data.movimientos ?? [];
@@ -49,6 +60,10 @@ export class AnularDocumentoCompraDialogComponent {
 
   get hayMovimientos(): boolean {
     return this.movimientos.length > 0;
+  }
+
+  get pideCascada(): boolean {
+    return this.hayMovimientos || !!this.data.detalleCascada;
   }
 
   get totalMovimientos(): number {
@@ -71,14 +86,14 @@ export class AnularDocumentoCompraDialogComponent {
 
   get puedeAceptar(): boolean {
     if (!this.motivo.trim()) return false;
-    return !this.hayMovimientos || this.aceptaCascada;
+    return !this.pideCascada || this.aceptaCascada;
   }
 
   aceptar(): void {
     if (!this.puedeAceptar) return;
     this.ref.close({
       motivo: this.motivo.trim(),
-      anularEnCascada: this.hayMovimientos && this.aceptaCascada,
+      anularEnCascada: this.pideCascada && this.aceptaCascada,
     });
   }
 

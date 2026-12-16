@@ -509,7 +509,7 @@
                     <button mat-stroked-button color="warn" (click)="revertir(d)" [disabled]="procesando()" matTooltip="Revertir registro">
                       <mat-icon>undo</mat-icon> Revertir
                     </button>
-                    <button mat-stroked-button (click)="anularContabilidad(d)" [disabled]="procesando()" matTooltip="Anular solo el asiento contable — la factura queda intacta">
+                    <button mat-stroked-button (click)="anularContabilidad(d)" [disabled]="procesando()" matTooltip="Anula solo el asiento contable. El documento NO se anula: sigue vigente.">
                       <mat-icon>remove_circle_outline</mat-icon> Anular contabilidad
                     </button>
                     @if (puedeGestionarReembolsos(d)) {
@@ -533,6 +533,156 @@
               <tr class="mat-row" *matNoDataRow>
                 <td class="mat-cell empty-row" [attr.colspan]="columnas.length">
                   <mat-icon>check_circle</mat-icon> No hay documentos procesados en este período.
+                </td>
+              </tr>
+            </table>
+          </div>
+        }
+      </mat-tab>
+
+      <!-- TAB 3: ANULADOS (7) Y NO ACEPTADOS (8) -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <mat-icon class="tab-icon">block</mat-icon>
+          Anulados y no aceptados
+          <span class="tab-badge tab-badge--off">{{ dsAnulados.data.length }}</span>
+          @if (anuladosConVivo().length > 0) {
+            <mat-icon class="tab-alerta" matTooltip="Hay documentos anulados cuyo comprobante sigue vivo">warning</mat-icon>
+          }
+        </ng-template>
+
+        <div class="toolbar">
+          <button mat-icon-button color="primary" (click)="cargar()" [disabled]="cargando()" matTooltip="Actualizar">
+            <mat-icon>refresh</mat-icon>
+          </button>
+          @if (procesando()) { <mat-spinner diameter="24"></mat-spinner> }
+        </div>
+
+        @if (cargando()) {
+          <div class="loading-container"><mat-spinner></mat-spinner></div>
+        } @else {
+          @if (errorAnuladosConVivo()) {
+            <div class="aviso-vivos aviso-vivos--error">
+              <mat-icon>error_outline</mat-icon>
+              <span>{{ errorAnuladosConVivo() }}</span>
+            </div>
+          }
+          @if (vivosDeOtrosPeriodos(); as otros) {
+            @if (otros.length > 0) {
+              <div class="aviso-vivos">
+                <mat-icon>warning</mat-icon>
+                <div class="aviso-vivos-cuerpo">
+                  <strong>{{ otros.length }} documento(s) anulado(s) de otros períodos todavía tienen el comprobante vivo:</strong>
+                  @for (v of otros; track v.idDocumentoCxp) {
+                    <div class="aviso-vivos-fila">
+                      <span class="font-mono">{{ v.serieComprobante }}</span>
+                      <span class="badge badge-comprobante-vivo">{{ etiquetaVivo(v) }}</span>
+                      @if (v.observacion) {
+                        <span class="observacion-text" [matTooltip]="v.observacion">
+                          {{ v.observacion | slice:0:60 }}{{ v.observacion.length > 60 ? '…' : '' }}
+                        </span>
+                      }
+                      <button mat-stroked-button color="warn" (click)="completarAnulacion(v)" [disabled]="procesando()">
+                        <mat-icon>block</mat-icon> Completar anulación
+                      </button>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          }
+          <div class="resumen-bar">
+            <span class="resumen-total">{{ dsAnulados.data.length }} documento(s) anulado(s) o no aceptado(s)</span>
+          </div>
+          <div class="table-wrapper">
+            <table mat-table [dataSource]="dsAnulados" class="tabla-docs">
+
+              <ng-container matColumnDef="id">
+                <th mat-header-cell *matHeaderCellDef>#</th>
+                <td mat-cell *matCellDef="let d">{{ d.id }}</td>
+              </ng-container>
+              <ng-container matColumnDef="tipoComprobante">
+                <th mat-header-cell *matHeaderCellDef>Tipo</th>
+                <td mat-cell *matCellDef="let d">
+                  <span class="tipo-badge">{{ decodeHtml(d.tipoComprobante) }}</span>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="reembolso">
+                <th mat-header-cell *matHeaderCellDef>Reemb.</th>
+                <td mat-cell *matCellDef="let d" class="reembolso-cell">
+                  <mat-checkbox [checked]="d.esReembolso === 1" [disabled]="true"></mat-checkbox>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="rucEmisor">
+                <th mat-header-cell *matHeaderCellDef>RUC</th>
+                <td mat-cell *matCellDef="let d" class="font-mono">{{ d.rucEmisor }}</td>
+              </ng-container>
+              <ng-container matColumnDef="razonSocialEmisor">
+                <th mat-header-cell *matHeaderCellDef>Proveedor</th>
+                <td mat-cell *matCellDef="let d">{{ decodeHtml(d.razonSocialEmisor) }}</td>
+              </ng-container>
+              <ng-container matColumnDef="serieComprobante">
+                <th mat-header-cell *matHeaderCellDef>Serie</th>
+                <td mat-cell *matCellDef="let d" class="font-mono">{{ d.serieComprobante }}</td>
+              </ng-container>
+              <ng-container matColumnDef="claveAcceso">
+                <th mat-header-cell *matHeaderCellDef>Clave de Acceso</th>
+                <td mat-cell *matCellDef="let d" class="font-mono clave-cell" [matTooltip]="d.claveAcceso">
+                  {{ d.claveAcceso ? (d.claveAcceso | slice:0:20) + '…' : '—' }}
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="fechaEmision">
+                <th mat-header-cell *matHeaderCellDef>F. Emisión</th>
+                <td mat-cell *matCellDef="let d">{{ toDate(d.fechaEmision) | date:'dd/MM/yyyy' }}</td>
+              </ng-container>
+              <ng-container matColumnDef="valorSinImpuestos">
+                <th mat-header-cell *matHeaderCellDef>Subtotal</th>
+                <td mat-cell *matCellDef="let d" class="text-right">{{ d.valorSinImpuestos | number:'1.2-2' }}</td>
+              </ng-container>
+              <ng-container matColumnDef="iva">
+                <th mat-header-cell *matHeaderCellDef>IVA</th>
+                <td mat-cell *matCellDef="let d" class="text-right">{{ d.iva | number:'1.2-2' }}</td>
+              </ng-container>
+              <ng-container matColumnDef="importeTotal">
+                <th mat-header-cell *matHeaderCellDef>Total</th>
+                <td mat-cell *matCellDef="let d" class="text-right total-col">{{ d.importeTotal | number:'1.2-2' }}</td>
+              </ng-container>
+              <ng-container matColumnDef="estadoDocumento">
+                <th mat-header-cell *matHeaderCellDef>Estado</th>
+                <td mat-cell *matCellDef="let d">
+                  <span class="badge" [ngClass]="estadoColor(d.estadoDocumento)">{{ estadoLabel(d.estadoDocumento) }}</span>
+                  @if (comprobanteVivoDe(d); as vivo) {
+                    <span class="badge badge-comprobante-vivo">{{ etiquetaVivo(vivo) }}</span>
+                  }
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="motivo">
+                <th mat-header-cell *matHeaderCellDef>Motivo</th>
+                <td mat-cell *matCellDef="let d">
+                  @if (motivoCierre(d); as motivo) {
+                    <span class="observacion-text" [matTooltip]="motivo">
+                      {{ motivo | slice:0:60 }}{{ motivo.length > 60 ? '…' : '' }}
+                    </span>
+                  }
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="acciones">
+                <th mat-header-cell *matHeaderCellDef>Acciones</th>
+                <td mat-cell *matCellDef="let d">
+                  @if (comprobanteVivoDe(d); as vivo) {
+                    <button mat-stroked-button color="warn" (click)="completarAnulacion(vivo)" [disabled]="procesando()">
+                      <mat-icon>block</mat-icon> Completar anulación
+                    </button>
+                  }
+                </td>
+              </ng-container>
+
+              <tr mat-header-row *matHeaderRowDef="columnasAnulados; sticky: true"></tr>
+              <tr mat-row *matRowDef="let row; columns: columnasAnulados;"></tr>
+              <tr class="mat-row" *matNoDataRow>
+                <td class="mat-cell empty-row" [attr.colspan]="columnasAnulados.length">
+                  <mat-icon>block</mat-icon> No hay documentos anulados ni no aceptados en este período.
                 </td>
               </tr>
             </table>

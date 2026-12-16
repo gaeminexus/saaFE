@@ -71,6 +71,31 @@ export interface DocumentoCxp {
   fechaDescargaSri?: string;
 }
 
+/** Respuesta de POST /carga-documentos/anularDocumento/{id}. */
+export interface RespuestaAnularDocumento {
+  exito: boolean;
+  idDocumentoCxp: number;
+  estadoDocumento: number;
+  /** true: ya estaba anulado y sin comprobante vivo. */
+  sinCambios: boolean;
+  /** No viene si detrás no había un comprobante vivo. */
+  comprobanteAnulado?: { tipo: string; id: number; numero: string };
+  /** Solo viene cuando hubo cascada. */
+  movimientosReversados?: number;
+  mensaje: string;
+}
+
+/** Item de GET /carga-documentos/anuladosConComprobanteVivo: DCXP en 7 cuyo comprobante sigue vivo. */
+export interface AnuladoConComprobanteVivo {
+  idDocumentoCxp: number;
+  idEmpresa: number;
+  serieComprobante: string;
+  tipoTablaDestino: string;
+  idComprobante: number;
+  numero: string | null;
+  observacion: string | null;
+}
+
 /** Respuesta de POST /dcxp/noAceptar (lote #21). */
 export interface RespuestaNoAceptar {
   exito: boolean;

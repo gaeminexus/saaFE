@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { AfterViewChecked, AfterViewInit, Component, ElementRef, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule, ReactiveFormsModule, UntypedFormControl } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -84,6 +85,7 @@ export class ConsultaDocumentosComponent implements OnInit, AfterViewInit, After
   @ViewChild(MatPaginator) paginator?: MatPaginator;
 
   private snackBar = inject(MatSnackBar);
+  private route = inject(ActivatedRoute);
   private funcionesDatosS = inject(FuncionesDatosService);
   private dialog = inject(MatDialog);
   private permisosService = inject(PermisosService);
@@ -168,6 +170,27 @@ export class ConsultaDocumentosComponent implements OnInit, AfterViewInit, After
   ngOnInit(): void {
     this.cargarPreferenciaPanelFiltros();
     this.cargar();
+    this.abrirDocumentoDeLaUrl();
+  }
+
+  /**
+   * `?documento=<id de DCXP>`: llega desde Gestión de documentos («Ir a anular la factura»). Se pide
+   * por id porque la lista solo trae los REGISTRADO(3), y un comprobante con la contabilidad anulada
+   * está en 2.
+   */
+  private abrirDocumentoDeLaUrl(): void {
+    const id = Number(this.route.snapshot.queryParamMap.get('documento'));
+    if (!Number.isInteger(id) || id <= 0) return;
+    this.cargaDocumentosService.getDocumento(id).subscribe({
+      next: (doc) => {
+        if (!doc?.idDocumentoBD) {
+          this.snackBar.open('El documento no tiene un comprobante registrado', 'Cerrar', { duration: 6000 });
+          return;
+        }
+        this.verDetalle(doc);
+      },
+      error: (err: any) => this.snackBar.open(mensajeDeError(err, 'No se pudo abrir el documento'), 'Cerrar', { duration: 6000 }),
+    });
   }
 
   ngAfterViewInit(): void {
@@ -582,7 +605,14 @@ export class ConsultaDocumentosComponent implements OnInit, AfterViewInit, After
         this.dialog.open(AnularDocumentoCompraDialogComponent, {
           width: '560px',
           disableClose: true,
-          data: { tipoLabel: this.tipoTablaLabel(tipo), numero: this.numeroDocumento(), movimientos },
+          data: {
+            tipoLabel: this.tipoTablaLabel(tipo),
+            numero: this.numeroDocumento(),
+            movimientos,
+            aviso: tipo === 'FACTURA_COMPRA'
+              ? 'La factura deja de salir por pagar y su documento en la bandeja queda anulado (definitivo).'
+              : undefined,
+          },
         }).afterClosed().subscribe((result: AnularDocumentoCompraDialogResult | null) => {
           if (!result) return;
           this.ejecutarAnulacion(tipo, id, result);
@@ -624,7 +654,13 @@ export class ConsultaDocumentosComponent implements OnInit, AfterViewInit, After
           this.snackBar.open(resp.mensaje || 'No se pudo anular el documento', 'Cerrar', { duration: 6000 });
           return;
         }
-        this.snackBar.open(resp.mensaje || 'Documento anulado correctamente', 'Cerrar', { duration: 5000 });
+        const anuladosEnBandeja = resp.documentosCxpAnulados ?? [];
+        this.snackBar.open(resp.mensaje || 'Documento anulado correctamente', 'Cerrar', { duration: anuladosEnBandeja.length ? 9000 : 5000 });
+        // Dejaron de estar REGISTRADOS: salen de la lista sin recargarla (cargar() cerraría la selección).
+        if (anuladosEnBandeja.length) {
+          this.todosDocumentos = this.todosDocumentos.filter((d) => !anuladosEnBandeja.includes(d.id));
+          this.aplicarFiltros();
+        }
         // Recarga el detalle para reflejar estadoEmision y los campos de auditoría nuevos.
         if (this.docSeleccionado) this.verDetalle(this.docSeleccionado);
       },
@@ -634,7 +670,8 @@ export class ConsultaDocumentosComponent implements OnInit, AfterViewInit, After
         // la consulta previa) — mismo mensaje que ya trae el backend, con más tiempo en pantalla.
         this.snackBar.open(
           mensajeDeError(err, 'No se pudo anular el documento'),
-          'Cerrar', { duration: err.status === 409 ? 10000 : 6000, panelClass: err.status === 409 ? ['snackbar-error'] : [] },
+          // El 409 explica qué hay que resolver antes (movimientos, pagos programados): queda hasta que lo cierren.
+          'Cerrar', { duration: err.status === 409 ? 0 : 6000, panelClass: err.status === 409 ? ['snackbar-error'] : [] },
         );
       },
     });
@@ -855,7 +892,7 @@ export class ConsultaDocumentosComponent implements OnInit, AfterViewInit, After
   }
 
   estadoDocumentoLabel(estado: number | null | undefined): string {
-    const map: Record<number, string> = { 1: 'Leído', 2: 'XML cargado', 3: 'Registrado', 4: 'Error', 5: 'Con novedad', 6: 'Revertido' };
+    const map: Record<number, string> = { 1: 'Leído', 2: 'XML cargado', 3: 'Registrado', 4: 'Error', 5: 'Con novedad', 6: 'Revertido', 7: 'Anulado', 8: 'No aceptada' };
     return map[Number(estado)] || (estado != null ? `Estado ${estado}` : '');
   }
 

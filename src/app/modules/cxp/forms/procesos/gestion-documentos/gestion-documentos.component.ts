@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule, UntypedFormControl } from '@angular/forms';
+import { Router } from '@angular/router';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -9,7 +10,7 @@ import { MatCheckboxChange } from '@angular/material/checkbox';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableDataSource } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
-import { Subscription, catchError, of, switchMap, timer } from 'rxjs';
+import { Observable, Subscription, catchError, map, of, switchMap, timer } from 'rxjs';
 import { MaterialFormModule } from '../../../../../shared/modules/material-form.module';
 import { MotivoDialogComponent, MotivoDialogData } from '../../../../../shared/components/motivo-dialog/motivo-dialog.component';
 import { TitularSelectorDialogComponent } from '../../../../../shared/components/titular-selector-dialog/titular-selector-dialog.component';
@@ -21,7 +22,15 @@ import { Periodo } from '../../../../cnt/model/periodo';
 import { PeriodoService } from '../../../../cnt/service/periodo.service';
 import { Titular } from '../../../../tsr/model/titular';
 import { CargaArchivoTxt } from '../../../model/carga-archivo-txt';
-import { AccionNovedad, DocumentoCxp } from '../../../model/documento-cxp';
+import { AccionNovedad, AnuladoConComprobanteVivo, DocumentoCxp } from '../../../model/documento-cxp';
+import { MovimientoRelacionadoCompra } from '../../../model/anulacion-documento-compra';
+import { FacturaCompraService } from '../../../service/factura-compra.service';
+import { NotaCreditoCompraService } from '../../../service/nota-credito-compra.service';
+import { NotaDebitoCompraService } from '../../../service/nota-debito-compra.service';
+import {
+  AnularDocumentoCompraDialogComponent,
+  AnularDocumentoCompraDialogResult,
+} from '../dialogs/anular-documento-compra-dialog/anular-documento-compra-dialog.component';
 import { BLOQUEANTE_TIPO_LABELS, ErrorBloqueante } from '../../../model/error-bloqueante';
 import { ProgresoLote } from '../../../model/progreso-lote';
 import { CargaArchivoTxtService } from '../../../service/carga-archivo-txt.service';
@@ -32,6 +41,15 @@ import { CentroCostoDialogComponent, CentroCostoDialogResult } from '../../../..
 import { RegistrarDocumentoDialogComponent, RegistrarDocumentoDialogResult } from '../dialogs/registrar-documento-dialog/registrar-documento-dialog.component';
 import { AvisoDocumentoDialogComponent } from '../dialogs/aviso-documento-dialog/aviso-documento-dialog.component';
 import { RecontabilizarComoDialogComponent, RecontabilizarComoResult } from '../dialogs/recontabilizar-como-dialog/recontabilizar-como-dialog.component';
+import {
+  AnularConAvisoDialogComponent,
+  AnularConAvisoDialogData,
+  AnularConAvisoDialogResult,
+  avisoAnularContabilidad,
+  avisoAnularDocumentoBandeja,
+  avisoCompletarAnulacion,
+  etiquetaComprobanteVivo,
+} from '../dialogs/anular-con-aviso-dialog/anular-con-aviso-dialog.component';
 import { SubirXmlDialogComponent, SubirXmlDialogResult } from '../dialogs/subir-xml-dialog/subir-xml-dialog.component';
 import { ReembolsosFacturaComponent } from '../reembolsos-factura/reembolsos-factura.component';
 import { PermisosService } from '../../../../../shared/services/permisos.service';
@@ -40,8 +58,21 @@ import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { idUsuarioSesion, MENSAJE_SIN_USUARIO_SESION } from '../../../../../shared/utils/usuario-sesion.util';
 import { ImprimirAsientoService } from '../../../../../shared/services/imprimir-asiento.service';
 
-// Estados que aún no están registrados en BD (pendientes de proceso)
-const ESTADOS_PENDIENTES = [1, 2, 4, 5, 6];
+// ANULADO (7) y NO ACEPTADA (8): no están registrados, pero tampoco queda nada por procesar.
+const ESTADOS_ANULADO_O_NO_ACEPTADO: readonly number[] = [7, 8];
+
+// Pendientes = 1, 2, 4, 5 y 6. Va por exclusión para que un estado nulo o nuevo siga a la vista
+// en vez de no caer en ninguna pestaña.
+const esPendiente = (estado: number): boolean =>
+  estado !== 3 && !ESTADOS_ANULADO_O_NO_ACEPTADO.includes(estado);
+
+/** Lo que hace falta para anular un documento de la bandeja, venga de la grilla o de «Completar anulación». */
+interface ObjetivoAnulacion {
+  idDocumentoCxp: number;
+  serie: string;
+  tipoTablaDestino: string;
+  idComprobante: number | null;
+}
 
 // ─── Dialog: errores de validación al cargar un XML ─────────────────────────
 const CAMPO_LABELS: Record<string, string> = {
@@ -284,7 +315,7 @@ export class RegistroBloqueantesDialogComponent {
   template: `
     <h2 mat-dialog-title class="er-titulo">
       <mat-icon class="er-titulo-icon">error_outline</mat-icon>
-      Error al registrar el documento
+      {{ data.titulo || 'Error al registrar el documento' }}
     </h2>
     <mat-dialog-content class="er-content">
       <div class="er-cuerpo">
@@ -346,7 +377,7 @@ export class RegistroBloqueantesDialogComponent {
   `],
 })
 export class ErrorRegistroDialogComponent {
-  data: { mensaje: string; detalle?: string } = inject(MAT_DIALOG_DATA);
+  data: { mensaje: string; detalle?: string; titulo?: string } = inject(MAT_DIALOG_DATA);
 }
 
 // ─── Dialog: documentos de reembolso de una factura ───────────────────
@@ -406,6 +437,10 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
   private processService = inject(CargaDocumentosService);
   private cargaTxtService = inject(CargaArchivoTxtService);
   private dialog = inject(MatDialog);
+  private router = inject(Router);
+  private facturaCompraService = inject(FacturaCompraService);
+  private notaCreditoService = inject(NotaCreditoCompraService);
+  private notaDebitoService = inject(NotaDebitoCompraService);
   private permisosService = inject(PermisosService);
   private imprimirAsientoS = inject(ImprimirAsientoService);
   private funcionesDatos = inject(FuncionesDatosService);
@@ -436,9 +471,16 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
   // Datos
   rawDatos: DocumentoCxp[] = [];          // todos los estados (para totales)
   todosDocumentos: DocumentoCxp[] = [];   // todos los estados (para tabla)
-  dsDocumentos   = new MatTableDataSource<DocumentoCxp>([]);   // pendientes (≠ 3)
+  dsDocumentos   = new MatTableDataSource<DocumentoCxp>([]);   // pendientes (1, 2, 4, 5, 6)
   dsRegistrados  = new MatTableDataSource<DocumentoCxp>([]);   // procesados (= 3)
+  dsAnulados     = new MatTableDataSource<DocumentoCxp>([]);   // anulados (7) y no aceptados (8)
   columnas = ['id', 'tipoComprobante', 'reembolso', 'rucEmisor', 'razonSocialEmisor', 'serieComprobante', 'claveAcceso', 'fechaEmision', 'valorSinImpuestos', 'iva', 'importeTotal', 'estadoDocumento', 'novedad', 'acciones'];
+  columnasAnulados = ['id', 'tipoComprobante', 'reembolso', 'rucEmisor', 'razonSocialEmisor', 'serieComprobante', 'claveAcceso', 'fechaEmision', 'valorSinImpuestos', 'iva', 'importeTotal', 'estadoDocumento', 'motivo', 'acciones'];
+
+  // Documentos en ANULADO cuyo comprobante sigue vivo, de la empresa actual y de cualquier período.
+  anuladosConVivo = signal<AnuladoConComprobanteVivo[]>([]);
+  errorAnuladosConVivo = signal('');
+  private vivosPorId = computed(() => new Map(this.anuladosConVivo().map((v) => [v.idDocumentoCxp, v])));
 
   // Totales (calculados sobre el conjunto filtrado por texto/fecha, antes del filtro de estado)
   totalesRegistrados = signal({ subtotal: 0, iva: 0, total: 0, count: 0 });
@@ -516,6 +558,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
   seleccionarPeriodo(idPeriodo: number | null): void {
     this.periodoSeleccionado.set(idPeriodo);
     this.dsDocumentos.data = [];
+    this.dsAnulados.data = [];
     this.rawDatos = [];
     this.todosDocumentos = [];
     this.limpiarEstadoLote();
@@ -734,16 +777,17 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
   /**
    * Mismos criterios que los contadores de §6.3, para que el chip y la grilla digan lo mismo.
    *
-   * Los cinco primeros reparten SOLO por estadoDocumento: así son disjuntos y suman total por
-   * construcción. Mirar pathXml rompía el cierre, porque revertirDocumento deja estado 6 sin
-   * limpiarlo y ese documento no caía en ningún chip (§11 decisión 11).
-   * fueraVentana es la excepción declarada: subconjunto de sinXml, no una categoría aparte.
+   * Los cinco primeros reparten SOLO por estadoDocumento: así son disjuntos y suman el total de la
+   * carga menos anulados (7) y no aceptados (8). Mirar pathXml rompía el cierre, porque
+   * revertirDocumento deja estado 6 sin limpiarlo y ese documento no caía en ningún chip
+   * (§11 decisión 11).
+   * fueraVentana es la excepción declarada: no es una categoría aparte y no mira el estado.
    */
   private cumpleFiltroLote(d: DocumentoCxp, filtro: FiltroLote): boolean {
     const estado = d.estadoDocumento;
     switch (filtro) {
-      // Cajón de pendientes de procesar (se rotula "Pendientes"): incluye los revertidos.
-      case 'sinXml':            return estado == null || (estado !== 2 && estado !== 3 && estado !== 4);
+      // Cajón de pendientes de procesar (se rotula "Pendientes"): incluye los revertidos, no los anulados ni los no aceptados.
+      case 'sinXml':            return estado == null || (esPendiente(estado) && estado !== 2 && estado !== 4);
       case 'conXml':            return estado === 2 && !d.observacion;
       case 'requierenAtencion': return estado === 2 && !!d.observacion;
       case 'registrados':       return estado === 3;
@@ -775,6 +819,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
     const idPeriodo = this.periodoSeleccionado();
     if (!idPeriodo) return;
     this.cargando.set(true);
+    this.cargarAnuladosConComprobanteVivo();
     // Cargamos TODOS los estados para calcular totales correctamente
     const criterios: DatosBusqueda[] = [];
     const dbEmpresa = new DatosBusqueda();
@@ -792,6 +837,34 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       },
       error: () => { this.mostrarError('No se pudo cargar los documentos'); this.cargando.set(false); },
     });
+  }
+
+  private cargarAnuladosConComprobanteVivo(): void {
+    this.processService.anuladosConComprobanteVivo().subscribe({
+      next: (lista) => {
+        this.errorAnuladosConVivo.set('');
+        this.anuladosConVivo.set((lista || []).filter((v) => Number(v.idEmpresa) === Number(this.idEmpresa)));
+      },
+      error: (err) => {
+        this.anuladosConVivo.set([]);
+        this.errorAnuladosConVivo.set('No se pudo comprobar si hay documentos anulados con el comprobante vivo: '
+          + mensajeDeError(err, 'el servidor no respondió'));
+      },
+    });
+  }
+
+  comprobanteVivoDe(doc: DocumentoCxp): AnuladoConComprobanteVivo | undefined {
+    return this.vivosPorId().get(doc.id);
+  }
+
+  /** Los que no tienen fila en el período abierto: sin esta lista no habría desde dónde completarlos. */
+  vivosDeOtrosPeriodos(): AnuladoConComprobanteVivo[] {
+    const delPeriodo = new Set(this.rawDatos.map((d) => d.id));
+    return this.anuladosConVivo().filter((v) => !delPeriodo.has(v.idDocumentoCxp));
+  }
+
+  etiquetaVivo(v: AnuladoConComprobanteVivo): string {
+    return etiquetaComprobanteVivo(v.tipoTablaDestino);
   }
 
   setFiltroEstado(estado: number | null): void {
@@ -842,8 +915,8 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
     // 2. Calcular totales antes del filtro de estado (registrados vs pendientes)
     this.calcularTotales(filtradosTodos);
 
-    // 3. Aplicar filtro de estado para la tabla de pendientes (≠ 3)
-    let paraPendientes = filtradosTodos.filter(d => d.estadoDocumento !== 3);
+    // 3. Aplicar filtro de estado para la tabla de pendientes
+    let paraPendientes = filtradosTodos.filter(d => esPendiente(d.estadoDocumento));
     const estado = this.filtroEstado();
     if (estado !== null) {
       paraPendientes = estado === 5
@@ -851,10 +924,11 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
         : paraPendientes.filter(d => d.estadoDocumento === estado);
     }
 
-    // 4. Tabla de procesados (= 3), aplica solo filtros de texto/fecha
+    // 4. Tablas de procesados (= 3) y de anulados/no aceptados, aplican solo filtros de texto/fecha
     let paraRegistrados = filtradosTodos.filter(d => d.estadoDocumento === 3);
+    let paraAnulados = filtradosTodos.filter(d => ESTADOS_ANULADO_O_NO_ACEPTADO.includes(d.estadoDocumento));
 
-    // 5. Chip de contador del lote: acota AMBAS tablas y, si hay progreso, se limita a los
+    // 5. Chip de contador del lote: acota TODAS las tablas y, si hay progreso, se limita a los
     //    documentos de la carga seleccionada para que el número del chip cuadre con la grilla.
     const chip = this.filtroLote();
     if (chip !== null) {
@@ -862,10 +936,12 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       const cumple = (d: DocumentoCxp) => this.cumpleFiltroLote(d, chip) && (!idsCarga || idsCarga.has(d.id));
       paraPendientes  = paraPendientes.filter(cumple);
       paraRegistrados = paraRegistrados.filter(cumple);
+      paraAnulados    = paraAnulados.filter(cumple);
     }
 
     this.dsDocumentos.data  = paraPendientes;
     this.dsRegistrados.data = paraRegistrados;
+    this.dsAnulados.data    = paraAnulados;
   }
 
   private calcularTotales(docs: DocumentoCxp[]): void {
@@ -879,7 +955,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       { subtotal: 0, iva: 0, total: 0, count: 0 }
     );
     this.totalesRegistrados.set(sum(docs.filter(d => d.estadoDocumento === 3)));
-    this.totalesPendientes .set(sum(docs.filter(d => d.estadoDocumento !== 3)));
+    this.totalesPendientes .set(sum(docs.filter(d => esPendiente(d.estadoDocumento))));
   }
 
   // ─── BUSCAR TITULAR PROVEEDOR ───────────────────────────
@@ -1146,30 +1222,138 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
   anularDocumento(doc: DocumentoCxp): void {
     const idUsuario = this.idUsuario;
     if (idUsuario == null) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
-    const data: MotivoDialogData = {
-      titulo: `Anular ${doc.serieComprobante}`,
-      advertencia: 'Use esta opción solo si el emisor anuló el comprobante ante el SRI. Es definitivo.',
-      textoConfirmar: 'Anular documento',
+    const objetivo: ObjetivoAnulacion = {
+      idDocumentoCxp: doc.id,
+      serie: doc.serieComprobante,
+      tipoTablaDestino: doc.tipoTablaDestino,
+      idComprobante: doc.idDocumentoBD ?? null,
     };
+    // Con un comprobante detrás se anula también él: otro aviso y un permiso más.
+    const aviso = avisoAnularDocumentoBandeja(doc);
+    if (aviso) {
+      this.conPermisoDeAnularComprobante(() =>
+        this.confirmarConAviso(aviso, (motivo) => this.enviarAnulacionDocumento(objetivo, motivo, idUsuario)));
+      return;
+    }
     this.permisosService.ejecutarSiPermitido(
       Permisos.CXP_MOTIVO,
       () => {
+        const data: MotivoDialogData = {
+          titulo: `Anular ${doc.serieComprobante}`,
+          advertencia: 'Use esta opción solo si el emisor anuló el comprobante ante el SRI. Es definitivo.',
+          textoConfirmar: 'Anular documento',
+        };
         this.dialog.open(MotivoDialogComponent, { width: '520px', data }).afterClosed().subscribe((motivo: string | null) => {
-          if (!motivo) return;
-          this.procesando.set(true);
-          this.processService.anularDocumento(doc.id, { motivo, idUsuario: idUsuario }).subscribe({
-            next: (resp) => {
-              this.procesando.set(false);
-              this.mostrarExito(resp?.mensaje || 'Documento anulado');
-              this.cargar();
-            },
-            error: (err) => {
-              this.procesando.set(false);
-              this.mostrarErrorDialog('No se pudo anular el documento', mensajeDeError(err, 'No se pudo anular el documento'));
-            },
-          });
+          if (motivo) this.enviarAnulacionDocumento(objetivo, motivo, idUsuario);
         });
       },
+      (mensaje) => this.mostrarError(mensaje.toUpperCase()),
+    );
+  }
+
+  /** Anula el comprobante que sigue vivo detrás de un documento que ya está en ANULADO. */
+  completarAnulacion(vivo: AnuladoConComprobanteVivo): void {
+    const idUsuario = this.idUsuario;
+    if (idUsuario == null) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
+    const objetivo: ObjetivoAnulacion = {
+      idDocumentoCxp: vivo.idDocumentoCxp,
+      serie: vivo.serieComprobante,
+      tipoTablaDestino: vivo.tipoTablaDestino,
+      idComprobante: vivo.idComprobante,
+    };
+    this.conPermisoDeAnularComprobante(() =>
+      this.confirmarConAviso(avisoCompletarAnulacion(vivo), (motivo) => this.enviarAnulacionDocumento(objetivo, motivo, idUsuario)));
+  }
+
+  /** El backend no valida permisos acá: anular un comprobante exige los dos, igual que en Consulta. */
+  private conPermisoDeAnularComprobante(accion: () => void): void {
+    const denegar = (mensaje: string) => this.mostrarError(mensaje.toUpperCase());
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CXP_MOTIVO,
+      () => this.permisosService.ejecutarSiPermitido(Permisos.CXP_ANULAR_DOCUMENTO_DE_COMPRA, accion, denegar),
+      denegar,
+    );
+  }
+
+  private enviarAnulacionDocumento(objetivo: ObjetivoAnulacion, motivo: string, idUsuario: number, anularEnCascada = false): void {
+    this.procesando.set(true);
+    this.processService.anularDocumento(objetivo.idDocumentoCxp, { motivo, idUsuario, anularEnCascada }).subscribe({
+      next: (resp) => {
+        this.procesando.set(false);
+        let mensaje = resp?.mensaje || 'Documento anulado';
+        if (resp?.movimientosReversados) mensaje += ` Movimientos reversados: ${resp.movimientosReversados}.`;
+        if (resp?.comprobanteAnulado || resp?.movimientosReversados) {
+          this.snackBar.open(mensaje, 'Cerrar', { duration: 12000, panelClass: ['snack-success'] });
+        } else {
+          this.mostrarExito(mensaje);
+        }
+        this.cargar();
+      },
+      error: (err) => {
+        this.procesando.set(false);
+        const texto = mensajeDeError(err, 'No se pudo anular el documento');
+        // Solo se ofrece la cascada si el propio 409 la ofrece: un pago programado vigente, por ejemplo, no.
+        if (!anularEnCascada && err?.httpStatus === 409 && texto.includes('anularEnCascada=true')) {
+          this.ofrecerCascada(objetivo, motivo, idUsuario, texto);
+          return;
+        }
+        this.mostrarErrorDialog(texto, undefined, 'No se pudo anular el documento');
+      },
+    });
+  }
+
+  /** Mismo diálogo que en Consulta de documentos: la lista de movimientos y la casilla de cascada. */
+  private ofrecerCascada(objetivo: ObjetivoAnulacion, motivo: string, idUsuario: number, texto: string): void {
+    this.procesando.set(true);
+    this.movimientosDe(objetivo).subscribe((movimientos) => {
+      this.procesando.set(false);
+      this.dialog.open(AnularDocumentoCompraDialogComponent, {
+        width: '560px',
+        maxWidth: '95vw',
+        disableClose: true,
+        data: {
+          tipoLabel: 'documento',
+          numero: objetivo.serie,
+          movimientos,
+          detalleCascada: texto,
+          motivoInicial: motivo,
+          aviso: 'Se anulan el documento de la bandeja y su comprobante registrado. Es definitivo.',
+        },
+      }).afterClosed().subscribe((r: AnularDocumentoCompraDialogResult | null) => {
+        if (r?.anularEnCascada) this.enviarAnulacionDocumento(objetivo, r.motivo, idUsuario, true);
+      });
+    });
+  }
+
+  /** Si no se pueden traer, el diálogo muestra el texto del 409, que ya los enumera. */
+  private movimientosDe(objetivo: ObjetivoAnulacion): Observable<MovimientoRelacionadoCompra[]> {
+    const servicios: Record<string, { movimientosRelacionados(id: number): Observable<MovimientoRelacionadoCompra[]> }> = {
+      FACTURA_COMPRA: this.facturaCompraService,
+      NOTA_CREDITO_COMPRA: this.notaCreditoService,
+      NOTA_DEBITO_COMPRA: this.notaDebitoService,
+    };
+    const servicio = servicios[objetivo.tipoTablaDestino];
+    if (!servicio || !objetivo.idComprobante) return of([]);
+    return servicio.movimientosRelacionados(objetivo.idComprobante).pipe(
+      map((lista) => lista || []),
+      catchError(() => of([])),
+    );
+  }
+
+  private confirmarConAviso(data: AnularConAvisoDialogData, alConfirmar: (motivo: string) => void, docParaIr?: DocumentoCxp): void {
+    this.dialog.open(AnularConAvisoDialogComponent, { width: '560px', maxWidth: '95vw', data })
+      .afterClosed()
+      .subscribe((r: AnularConAvisoDialogResult | null | undefined) => {
+        if (r?.accion === 'CONFIRMAR') alConfirmar(r.motivo);
+        else if (r?.accion === 'IR_A_ANULAR' && docParaIr) this.irAAnularComprobante(docParaIr);
+      });
+  }
+
+  /** Abre el comprobante en Consulta de documentos, que es donde está su botón Anular. */
+  private irAAnularComprobante(doc: DocumentoCxp): void {
+    this.permisosService.ejecutarSiPermitido(
+      Permisos.CXP_CONSULTA_DOCUMENTOS,
+      () => this.router.navigate(['/menucuentaxpagar/procesos/consulta-documentos'], { queryParams: { documento: doc.id } }),
       (mensaje) => this.mostrarError(mensaje.toUpperCase()),
     );
   }
@@ -1181,17 +1365,10 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
   anularContabilidad(doc: DocumentoCxp): void {
     const idUsuario = this.idUsuario;
     if (idUsuario == null) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
-    const data: MotivoDialogData = {
-      titulo: `Anular contabilidad de ${doc.serieComprobante}`,
-      advertencia: 'Se elimina el asiento contable del documento; la factura queda intacta. '
-        + 'El documento vuelve a XML_CARGADO y podrá regenerar el asiento con Recontabilizar.',
-      textoConfirmar: 'Anular contabilidad',
-    };
     this.permisosService.ejecutarSiPermitido(
       Permisos.CXP_MOTIVO,
       () => {
-        this.dialog.open(MotivoDialogComponent, { width: '520px', data }).afterClosed().subscribe((motivo: string | null) => {
-          if (!motivo) return;
+        this.confirmarConAviso(avisoAnularContabilidad(doc), (motivo) => {
           this.procesando.set(true);
           this.processService.anularContabilidad(doc.id, { motivo, idUsuario: idUsuario }).subscribe({
             next: (resp) => {
@@ -1206,7 +1383,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
               this.mostrarErrorDialog('No se pudo anular la contabilidad', this.extraerMensajeError(err));
             },
           });
-        });
+        }, doc);
       },
       (mensaje) => this.mostrarError(mensaje.toUpperCase()),
     );
@@ -1236,8 +1413,8 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
       error: (err) => {
         this.procesando.set(false);
         // Si falla, el documento queda en XML_CARGADO (no vuelve solo a REGISTRADO_BD) — el
-        // mensaje del servidor ya lo explica, no hay que agregar nada.
-        this.mostrarErrorDialog('No se pudo recontabilizar', this.extraerMensajeError(err));
+        // mensaje del servidor ya lo explica (incluido FACTURA_ANULADA), no hay que agregar nada.
+        this.mostrarErrorDialog(mensajeDeError(err, 'No se pudo recontabilizar'), undefined, 'No se pudo recontabilizar');
       },
     });
   }
@@ -1270,7 +1447,7 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
               },
               error: (err) => {
                 this.procesando.set(false);
-                this.mostrarErrorDialog('No se pudo recontabilizar', this.extraerMensajeError(err));
+                this.mostrarErrorDialog(mensajeDeError(err, 'No se pudo recontabilizar'), undefined, 'No se pudo recontabilizar');
                 this.cargar();
               },
             });
@@ -1439,13 +1616,19 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
   // ─── HELPERS ────────────────────────────────────────────
 
   estadoLabel(estado: number): string {
-    const labels: Record<number, string> = { 1: 'LEÍDO', 2: 'XML CARGADO', 3: 'REGISTRADO', 4: 'ERROR', 5: 'NOVEDAD', 6: 'REVERTIDO' };
+    const labels: Record<number, string> = { 1: 'LEÍDO', 2: 'XML CARGADO', 3: 'REGISTRADO', 4: 'ERROR', 5: 'NOVEDAD', 6: 'REVERTIDO', 7: 'ANULADO', 8: 'NO ACEPTADA' };
     return labels[estado] || String(estado);
   }
 
   estadoColor(estado: number): string {
-    const colors: Record<number, string> = { 1: 'badge-leido', 2: 'badge-xml', 3: 'badge-registrado', 4: 'badge-error', 5: 'badge-novedad', 6: 'badge-revertido' };
+    const colors: Record<number, string> = { 1: 'badge-leido', 2: 'badge-xml', 3: 'badge-registrado', 4: 'badge-error', 5: 'badge-novedad', 6: 'badge-revertido', 7: 'badge-anulado', 8: 'badge-no-aceptado' };
     return colors[estado] || '';
+  }
+
+  /** Por qué el documento quedó anulado o no aceptado. */
+  motivoCierre(doc: DocumentoCxp): string {
+    if (doc.estadoDocumento === 8 && doc.motivoNoAceptado) return doc.motivoNoAceptado;
+    return doc.observacion || '';
   }
 
   tipoLoteLabel(tipo: 'DESCARGA' | 'REGISTRO' | null): string {
@@ -1511,9 +1694,9 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
    * verificaron su propio permiso (registrar(), anularContabilidad(), recontabilizar()) — es el
    * resultado, no una puerta nueva.
    */
-  private mostrarErrorDialog(mensaje: string, detalle?: string): void {
+  private mostrarErrorDialog(mensaje: string, detalle?: string, titulo?: string): void {
     this.dialog.open(ErrorRegistroDialogComponent, {
-      data: { mensaje, detalle },
+      data: { mensaje, detalle, titulo },
       width: '520px',
       maxWidth: '95vw',
     });

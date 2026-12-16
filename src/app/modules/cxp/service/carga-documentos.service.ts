@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, catchError, of, throwError } from 'rxjs';
-import { AccionNovedad, DocumentoCxp } from '../model/documento-cxp';
+import { AccionNovedad, AnuladoConComprobanteVivo, DocumentoCxp, RespuestaAnularDocumento } from '../model/documento-cxp';
 import { DetalleCargaTxt } from '../model/detalle-carga-txt';
 import { CuadraturaReembolso } from '../model/reembolso-factura-compra';
 import { ProgresoLote } from '../model/progreso-lote';
@@ -149,13 +149,22 @@ export class CargaDocumentosService {
   }
 
   /**
-   * Anula el documento de la bandeja cuando el emisor lo anuló ante el SRI — docs/cxp/ANULAR-DOCUMENTO-DESDE-BANDEJA.md.
-   * Definitivo. 409 si el documento tiene la contabilidad activa o no está en un estado anulable;
-   * el mensaje del backend se muestra tal cual.
+   * Anula el documento de la bandeja cuando el emisor lo anuló ante el SRI, y en la misma transacción
+   * el comprobante vivo que tenga detrás (factura, liquidación, NC o ND). Definitivo. Es también el
+   * «Completar anulación» de un documento ya anulado cuyo comprobante siguió vivo.
+   *
+   * El 409 trae `{error}` y no cambia nada; si el texto contiene «anularEnCascada=true» se puede
+   * reintentar con la cascada. Usa handleErrorConEstado porque la pantalla necesita ver el 409.
    */
-  anularDocumento(idDocumentoCxp: number, payload: { motivo: string; idUsuario: number }): Observable<any> {
-    return this.http.post<any>(`${PROCESS_URL}/anularDocumento/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions)
-      .pipe(catchError(this.handleError));
+  anularDocumento(idDocumentoCxp: number, payload: { motivo: string; idUsuario: number; anularEnCascada: boolean }): Observable<RespuestaAnularDocumento | null> {
+    return this.http.post<RespuestaAnularDocumento>(`${PROCESS_URL}/anularDocumento/${idDocumentoCxp}`, { ...payload, idUsuario: idUsuarioSesionObligatorio() }, this.httpOptions)
+      .pipe(catchError(this.handleErrorConEstado));
+  }
+
+  /** Documentos en ANULADO(7) cuyo comprobante sigue vivo. Trae los de todas las empresas. */
+  anuladosConComprobanteVivo(): Observable<AnuladoConComprobanteVivo[] | null> {
+    return this.http.get<AnuladoConComprobanteVivo[]>(`${PROCESS_URL}/anuladosConComprobanteVivo`)
+      .pipe(catchError(this.handleErrorConEstado));
   }
 
   /**

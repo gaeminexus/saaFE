@@ -4,7 +4,15 @@
 </h2>
 
 <mat-dialog-content>
-  @if (hayMovimientos) {
+  @if (data.aviso) {
+    <div class="msg-box msg-warn">
+      <mat-icon>warning</mat-icon>
+      <span>{{ data.aviso }}</span>
+    </div>
+  }
+
+  @if (pideCascada) {
+    @if (hayMovimientos) {
     <div class="msg-box msg-warn">
       <mat-icon>warning</mat-icon>
       <span>
@@ -42,8 +50,19 @@
       </table>
     </div>
 
+    } @else {
+      <div class="msg-box msg-warn">
+        <mat-icon>warning</mat-icon>
+        <span>{{ data.detalleCascada }}</span>
+      </div>
+    }
+
     <mat-checkbox [(ngModel)]="aceptaCascada" color="warn" class="check-cascada">
-      Acepto anular también estos {{ movimientos.length }} movimiento(s) junto con el documento.
+      @if (hayMovimientos) {
+        Acepto anular también estos {{ movimientos.length }} movimiento(s) junto con el documento.
+      } @else {
+        Acepto anular también esos movimientos junto con el documento.
+      }
     </mat-checkbox>
 
     @if (!aceptaCascada) {

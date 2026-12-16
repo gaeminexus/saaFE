@@ -49,5 +49,7 @@ export interface AnularDocumentoCompraResponse {
   movimientosReversados?: number;
   asientoAnulado?: number;
   advertenciaAsiento?: string;
+  /** Solo factura de compra con documento en la bandeja: ids de DCXP que quedaron anulados con ella. */
+  documentosCxpAnulados?: number[];
   [key: string]: unknown;
 }
