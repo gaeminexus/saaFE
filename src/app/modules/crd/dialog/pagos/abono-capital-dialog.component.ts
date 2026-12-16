@@ -21,6 +21,7 @@ import { ReciboOperacionDialogComponent } from './recibo-operacion-dialog.compon
 import { RespaldoCobroComponent } from './respaldo-cobro.component';
 import { VistaPreviaReversoComponent } from './vista-previa-reverso.component';
 import { enviarConOmisionDeDuplicado } from '../../util/omision-cobro-duplicado';
+import { pendientesALaFecha, primerPendienteDe, textoDePendiente } from '../../util/pendientes-a-la-fecha';
 import { SolicitudRegistroCobro, ResultadoRegistroCobro } from '../../model/cobros/cobro-credito';
 
 type Paso = 'datos' | 'comparativa';
@@ -113,6 +114,23 @@ export class AbonoCapitalDialogComponent {
     limite.setHours(23, 59, 59, 999);
     return fecha.getTime() <= limite.getTime();
   });
+
+  /** Lo pendiente del préstamo con la mora a la fecha del abono. */
+  private pendientes = pendientesALaFecha(
+    computed(() => [this.data.idPrestamo]),
+    () => this.fecha(),
+  );
+  textoPendienteCuota = computed(() =>
+    textoDePendiente(this.pendientes.de(this.data.idPrestamo), primerPendienteDe, (n) => this.formatMoneda(n))
+  );
+  errorPendiente = computed(() => {
+    const e = this.pendientes.de(this.data.idPrestamo);
+    return e.tipo === 'error' ? e.mensaje : null;
+  });
+
+  reintentarPendiente(): void {
+    this.pendientes.recargar();
+  }
 
   cargandoSaldos = signal(false);
   saldos = signal<SaldoAporte[]>([]);

@@ -57,22 +57,31 @@
         <div class="pg-dato-valor">{{ formatMoneda(data.valorCuota) }}</div>
         <div class="pg-dato-nota">Incluye desgravamen y seguro</div>
       </div>
-      @if (data.pendienteCuota != null) {
-        <div class="pg-dato">
-          <div class="pg-dato-label">Pendiente de esta cuota</div>
-          @if (data.pagosCargados === false) {
-            <div class="pg-dato-valor">Calculando…</div>
-          } @else {
-            <div class="pg-dato-valor">{{ formatMoneda(data.pendienteCuota) }}</div>
-          }
-        </div>
-      }
+      <div class="pg-dato">
+        <div class="pg-dato-label">Pendiente de esta cuota</div>
+        <div class="pg-dato-valor">{{ textoPendienteCuota() }}</div>
+        <div class="pg-dato-nota">Con la mora a la fecha del abono</div>
+      </div>
       <div class="pg-dato">
         <div class="pg-dato-label">Plazo</div>
         <div class="pg-dato-valor">{{ data.plazo ?? '—' }}</div>
         <div class="pg-dato-nota">cuotas</div>
       </div>
     </div>
+
+    @if (errorPendiente(); as error) {
+      <div class="pg-aviso error" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <div>
+          <span>No se pudo calcular lo pendiente a la fecha del abono: {{ error }}</span>
+          <div class="pg-aviso-acciones">
+            <button mat-stroked-button type="button" (click)="reintentarPendiente()">
+              <mat-icon>refresh</mat-icon> Reintentar
+            </button>
+          </div>
+        </div>
+      </div>
+    }
 
     <div class="pg-aviso info">
       <mat-icon>info</mat-icon>

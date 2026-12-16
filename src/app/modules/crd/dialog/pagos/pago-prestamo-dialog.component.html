@@ -28,7 +28,7 @@
   <div class="pg-grid">
     <div class="pg-dato">
       <div class="pg-dato-label">Total pendiente</div>
-      <div class="pg-dato-valor">{{ formatMoneda(data.saldoTotal) }}</div>
+      <div class="pg-dato-valor">{{ textoTotalPendiente() }}</div>
       <div class="pg-dato-nota">Si paga cuota a cuota hasta el final</div>
     </div>
     @if (simulacionCancelacion(); as sim) {
@@ -50,21 +50,30 @@
       <div class="pg-dato-valor">{{ formatMoneda(data.valorCuota) }}</div>
       <div class="pg-dato-nota">Incluye desgravamen y seguro</div>
     </div>
-    @if (data.pendienteCuota != null) {
-      <div class="pg-dato">
-        <div class="pg-dato-label">Pendiente de esta cuota</div>
-        @if (data.pagosCargados === false) {
-          <div class="pg-dato-valor">Calculando…</div>
-        } @else {
-          <div class="pg-dato-valor">{{ formatMoneda(data.pendienteCuota) }}</div>
-        }
-      </div>
-    }
+    <div class="pg-dato">
+      <div class="pg-dato-label">Pendiente de esta cuota</div>
+      <div class="pg-dato-valor">{{ textoPendienteCuota() }}</div>
+      <div class="pg-dato-nota">Con la mora a la fecha de pago</div>
+    </div>
     <div class="pg-dato destacado">
       <div class="pg-dato-label">{{ modo() === 'efectivo' ? 'Se va a registrar' : 'Se va a pagar' }}</div>
       <div class="pg-dato-valor">{{ formatMoneda(montoAPagar()) }}</div>
     </div>
   </div>
+
+  @if (errorPendiente(); as error) {
+    <div class="pg-aviso error" role="alert">
+      <mat-icon>error_outline</mat-icon>
+      <div>
+        <span>No se pudo calcular lo pendiente a la fecha de pago: {{ error }}</span>
+        <div class="pg-aviso-acciones">
+          <button mat-stroked-button type="button" (click)="reintentarPendiente()">
+            <mat-icon>refresh</mat-icon> Reintentar
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 
   <div class="pg-seccion-label">¿De dónde sale el dinero?</div>
   <div class="pgp-modos">
@@ -231,7 +240,7 @@
     <div class="pg-aviso alerta">
       <mat-icon>warning_amber</mat-icon>
       <span>
-        El monto supera el saldo registrado del préstamo ({{ formatMoneda(data.saldoTotal) }}).
+        El monto supera el saldo del préstamo a la fecha de pago ({{ textoTotalPendiente() }}).
         El servidor lo rechazará y le ofrecerá el flujo de precancelación.
       </span>
     </div>

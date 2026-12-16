@@ -441,6 +441,19 @@ table.tabla-aportes {
     > mat-icon, .pad-etiqueta, .pad-monto { color: #92600d; }
   }
 
+  &.calculando {
+    align-items: center;
+    background: #f7fafc;
+    border-color: #a0aec0;
+  }
+
+  &.sin-calculo {
+    background: #fef2f2;
+    border-color: #dc2626;
+    > mat-icon, .pad-titulo { color: #b91c1c; }
+    .pad-acciones { margin-top: 0.35rem; }
+  }
+
   &.al-dia {
     background: #e9f9f0;
     border-color: #0d7a4f;

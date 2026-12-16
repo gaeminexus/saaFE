@@ -37,6 +37,7 @@ import { OperacionesPagoPrestamoService } from '../../service/operaciones-pago-p
 import { PagoPrestamoService } from '../../service/pago-prestamo.service';
 import { PrestamoService } from '../../service/prestamo.service';
 import { ComponentesPagados, SaldoPrestamoService } from '../../service/saldo-prestamo.service';
+import { pendientesALaFecha, textoDePendiente } from '../../util/pendientes-a-la-fecha';
 
 /** Fondo disponible del partícipe y cuánto decide usar de él en este cruce. */
 interface FondoAporte {
@@ -49,10 +50,12 @@ interface FondoAporte {
 type EstadoCobertura = 'cubierta' | 'parcial' | 'pendiente';
 
 interface CoberturaCuota {
-  cuota: DetallePrestamo;
-  /** Vencimiento ya normalizado (en `cuotasCompletas` llega como arreglo `[y,m,d,...]`). */
+  idDetalle: number;
+  numeroCuota: number | null;
   vencimiento: Date | null;
-  /** Lo que realmente falta pagar de la cuota (`saldoPendienteDe`), no `DTPRSLDO`. */
+  capital: number;
+  interes: number;
+  /** `cuotas[].total` de `pendienteALaFecha`: lo que falta pagar con la mora a la fecha del cruce. */
   pendiente: number;
   aplicado: number;
   estado: EstadoCobertura;
@@ -75,14 +78,14 @@ interface PrestamoCruce {
   aportesDe: string | null;
   /**
    * Tabla de amortización COMPLETA del préstamo (todas las cuotas, no solo las de saldo > 0),
-   * para reconstruir `saldoTotalDe()` con el mismo criterio que Cobros Personales. `cuotas` (arriba)
+   * para reconstruir el saldo de capital y mostrar capital e interés pactados. `cuotas` (arriba)
    * NO sirve para esto: se filtra en el criterio de búsqueda por `DTPRSLDO > 0`, que en créditos
    * migrados de Petrocomercial puede venir en 0 en cuotas que en realidad siguen pendientes.
    */
   cuotasCompletas: DetallePrestamo[];
   /** ¿Ya volvió la consulta de `cuotasCompletas`? Distingue «vacío» de «todavía no llegó». */
   cuotasCompletasCargadas: boolean;
-  /** ¿Ya volvieron los pagos vigentes de PGPR de este préstamo? Ver `saldoTotalDe()`. */
+  /** ¿Ya volvieron los pagos vigentes de PGPR de este préstamo? Ver `saldoCapitalDe()`. */
   pagosCargados: boolean;
 }
 
@@ -123,9 +126,15 @@ export class CruceDeValoresComponent {
   /**
    * Lo realmente cobrado a cada cuota, acumulado desde CRD.PGPR e indexado por
    * `DetallePrestamo.codigo` (los códigos de cuota son únicos entre créditos). Junto con
-   * `cuotasCompletas` de cada `PrestamoCruce`, alimenta `saldoTotalDe()`.
+   * `cuotasCompletas` de cada `PrestamoCruce`, alimenta `saldoCapitalDe()`.
    */
   private pagosPorCuota = signal<Record<number, ComponentesPagados>>({});
+
+  /** Lo pendiente de cada préstamo con la mora a la fecha del cruce. */
+  private pendientes = pendientesALaFecha(
+    computed(() => this.prestamosCruce().map((pc) => pc.prestamo.codigo)),
+    () => this.fechaPago(),
+  );
 
   readonly hoy = new Date();
 
@@ -208,9 +217,32 @@ export class CruceDeValoresComponent {
     );
   });
 
+  /**
+   * Por qué los saldos a la fecha del cruce no permiten confirmar, o `null`. También atrapa un monto
+   * asignado antes de cambiar la fecha del cruce y que ahora supera el saldo.
+   */
+  bloqueoPorSaldos = computed<string | null>(() => {
+    for (const pc of this.prestamosACruzar()) {
+      const e = this.pendientes.de(pc.prestamo.codigo);
+      const id = pc.prestamo.idAsoprep ?? pc.prestamo.codigo;
+      if (e.tipo === 'calculando') return `Calculando el saldo del préstamo #${id} a la fecha del cruce…`;
+      if (e.tipo === 'error') return `No se pudo calcular el saldo del préstamo #${id} a la fecha del cruce: ${e.mensaje}`;
+      const monto = this.parseMoneda(pc.montoTexto);
+      if (monto > e.datos.totalPendiente + TOLERANCIA_MONTO) {
+        return `El monto asignado al préstamo #${id} (${this.formatMoneda(monto)}) supera su saldo a la fecha del cruce (${this.formatMoneda(e.datos.totalPendiente)}). Ajuste el monto.`;
+      }
+    }
+    return null;
+  });
+
+  hayErrorDeSaldos = computed(() =>
+    this.prestamosACruzar().some((pc) => this.pendientes.de(pc.prestamo.codigo).tipo === 'error')
+  );
+
   puedeConfirmar = computed(
     () =>
       this.tieneSeleccion() &&
+      !this.bloqueoPorSaldos() &&
       (!this.garanteActivo() || this.respaldoGarante() != null) &&
       !this.hayExcesoEnAlgunFondo() &&
       this.fondoRestante() >= -TOLERANCIA_MONTO &&
@@ -351,6 +383,7 @@ export class CruceDeValoresComponent {
             pagosCargados: false,
           }));
         this.prestamosCruce.set(wrappers);
+        this.pendientes.recargar();
         wrappers.forEach((pc) => {
           this.cargarCuotas(pc);
           this.cargarCuotasCompletas(pc);
@@ -500,7 +533,7 @@ export class CruceDeValoresComponent {
 
   /**
    * Tabla de amortización COMPLETA del préstamo (sin el filtro `DTPRSLDO > 0` de `cargarCuotas`),
-   * para poder reconstruir el saldo vigente igual que Cobros Personales — ver `saldoTotalDe()`.
+   * para poder reconstruir el saldo de capital igual que Cobros Personales — ver `saldoCapitalDe()`.
    */
   private cargarCuotasCompletas(pc: PrestamoCruce): void {
     const criterioPrestamo = new DatosBusqueda();
@@ -516,12 +549,12 @@ export class CruceDeValoresComponent {
         pc.cuotasCompletasCargadas = true;
         this.bump();
       },
-      // Sin este dato el saldo vigente simplemente cae al `Prestamo.saldoTotal` crudo (ver saldoTotalDe).
+      // Sin este dato el saldo de capital cae al `Prestamo.saldoCapital` crudo (ver saldoCapitalDe).
       error: () => {},
     });
   }
 
-  /** Pagos vigentes de PGPR del préstamo, acumulados por cuota — ver `saldoTotalDe()`. */
+  /** Pagos vigentes de PGPR del préstamo, acumulados por cuota — ver `saldoCapitalDe()`. */
   private cargarPagosPrestamo(pc: PrestamoCruce): void {
     const criterioPrestamo = new DatosBusqueda();
     criterioPrestamo.asignaValorConCampoPadre(TipoDatosBusqueda.LONG, 'prestamo', 'codigo', String(pc.prestamo.codigo), TipoComandosBusqueda.IGUAL);
@@ -538,21 +571,43 @@ export class CruceDeValoresComponent {
   }
 
   /**
-   * Saldo total vigente del préstamo, reconstruido desde su tabla de amortización y sus pagos —
-   * el mismo criterio que `CobrosPersonalesComponent.saldoTotalPrestamo`. Cae al `saldoTotal`
-   * crudo de PRST mientras las dos consultas de arriba no hayan vuelto.
+   * Saldo total del préstamo con la mora a la fecha del cruce (`totalPendiente` del backend). `null`
+   * mientras no se haya podido calcular: no se cae a la mora guardada ni a PRST.
    */
-  saldoTotalDe(pc: PrestamoCruce): number {
-    this.version();
-    return this.saldoPrestamo.saldoTotalDe(
-      pc.prestamo,
-      pc.cuotasCompletasCargadas ? pc.cuotasCompletas : undefined,
-      this.pagosPorCuota(),
-      pc.pagosCargados,
+  saldoTotalDe(pc: PrestamoCruce): number | null {
+    const e = this.pendientes.de(pc.prestamo.codigo);
+    return e.tipo === 'ok' ? e.datos.totalPendiente : null;
+  }
+
+  textoSaldoTotal(pc: PrestamoCruce): string {
+    return textoDePendiente(this.pendientes.de(pc.prestamo.codigo), (d) => d.totalPendiente, (n) => this.formatMoneda(n));
+  }
+
+  textoNuevoSaldo(pc: PrestamoCruce): string {
+    return textoDePendiente(
+      this.pendientes.de(pc.prestamo.codigo),
+      (d) => d.totalPendiente - this.montoAplicadoPrestamo(pc),
+      (n) => this.formatMoneda(n),
     );
   }
 
-  /** Saldo de capital vigente del préstamo, reconstruido igual que `saldoTotalDe()`. */
+  errorSaldoDe(pc: PrestamoCruce): string | null {
+    const e = this.pendientes.de(pc.prestamo.codigo);
+    return e.tipo === 'error' ? e.mensaje : null;
+  }
+
+  private avisoSaldoDe(pc: PrestamoCruce): string {
+    const error = this.errorSaldoDe(pc);
+    return error
+      ? `No se pudo calcular el saldo del préstamo a la fecha del cruce: ${error}`
+      : 'Todavía se está calculando el saldo del préstamo a la fecha del cruce. Intente en unos segundos.';
+  }
+
+  reintentarSaldos(): void {
+    this.pendientes.recargar();
+  }
+
+  /** Saldo de capital vigente del préstamo, reconstruido desde su tabla de amortización y sus pagos. */
   private saldoCapitalDe(pc: PrestamoCruce): number {
     return this.saldoPrestamo.saldoCapitalDe(
       pc.prestamo,
@@ -643,12 +698,16 @@ export class CruceDeValoresComponent {
     return this.parseMoneda(pc.montoTexto);
   }
 
-  /** Máximo asignable a este préstamo: su saldo vigente, acotado por lo que queda del fondo compartido. */
+  /**
+   * Máximo asignable a este préstamo: su saldo a la fecha del cruce, acotado por lo que queda del fondo
+   * compartido. Sin saldo calculado solo acota el fondo, y `bloqueoPorSaldos` impide confirmar.
+   */
   private maxParaPrestamo(pc: PrestamoCruce): number {
     if (this.bloqueadoPorGarante(pc)) return 0;
     const usadoPorOtros = this.fondoUtilizadoTotal() - this.parseMoneda(pc.montoTexto);
     const presupuesto = this.fondoDisponibleTotal() - usadoPorOtros;
-    return Math.max(Math.min(this.saldoTotalDe(pc), presupuesto), 0);
+    const saldo = this.saldoTotalDe(pc);
+    return Math.max(saldo === null ? presupuesto : Math.min(saldo, presupuesto), 0);
   }
 
   onMontoPrestamoBlur(pc: PrestamoCruce): void {
@@ -656,8 +715,10 @@ export class CruceDeValoresComponent {
     const max = this.maxParaPrestamo(pc);
     const v = +Math.min(bruto, max).toFixed(2);
 
-    if (bruto > max + TOLERANCIA_MONTO) {
-      const saldo = this.saldoTotalDe(pc);
+    const saldo = this.saldoTotalDe(pc);
+    if (saldo === null) {
+      pc.nota = bruto > 0.004 ? 'El monto todavía no está validado contra el saldo del préstamo a la fecha del cruce.' : null;
+    } else if (bruto > max + TOLERANCIA_MONTO) {
       pc.nota =
         max < saldo - TOLERANCIA_MONTO
           ? `El fondo disponible solo alcanza para ${this.formatMoneda(max)} en este préstamo.`
@@ -676,6 +737,10 @@ export class CruceDeValoresComponent {
       return;
     }
     const saldoTotal = this.saldoTotalDe(pc);
+    if (saldoTotal === null) {
+      this.snackBar.open(this.avisoSaldoDe(pc), 'Cerrar', { duration: 4000 });
+      return;
+    }
     const max = this.maxParaPrestamo(pc);
     const v = +Math.min(saldoTotal, max).toFixed(2);
     pc.montoTexto = v > 0.004 ? this.formatMoneda(v) : '';
@@ -692,7 +757,7 @@ export class CruceDeValoresComponent {
       return;
     }
     if (!this.proyeccionLista(pc)) {
-      this.snackBar.open('Todavía se están calculando las cuotas del préstamo. Intente en unos segundos.', 'Cerrar', { duration: 3000 });
+      this.snackBar.open(this.avisoSaldoDe(pc), 'Cerrar', { duration: 4000 });
       return;
     }
     const objetivo = this.pendientesDe(pc).slice(0, cantidad).reduce((s, c) => s + c.pendiente, 0);
@@ -718,29 +783,33 @@ export class CruceDeValoresComponent {
     this.bump();
   }
 
-  /**
-   * ¿Ya llegaron la tabla de amortización completa y los pagos vigentes? Sin ambos no se puede
-   * proyectar: sería inventar una cobertura.
-   */
+  /** ¿Ya llegó lo pendiente a la fecha del cruce? Sin eso no se puede proyectar: sería inventar una cobertura. */
   proyeccionLista(pc: PrestamoCruce): boolean {
-    this.version();
-    return pc.cuotasCompletasCargadas && pc.pagosCargados;
+    return this.pendientes.de(pc.prestamo.codigo).tipo === 'ok';
   }
 
   /**
-   * Cuotas con deuda real, de la más antigua a la más nueva, con lo que falta pagar de cada una.
-   *
-   * Sale de `cuotasCompletas` y de `saldoPendienteDe` —el mismo criterio de `saldoTotalDe()` y del
-   * motor de pago del backend— y NO de `DetallePrestamo.saldo` (DTPRSLDO): en los créditos migrados
-   * de Petrocomercial trae el saldo de capital de la tabla, no lo pendiente de la cuota, y
-   * `pc.cuotas` además viene filtrado por `DTPRSLDO > 0`.
+   * Cuotas con deuda real, de la más antigua a la más nueva. Lo pendiente es `cuotas[].total` del
+   * backend, con la mora a la fecha del cruce; capital e interés son los pactados en la cuota si ya
+   * llegó la tabla de amortización.
    */
-  private pendientesDe(pc: PrestamoCruce): { cuota: DetallePrestamo; pendiente: number }[] {
-    if (!this.proyeccionLista(pc)) return [];
-    const pagos = this.pagosPorCuota();
-    return pc.cuotasCompletas
-      .map((cuota) => ({ cuota, pendiente: this.saldoPrestamo.saldoPendienteDe(cuota, pagos) }))
-      .filter((c) => c.pendiente > 0.004);
+  private pendientesDe(pc: PrestamoCruce): Omit<CoberturaCuota, 'aplicado' | 'estado'>[] {
+    this.version();
+    const e = this.pendientes.de(pc.prestamo.codigo);
+    if (e.tipo !== 'ok') return [];
+    return e.datos.cuotas
+      .filter((c) => c.total > 0.004)
+      .map((c) => {
+        const cuota = pc.cuotasCompletas.find((x) => x.codigo === c.idDetalle);
+        return {
+          idDetalle: c.idDetalle,
+          numeroCuota: c.numeroCuota,
+          vencimiento: this.funcionesDatos.convertirFechaDesdeBackend(c.fechaVencimiento),
+          capital: cuota?.capital ?? c.capital,
+          interes: cuota?.interes ?? c.interes,
+          pendiente: c.total,
+        };
+      });
   }
 
   cuotasPendientes(pc: PrestamoCruce): number {
@@ -757,8 +826,8 @@ export class CruceDeValoresComponent {
     this.version();
     let restante = this.parseMoneda(pc.montoTexto);
     const salida: CoberturaCuota[] = [];
-    for (const { cuota, pendiente } of this.pendientesDe(pc)) {
-      const valor = pendiente;
+    for (const cuota of this.pendientesDe(pc)) {
+      const valor = cuota.pendiente;
       let aplicado = 0;
       let estado: EstadoCobertura = 'pendiente';
       if (restante >= valor - 0.004 && valor > 0) {
@@ -770,13 +839,7 @@ export class CruceDeValoresComponent {
         estado = 'parcial';
         restante = 0;
       }
-      salida.push({
-        cuota,
-        vencimiento: this.funcionesDatos.convertirFechaDesdeBackend(cuota.fechaVencimiento) as Date | null,
-        pendiente,
-        aplicado,
-        estado,
-      });
+      salida.push({ ...cuota, aplicado, estado });
     }
     return salida;
   }
@@ -1008,6 +1071,7 @@ export class CruceDeValoresComponent {
     const entidad = this.entidadSeleccionada();
     if (!entidad) return;
     this.recargarSaldos();
+    this.pendientes.recargar();
     for (const pc of this.prestamosCruce()) {
       this.cargarCuotas(pc);
       this.cargarCuotasCompletas(pc);

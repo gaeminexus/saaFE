@@ -120,7 +120,7 @@
                 @for (p of prestamosOperables(); track p.codigo) {
                   <button type="button" class="sp-chip" [class.activo]="p.codigo === prestamo.codigo" [class.con-monto]="montoIncluidoDe(p) > 0.004"
                           (click)="seleccionarPrestamo(p)">
-                    #{{ p.idAsoprep }} · {{ formatMoneda(saldoTotalDe(p)) }}
+                    #{{ p.idAsoprep }} · {{ textoSaldoTotal(p) }}
                     @if (montoIncluidoDe(p) > 0.004) {
                       <span class="sp-monto-badge">{{ formatMoneda(montoIncluidoDe(p)) }}</span>
                     }
@@ -134,19 +134,49 @@
               («¿cuánto pago para estar al corriente?»), así que va arriba del crédito y en grande,
               antes de las acciones y del reparto del cobro.
             -->
-            @if (hayTablaAmortizacion()) {
-              @if (alDiaHastaMesVigente()) {
+            @switch (estadoFranja()) {
+              @case ('calculando') {
+                <div class="puesta-al-dia calculando" aria-live="polite">
+                  <mat-spinner diameter="22"></mat-spinner>
+                  <div class="pad-texto">
+                    <span class="pad-detalle">
+                      Calculando el valor para ponerse al día a la fecha de pago
+                      {{ fechaPendienteDate() | date:'dd/MM/yyyy' }}…
+                    </span>
+                  </div>
+                </div>
+              }
+              @case ('error') {
+                <div class="puesta-al-dia sin-calculo" role="alert">
+                  <mat-icon>error_outline</mat-icon>
+                  <div class="pad-texto">
+                    <span class="pad-titulo">No se pudo calcular el valor para ponerse al día</span>
+                    <span class="pad-detalle">
+                      {{ errorPendiente() }}
+                      <br />
+                      Mientras no se calcule, esta pantalla no muestra lo pendiente de este préstamo.
+                    </span>
+                    <div class="pad-acciones">
+                      <button mat-stroked-button type="button" (click)="reintentarPendiente()">
+                        <mat-icon>refresh</mat-icon> Reintentar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              }
+              @case ('al-dia') {
                 <div class="puesta-al-dia al-dia">
                   <mat-icon>task_alt</mat-icon>
                   <div class="pad-texto">
                     <span class="pad-titulo">El préstamo está al día</span>
                     <span class="pad-detalle">
                       No queda saldo pendiente en las cuotas con vencimiento hasta el
-                      {{ finMesVigente | date:'dd/MM/yyyy' }} (cuota del mes en curso incluida).
+                      {{ finMesPendiente() | date:'dd/MM/yyyy' }} (cuota de ese mes incluida).
                     </span>
                   </div>
                 </div>
-              } @else {
+              }
+              @case ('debe') {
                 <div class="puesta-al-dia" [class.mora]="enMora()" [class.por-vencer]="!enMora()">
                   <mat-icon>{{ enMora() ? 'warning' : 'schedule' }}</mat-icon>
                   <div class="pad-texto">
@@ -155,18 +185,24 @@
                     </span>
                     <span class="pad-monto">{{ formatMoneda(valorPonerseAlDia()) }}</span>
                     <span class="pad-detalle">
-                      Suma el pendiente de <b>{{ cuotasHastaMesVigente().length }}</b> cuota(s) con
-                      vencimiento hasta el {{ finMesVigente | date:'dd/MM/yyyy' }}, mora e interés
-                      vencido incluidos.
+                      @if (cuotasHastaMesPendiente().length; as cantidad) {
+                        Suma el pendiente de <b>{{ cantidad }}</b> cuota(s) con vencimiento hasta el
+                      } @else {
+                        Suma lo pendiente hasta el
+                      }
+                      {{ finMesPendiente() | date:'dd/MM/yyyy' }}, con la mora calculada a la fecha de pago
+                      {{ fechaPendienteDate() | date:'dd/MM/yyyy' }}.
+                      <br />
                       @if (enMora()) {
-                        <br />
-                        En mora: <b>{{ formatMoneda(valorVencido()) }}</b> de
-                        <b>{{ cuotasVencidas().length }}</b> cuota(s) de meses anteriores
+                        En mora: <b>{{ formatMoneda(valorVencido()) }}</b>
+                        @if (cuotasVencidas().length; as vencidas) {
+                          de <b>{{ vencidas }}</b> cuota(s) de meses anteriores
+                        }
                         @if (moraDesde(); as desde) {
                           &middot; la más antigua venció el {{ desde | date:'dd/MM/yyyy' }}
                         }
                       } @else {
-                        Corresponde a la cuota del mes en curso, que todavía no cuenta como vencida.
+                        Corresponde a la cuota del mes de la fecha de pago, que todavía no cuenta como vencida.
                       }
                     </span>
                   </div>
@@ -212,7 +248,7 @@
               </ng-container>
               <ng-container matColumnDef="saldo">
                 <th mat-header-cell *matHeaderCellDef>Saldo total</th>
-                <td mat-cell *matCellDef="let p">{{ formatMoneda(saldoTotalPrestamo()) }}</td>
+                <td mat-cell *matCellDef="let p">{{ textoSaldoTotal(p) }}</td>
               </ng-container>
               <ng-container matColumnDef="saldoCapital">
                 <th mat-header-cell *matHeaderCellDef>Saldo de capital por cubrir</th>
@@ -259,16 +295,17 @@
               <div class="detalle-panel">
                 <div class="detalle-resumen">
                   <span><b>{{ cuotasLiquidadas() }}</b> de {{ cuotasPrestamo().length }} cuota(s) liquidada(s)</span>
-                  @if (proximaCuota(); as prox) {
+                  @if (proximaACobrar(); as prox) {
                     <span class="prox">
                       <mat-icon>arrow_forward</mat-icon>
                       Siguiente cuota a cobrar: <b>#{{ prox.numeroCuota }}</b>
                       &middot; vence {{ prox.fechaVencimiento | date:'dd/MM/yyyy' }}
-                      &middot; pendiente <b>{{ formatMoneda(pendienteDeCuota(prox)) }}</b>
+                      &middot; pendiente <b>{{ textoPendienteDeCuota(prox) }}</b>
                     </span>
                   } @else if (cuotasPrestamo().length) {
                     <span class="prox">
-                      <mat-icon>task_alt</mat-icon> Todas las cuotas están liquidadas.
+                      <mat-icon>task_alt</mat-icon>
+                      {{ cuotasPendientes().length ? 'Ninguna cuota tiene saldo pendiente.' : 'Todas las cuotas están liquidadas.' }}
                     </span>
                   }
                   @if (cuotasLiquidadas() > 0) {
@@ -302,11 +339,13 @@
                             {{ nombreEstadoCuota(a.estadoCuota) }}
                           </span>
                         </td>
-                        <td class="num">{{ formatMoneda(a.pendiente) }}</td>
-                        <td class="num">{{ formatMoneda(a.aplicado) }}</td>
+                        <td class="num">{{ a.pendiente === null ? '—' : formatMoneda(a.pendiente) }}</td>
+                        <td class="num">{{ a.resultado === 'sin-calcular' ? '—' : formatMoneda(a.aplicado) }}</td>
                         <td>
-                          @if (a.liquidada) {
+                          @if (a.liquidada || a.resultado === 'sin-saldo') {
                             <span class="estado-mini liquidada">Sin saldo</span>
+                          } @else if (a.resultado === 'sin-calcular') {
+                            <span class="estado-mini pendiente">Sin calcular</span>
                           } @else {
                             <span class="estado-mini" [class]="a.resultado">
                               {{ a.resultado === 'cubierta' ? 'Cubierta' : a.resultado === 'parcial' ? 'Parcial' : 'Pendiente' }}
@@ -614,6 +653,11 @@
                       <li>{{ motivo }}</li>
                     }
                   </ul>
+                  @if (hayExigibleConError()) {
+                    <button mat-stroked-button type="button" (click)="reintentarPendiente()">
+                      <mat-icon>refresh</mat-icon> Reintentar el cálculo
+                    </button>
+                  }
                 </div>
               }
 

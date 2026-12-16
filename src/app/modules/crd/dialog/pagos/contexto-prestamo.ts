@@ -29,13 +29,6 @@ export interface ContextoPrestamo {
   valorCuota?: number | null;
   plazo?: number | null;
   /**
-   * Monto necesario para cubrir las próximas 1, 2, 3… cuotas (`[0]` = una cuota, `[1]` = dos, …),
-   * con el pendiente real de cada una. Cuando llega, los atajos de monto lo usan en vez de
-   * multiplicar `valorCuota`: la primera cuota puede venir parcialmente pagada y las vencidas
-   * arrastran mora, así que el múltiplo no da el monto exacto.
-   */
-  pendientesAcumulados?: number[] | null;
-  /**
    * Monto que el usuario ya tecleó en la pantalla que abre el diálogo ("Monto del pago"). Los
    * diálogos lo precargan en su campo de valor para no obligar a escribirlo dos veces; el usuario
    * puede cambiarlo dentro del diálogo.
@@ -47,19 +40,6 @@ export interface ContextoPrestamo {
    * y no tiene por qué repetirlo al derivar a otra operación.
    */
   respaldoSugerido?: Partial<DatosRespaldoCobro> | null;
-  /**
-   * Lo que falta pagar de la próxima cuota (pactado − pagado), no la cuota completa. Es
-   * `pendientesAcumulados[0]` de la pantalla que abre el diálogo. `null`/`undefined` cuando la
-   * pantalla que abre el diálogo no calcula este dato (p. ej. `cruce-de-valores`): en ese caso el
-   * diálogo no debe mostrar ninguna tarjeta de pendiente, para no inventar un número.
-   */
-  pendienteCuota?: number | null;
-  /**
-   * ¿Ya se cargaron los pagos vigentes del préstamo? Sin ellos, `pendienteCuota` saldría igual a
-   * la cuota completa (no hay nada que restar) — que es exactamente el defecto que este campo
-   * evita mostrar como si fuera un cálculo real.
-   */
-  pagosCargados?: boolean;
 }
 
 export function contextoDesdePrestamo(prestamo: Prestamo, participante?: string | null): ContextoPrestamo {

@@ -21,6 +21,7 @@ import { FuenteAportes, FuenteAportesGaranteComponent, confirmarPagoConGarante }
 import { ReciboOperacionDialogComponent } from './recibo-operacion-dialog.component';
 import { RespaldoCobroComponent } from './respaldo-cobro.component';
 import { enviarConOmisionDeDuplicado } from '../../util/omision-cobro-duplicado';
+import { acumuladosDe, pendientesALaFecha, primerPendienteDe, textoDePendiente } from '../../util/pendientes-a-la-fecha';
 import { SolicitudRegistroCobro, ResultadoRegistroCobro } from '../../model/cobros/cobro-credito';
 
 export type ModoPago = 'efectivo' | 'aportes';
@@ -115,8 +116,33 @@ export class PagoPrestamoDialogComponent {
   /** Monto que se va a enviar, cualquiera sea la fuente. */
   montoAPagar = computed(() => (this.modo() === 'efectivo' ? this.valorEfectivo() : this.totalAportes()));
 
+  /** Lo pendiente del préstamo con la mora a la fecha de pago de este diálogo. */
+  private pendientes = pendientesALaFecha(
+    computed(() => [this.data.idPrestamo]),
+    () => this.fechaPago(),
+  );
+  private pendiente = computed(() => this.pendientes.de(this.data.idPrestamo));
+  private datosPendiente = computed(() => {
+    const e = this.pendiente();
+    return e.tipo === 'ok' ? e.datos : null;
+  });
+  textoTotalPendiente = computed(() =>
+    textoDePendiente(this.pendiente(), (d) => d.totalPendiente, (n) => this.formatMoneda(n))
+  );
+  textoPendienteCuota = computed(() =>
+    textoDePendiente(this.pendiente(), primerPendienteDe, (n) => this.formatMoneda(n))
+  );
+  errorPendiente = computed(() => {
+    const e = this.pendiente();
+    return e.tipo === 'error' ? e.mensaje : null;
+  });
+
+  reintentarPendiente(): void {
+    this.pendientes.recargar();
+  }
+
   excedeDeuda = computed(() => {
-    const saldo = this.data.saldoTotal ?? 0;
+    const saldo = this.datosPendiente()?.totalPendiente ?? 0;
     return saldo > 0 && this.montoAPagar() > saldo + TOLERANCIA_MONTO;
   });
 
@@ -162,36 +188,19 @@ export class PagoPrestamoDialogComponent {
   private versionSimulacion = 0;
 
   /**
-   * Sugerencias táctiles: las próximas cuotas. No incluye «Saldo total»: `saldoTotal` suma también
+   * Sugerencias táctiles: las próximas cuotas. No incluye «Saldo total»: el total pendiente suma también
    * el interés futuro, que la precancelación condona, así que ofrecerlo como atajo cobraba de más
    * (H70). Para cancelar el crédito se usa «Cancelar el crédito».
    *
-   * Si la pantalla mandó `pendientesAcumulados` se usan esos montos, que son el pendiente real de
-   * cada cuota sumado en orden de cobro. El múltiplo de `valorCuota` es solo el respaldo: da un
-   * monto aproximado cuando la primera cuota viene parcialmente pagada o alguna arrastra mora.
-   *
-   * Si la pantalla ya sabe que sus pagos no cargaron (`pagosCargados === false`), NO se ofrece
-   * ningún chip: ni el respaldo de `valorCuota × n` (sería el total, no lo pendiente) NI
-   * `pendientesAcumulados`, porque ese arreglo se calcula con `saldoPendienteDe()`, que sin pagos
-   * cargados no tiene nada que restar y devuelve la cuota completa igual que `valorCuota` — es el
-   * mismo defecto disfrazado de "ya viene calculado". Si la pantalla no manda `pagosCargados`
-   * (p. ej. `cruce-de-valores`), los chips se siguen ofreciendo igual que antes.
+   * Los montos son `cuotas[].total` del backend a la fecha de pago, sumados en orden de cobro. Sin esa
+   * respuesta (calculando o con error) no se ofrece ningún chip: no hay respaldo por `valorCuota × n`.
    */
   sugerencias = computed(() => {
-    if (this.data.pagosCargados === false) return [];
-
-    const opciones: { etiqueta: string; valor: number }[] = [];
-    const acumulados = this.data.pendientesAcumulados ?? [];
-    const cuota = this.data.valorCuota ?? 0;
-    const saldo = this.data.saldoTotal ?? 0;
-
-    for (let i = 0; i < 3; i++) {
-      const etiqueta = i === 0 ? '1 cuota' : `${i + 1} cuotas`;
-      const valor = acumulados[i] ?? (cuota > 0 ? +(cuota * (i + 1)).toFixed(2) : 0);
-      if (valor > 0) opciones.push({ etiqueta, valor: +valor.toFixed(2) });
-    }
-
-    return opciones.filter((o) => o.valor > 0 && (saldo <= 0 || o.valor <= saldo + TOLERANCIA_MONTO));
+    const datos = this.datosPendiente();
+    if (!datos) return [];
+    return acumuladosDe(datos, 3)
+      .map((valor, i) => ({ etiqueta: i === 0 ? '1 cuota' : `${i + 1} cuotas`, valor }))
+      .filter((o) => datos.totalPendiente <= 0 || o.valor <= datos.totalPendiente + TOLERANCIA_MONTO);
   });
 
   constructor(

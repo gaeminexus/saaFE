@@ -46,6 +46,8 @@ import {
   SaldoAporte,
 } from '../../model/pagos/operaciones-pago';
 import { MovimientoAporte, mensajeDeRespuesta } from '../../model/pagos/respuesta-pago';
+import { PendienteCuotaALaFecha } from '../../model/pagos/pendiente-a-la-fecha';
+import { pendientesALaFecha, textoDePendiente } from '../../util/pendientes-a-la-fecha';
 import { Prestamo } from '../../model/prestamo';
 import { TipoAporte } from '../../model/tipo-aporte';
 import { PagoPrestamoService } from '../../service/pago-prestamo.service';
@@ -97,8 +99,8 @@ interface AsignacionCuota {
   cuota: DetallePrestamo;
   /** Cuánto de lo asignado caería sobre esta cuota (0 en las ya liquidadas). */
   aplicado: number;
-  /** Saldo real pendiente de la cuota hoy. */
-  pendiente: number;
+  /** Pendiente de la cuota con la mora a la fecha de pago. `null` mientras no se haya podido calcular. */
+  pendiente: number | null;
   /** Estado real de la cuota en la base (DTPRESTD). */
   estadoCuota: number | null;
   /** La cuota ya está liquidada: PAGADA (4) o CANCELADA_ANTICIPADA (7). */
@@ -106,17 +108,15 @@ interface AsignacionCuota {
   /** Es la primera cuota no liquidada: la que el backend cobra a continuación. */
   esProxima: boolean;
   /** Efecto previsto del monto asignado sobre las cuotas que siguen pendientes. */
-  resultado: 'cubierta' | 'parcial' | 'pendiente';
+  resultado: 'cubierta' | 'parcial' | 'pendiente' | 'sin-saldo' | 'sin-calcular';
 }
+
+/** Qué muestra la franja de puesta al día. */
+type EstadoFranja = 'oculta' | 'calculando' | 'error' | 'al-dia' | 'debe';
 
 /** Último instante del último día del mes de `fecha` (23:59:59.999). */
 function finDeMes(fecha: Date): Date {
   return new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0, 23, 59, 59, 999);
-}
-
-/** Primer instante del primer día del mes de `fecha` (00:00:00.000). */
-function inicioDeMes(fecha: Date): Date {
-  return new Date(fecha.getFullYear(), fecha.getMonth(), 1, 0, 0, 0, 0);
 }
 
 @Component({
@@ -264,73 +264,91 @@ export class CobrosPersonalesComponent implements OnDestroy {
 
   cuotasLiquidadas = computed(() => this.cuotasPrestamo().length - this.cuotasPendientes().length);
 
-  // ---- puesta al día: cuánto debe entregar para estar al corriente hasta el mes en curso ----
-
-  /** Hasta acá llega lo exigible: el último día del mes en curso, incluida la cuota de este mes. */
-  readonly finMesVigente: Date = finDeMes(new Date());
-  /**
-   * Corte de la mora: el primer día del mes en curso. La cuota de este mes se pide para ponerse al
-   * día pero NO cuenta como vencida, aunque su fecha de vencimiento ya haya pasado dentro del mes:
-   * el socio tiene el mes corriente para pagarla. Solo lo de meses anteriores es mora.
-   */
-  readonly inicioMesVigente: Date = inicioDeMes(new Date());
+  // ---- lo pendiente con la mora a la fecha de pago ----
 
   /**
    * ¿Ya llegaron la tabla de amortización y los pagos del crédito seleccionado? Sin ambas cosas no se
-   * puede afirmar ni «al día» ni «en mora»: sin cuotas no hay nada que sumar, y sin los pagos el
-   * pendiente de cada cuota sería su valor completo.
+   * pueden reconstruir el saldo de capital ni el de tabla. Lo pendiente (franja, saldo total, cuotas) NO
+   * sale de acá: lo calcula el backend (ver `pendientes`).
    */
   hayTablaAmortizacion = computed(
     () => this.cuotasPrestamo().length > 0 && this.pagosCargadosDe(this.prestamoVigente())
   );
 
   /**
-   * Cuotas que el socio ya debería tener cubiertas: las pendientes que vencen hasta el último día
-   * del mes en curso. La del mes vigente entra aunque su fecha de vencimiento todavía no haya
-   * llegado —es la cuota que le toca pagar este mes—; de ahí para adelante quedan fuera.
+   * Una consulta por cada crédito operable, no solo el seleccionado: los chips muestran el saldo de
+   * todos y el diálogo del excedente necesita lo exigible de cada préstamo incluido en el cobro.
    */
-  cuotasHastaMesVigente = computed<DetallePrestamo[]>(() =>
-    this.cuotasPendientes().filter((c) => {
-      const vence = this.fechaVencimientoDe(c);
-      return vence != null && vence.getTime() <= this.finMesVigente.getTime();
-    })
+  private pendientes = pendientesALaFecha(
+    computed(() => this.prestamosOperables().map((p) => p.codigo)),
+    () => this.fechaPago(),
   );
 
-  /**
-   * Lo que hay que entregar para ponerse al día: la suma del pendiente real de todas las cuotas
-   * exigibles hasta el mes en curso (mora e interés vencido incluidos, ver `saldoPendienteDe`).
-   */
-  valorPonerseAlDia = computed(() =>
-    +this.cuotasHastaMesVigente()
-      .reduce((s, c) => s + this.saldoPendienteDe(c), 0)
-      .toFixed(2)
-  );
+  private pendienteVigente = computed(() => {
+    const prestamo = this.prestamoVigente();
+    return prestamo ? this.pendientes.de(prestamo.codigo) : null;
+  });
 
-  /** De esas, las de meses anteriores al actual: la parte que está efectivamente en mora. */
-  cuotasVencidas = computed<DetallePrestamo[]>(() =>
-    this.cuotasHastaMesVigente().filter((c) => {
-      const vence = this.fechaVencimientoDe(c);
-      return vence != null && vence.getTime() < this.inicioMesVigente.getTime();
-    })
-  );
+  private datosPendiente = computed(() => {
+    const e = this.pendienteVigente();
+    return e?.tipo === 'ok' ? e.datos : null;
+  });
 
-  valorVencido = computed(() =>
-    +this.cuotasVencidas()
-      .reduce((s, c) => s + this.saldoPendienteDe(c), 0)
-      .toFixed(2)
-  );
+  /** La cuota que se cobra a continuación: la primera pendiente con saldo a la fecha de pago. */
+  proximaACobrar = computed<DetallePrestamo | null>(() => {
+    const e = this.pendienteVigente();
+    if (e?.tipo !== 'ok') return this.proximaCuota();
+    return this.cuotasPendientes().find((c) => (e.porCuota.get(c.codigo) ?? 0) > 0.004) ?? null;
+  });
 
-  /** Hay mora en cuanto una cuota ya vencida conserve saldo. */
+  estadoFranja = computed<EstadoFranja>(() => {
+    const e = this.pendienteVigente();
+    if (!e) return 'oculta';
+    if (e.tipo !== 'ok') return e.tipo;
+    if (e.datos.alDiaHastaFinDeMes > 0.004 || e.datos.vencidoAntesDelMes > 0.004) return 'debe';
+    // Sin ninguna cuota, ni pendiente ni liquidada, no hay tabla de amortización: no se afirma «al día».
+    return e.datos.cuotas.length || this.cuotasPrestamo().length ? 'al-dia' : 'oculta';
+  });
+
+  errorPendiente = computed(() => {
+    const e = this.pendienteVigente();
+    return e?.tipo === 'error' ? e.mensaje : null;
+  });
+
+  fechaPendienteDate = computed(() => this.funcionesDatos.convertirFechaDesdeBackend(this.pendientes.fecha()));
+  /** Último día del mes de la fecha consultada: hasta ahí llega lo exigible, cuota de ese mes incluida. */
+  finMesPendiente = computed(() => {
+    const fecha = this.fechaPendienteDate();
+    return fecha ? finDeMes(fecha) : null;
+  });
+
+  valorPonerseAlDia = computed(() => this.datosPendiente()?.alDiaHastaFinDeMes ?? 0);
+  valorVencido = computed(() => this.datosPendiente()?.vencidoAntesDelMes ?? 0);
   enMora = computed(() => this.valorVencido() > 0.004);
+
+  /** Solo para el texto de la franja (cantidad de cuotas). Los montos son los totales del backend. */
+  cuotasHastaMesPendiente = computed<PendienteCuotaALaFecha[]>(() => {
+    const fin = this.operaciones.formatearFecha(this.finMesPendiente());
+    if (!fin) return [];
+    return (this.datosPendiente()?.cuotas ?? []).filter(
+      (c) => c.fechaVencimiento != null && c.fechaVencimiento <= fin && c.total > 0.004
+    );
+  });
+
+  cuotasVencidas = computed<PendienteCuotaALaFecha[]>(() => {
+    const inicioMes = `${this.pendientes.fecha().slice(0, -2)}01`;
+    return this.cuotasHastaMesPendiente().filter((c) => (c.fechaVencimiento as string) < inicioMes);
+  });
 
   /** Vencimiento de la cuota vencida más antigua: desde cuándo arrastra la mora. */
   moraDesde = computed<Date | null>(() => {
-    const primera = this.cuotasVencidas()[0];
-    return primera ? this.fechaVencimientoDe(primera) : null;
+    const fechas = this.cuotasVencidas().map((c) => c.fechaVencimiento as string).sort();
+    return fechas.length ? this.funcionesDatos.convertirFechaDesdeBackend(fechas[0]) : null;
   });
 
-  /** Nada exigible con saldo hasta el mes en curso. */
-  alDiaHastaMesVigente = computed(() => this.hayTablaAmortizacion() && this.valorPonerseAlDia() < 0.005);
+  reintentarPendiente(): void {
+    this.pendientes.recargar();
+  }
 
   /** Saldos reales por tipo de aporte, agregados por la base de datos. */
   saldosAporte = signal<SaldoAporte[]>([]);
@@ -418,10 +436,9 @@ export class CobrosPersonalesComponent implements OnDestroy {
    * Saldo total y saldo de capital VIGENTES del préstamo seleccionado.
    *
    * No se leen de PRST (`saldoTotal` / `saldoCapital`): esas dos columnas solo las reescribe el
-   * proceso de carga del archivo de Petrocomercial, así que entre cargas quedan congeladas —de ahí
-   * que la pantalla mostrara cifras de hace meses. Los pagos manuales sí actualizan la cuota
-   * (DTPRSLDO, DTPRCPPG, DTPRESTD), así que el valor de hoy se reconstruye desde la tabla de
-   * amortización con el mismo criterio del backend: sumar sobre las cuotas no liquidadas.
+   * proceso de carga del archivo de Petrocomercial, así que entre cargas quedan congeladas. El total
+   * lo calcula el backend con la mora a la fecha de pago; el capital se reconstruye desde la tabla de
+   * amortización y los pagos, sumando sobre las cuotas no liquidadas.
    */
   saldoTotalPrestamo = computed(() => this.saldoTotalDe(this.prestamoVigente()));
   saldoCapitalPrestamo = computed(() => this.saldoCapitalDe(this.prestamoVigente()));
@@ -447,22 +464,6 @@ export class CobrosPersonalesComponent implements OnDestroy {
   valorCuotaPrestamo = computed(() => {
     const proxima = this.proximaCuota() ?? this.cuotasPrestamo()[0] ?? null;
     return proxima ? this.valorCuotaDe(proxima) : (this.prestamoVigente()?.valorCuota ?? 0);
-  });
-
-  /**
-   * Cuánto hay que entregar para cubrir las próximas 1, 2, 3… cuotas, sumando el pendiente real de
-   * cada una. Sirve para que los atajos de los diálogos («2 cuotas») den el monto exacto en vez de
-   * multiplicar un valor de cuota fijo: la primera puede venir parcialmente pagada y las vencidas
-   * arrastran mora.
-   */
-  pendientesAcumulados = computed<number[]>(() => {
-    const acumulados: number[] = [];
-    let suma = 0;
-    for (const cuota of this.cuotasPendientes().slice(0, 12)) {
-      suma = +(suma + this.saldoPendienteDe(cuota)).toFixed(2);
-      acumulados.push(suma);
-    }
-    return acumulados;
   });
 
   estadoPrestamoTexto = computed(() => {
@@ -674,6 +675,9 @@ export class CobrosPersonalesComponent implements OnDestroy {
       motivos.push('La fecha de afectación contable no puede ser anterior a la fecha de pago ni posterior a hoy.');
     }
 
+    const motivoExigible = this.motivoExigibleSinCalcular();
+    if (motivoExigible) motivos.push(motivoExigible);
+
     if (this.requiereComprobante()) {
       if (!this.cuentaAsopropDestino()) {
         motivos.push('Seleccione la cuenta de ASOPREP a la que ingresó el dinero.');
@@ -872,6 +876,7 @@ export class CobrosPersonalesComponent implements OnDestroy {
         const codigoActual = this.prestamoVigente()?.codigo;
         const seleccionado = operables.find((p) => p.codigo === codigoActual) ?? operables[0] ?? null;
         this.prestamoVigente.set(seleccionado);
+        this.pendientes.recargar();
         // Se descarta el cache anterior antes de recargar: tras un pago o un abono las cuotas
         // cambiaron (y en el abono hasta los códigos), así que reusarlas mostraría datos viejos.
         this.cuotasPorPrestamo.set({});
@@ -1107,18 +1112,6 @@ export class CobrosPersonalesComponent implements OnDestroy {
   }
 
   /**
-   * Vencimiento de la cuota como `Date` utilizable, o `null`.
-   *
-   * `normalizarCuota` castea el resultado a `Date`, pero `convertirFechaDesdeBackend` devuelve
-   * `null` cuando el dato no vino o no se pudo parsear: comparar ese `null` con una fecha daría
-   * `NaN` y la cuota se contaría o no según el operador, así que se descarta explícitamente.
-   */
-  private fechaVencimientoDe(cuota: DetallePrestamo): Date | null {
-    const fecha = cuota.fechaVencimiento as unknown;
-    return fecha instanceof Date && !isNaN(fecha.getTime()) ? fecha : null;
-  }
-
-  /**
    * ¿La cuota ya no admite aplicación de pagos? Delegado en `SaldoPrestamoService` para que
    * cobros-personales y cruce-de-valores compartan el mismo criterio.
    */
@@ -1150,11 +1143,6 @@ export class CobrosPersonalesComponent implements OnDestroy {
     ).toFixed(2);
   }
 
-  /** Deuda que queda en la cuota. Ver `SaldoPrestamoService.saldoPendienteDe`. */
-  private saldoPendienteDe(cuota: DetallePrestamo): number {
-    return this.saldoPrestamo.saldoPendienteDe(cuota, this.pagosPorCuota());
-  }
-
   /** Cuotas ya descargadas del préstamo, o `undefined` si su pedido todavía no volvió. */
   private cuotasDe(prestamo: Prestamo | null): DetallePrestamo[] | undefined {
     return prestamo ? this.cuotasPorPrestamo()[prestamo.codigo] : undefined;
@@ -1166,11 +1154,17 @@ export class CobrosPersonalesComponent implements OnDestroy {
   }
 
   /**
-   * Saldo total vigente. Ver `SaldoPrestamoService.saldoTotalDe`: mientras las cuotas y los pagos
-   * no hayan llegado se muestra el valor almacenado en PRST para no dejar la celda en $0.00.
+   * Saldo total con la mora a la fecha de pago (`totalPendiente` del backend). `null` mientras no se
+   * haya podido calcular: no se cae a la mora guardada ni a PRST.
    */
-  saldoTotalDe(prestamo: Prestamo | null): number {
-    return this.saldoPrestamo.saldoTotalDe(prestamo, this.cuotasDe(prestamo), this.pagosPorCuota(), this.pagosCargadosDe(prestamo));
+  saldoTotalDe(prestamo: Prestamo | null): number | null {
+    if (!prestamo) return null;
+    const e = this.pendientes.de(prestamo.codigo);
+    return e.tipo === 'ok' ? e.datos.totalPendiente : null;
+  }
+
+  textoSaldoTotal(prestamo: Prestamo): string {
+    return textoDePendiente(this.pendientes.de(prestamo.codigo), (d) => d.totalPendiente, (n) => this.formatMoneda(n));
   }
 
   /** Saldo de capital vigente. Ver `SaldoPrestamoService.saldoCapitalDe`. */
@@ -1178,9 +1172,11 @@ export class CobrosPersonalesComponent implements OnDestroy {
     return this.saldoPrestamo.saldoCapitalDe(prestamo, this.cuotasDe(prestamo), this.pagosPorCuota(), this.pagosCargadosDe(prestamo));
   }
 
-  /** Pendiente de una cuota, para mostrarlo en la plantilla. */
-  pendienteDeCuota(cuota: DetallePrestamo | null): number {
-    return cuota ? this.saldoPendienteDe(cuota) : 0;
+  /** Pendiente de una cuota con la mora a la fecha de pago. Si no viene en la respuesta, no debe nada. */
+  textoPendienteDeCuota(cuota: DetallePrestamo): string {
+    const e = this.pendienteVigente();
+    if (e?.tipo === 'ok') return this.formatMoneda(e.porCuota.get(cuota.codigo) ?? 0);
+    return e?.tipo === 'error' ? 'No disponible' : 'Calculando…';
   }
 
   /** Nombre del estado real de la cuota, para la columna «Estado» del detalle. */
@@ -1334,20 +1330,25 @@ export class CobrosPersonalesComponent implements OnDestroy {
    */
   private calcularAsignacionPrestamo(monto: number): AsignacionCuota[] {
     let restante = monto;
-    const codigoProxima = this.proximaCuota()?.codigo;
+    const codigoProxima = this.proximaACobrar()?.codigo;
+    const consulta = this.pendienteVigente();
+    const porCuota = consulta?.tipo === 'ok' ? consulta.porCuota : null;
     const asignaciones: AsignacionCuota[] = [];
 
     for (const cuota of this.cuotasPrestamo()) {
       const estadoCuota = obtenerCodigoEstadoCuota(cuota);
       const liquidada = this.esCuotaLiquidada(cuota);
-      // Devuelve 0 en las liquidadas: el estado ya las da por cubiertas, no se revisan sus pagos.
-      const pendiente = this.saldoPendienteDe(cuota);
+      const pendiente = liquidada ? 0 : porCuota ? (porCuota.get(cuota.codigo) ?? 0) : null;
 
       let aplicado = 0;
       let resultado: AsignacionCuota['resultado'] = 'pendiente';
 
       if (!liquidada) {
-        if (restante >= pendiente - 0.004 && pendiente > 0) {
+        if (pendiente === null) {
+          resultado = 'sin-calcular';
+        } else if (pendiente <= 0.004) {
+          resultado = 'sin-saldo';
+        } else if (restante >= pendiente - 0.004) {
           aplicado = pendiente;
           resultado = 'cubierta';
           restante = +(restante - pendiente).toFixed(2);
@@ -1470,24 +1471,34 @@ export class CobrosPersonalesComponent implements OnDestroy {
   }
 
   /**
-   * Exigible del préstamo a la FECHA DEL PAGO: el pendiente de las cuotas no liquidadas que vencen hasta el último día
-   * del mes de esa fecha (vencidas más la cuota de ese mes). Es la lógica de `cuotasHastaMesVigente`/`valorPonerseAlDia`
-   * con el corte movido. `null` si todavía no llegaron las cuotas o los pagos: sin ellos no se puede afirmar nada.
+   * Exigible del préstamo a la FECHA DEL PAGO: `alDiaHastaFinDeMes` del backend, el mismo valor que muestra la
+   * franja. `null` mientras se calcula o si la consulta falló.
    */
   private exigibleAFechaDePago(prestamo: Prestamo): number | null {
-    const cuotas = this.cuotasPorPrestamo()[prestamo.codigo];
-    const fechaPago = this.fechaPago();
-    if (!cuotas?.length || !this.pagosCargadosDe(prestamo) || !fechaPago || isNaN(fechaPago.getTime())) return null;
-    const corte = finDeMes(fechaPago).getTime();
-    return +cuotas
-      .filter((c) => !this.esCuotaLiquidada(c))
-      .filter((c) => {
-        const vence = this.fechaVencimientoDe(c);
-        return vence != null && vence.getTime() <= corte;
-      })
-      .reduce((s, c) => s + this.saldoPendienteDe(c), 0)
-      .toFixed(2);
+    const e = this.pendientes.de(prestamo.codigo);
+    return e.tipo === 'ok' ? e.datos.alDiaHastaFinDeMes : null;
   }
+
+  /** Por qué todavía no se puede decidir el destino del excedente. `null` si se puede o si no aplica. */
+  motivoExigibleSinCalcular = computed<string | null>(() => {
+    if (!this.destinoExcedenteActivo() || !this.requiereComprobante()) return null;
+    for (const { prestamo } of this.prestamosIncluidos()) {
+      const e = this.pendientes.de(prestamo.codigo);
+      if (e.tipo === 'calculando') {
+        return `Se está calculando lo exigible del préstamo #${prestamo.idAsoprep} a la fecha de pago. Espere un momento.`;
+      }
+      if (e.tipo === 'error') {
+        return `No se pudo calcular lo exigible del préstamo #${prestamo.idAsoprep} a la fecha de pago (${e.mensaje}). Sin ese valor no se puede confirmar el cobro.`;
+      }
+    }
+    return null;
+  });
+
+  hayExigibleConError = computed(
+    () =>
+      this.motivoExigibleSinCalcular() != null &&
+      this.prestamosIncluidos().some((item) => this.pendientes.de(item.prestamo.codigo).tipo === 'error')
+  );
 
   private tiposExcedenteCache: { idEntidad: number; tipos: TipoAporteExcedente[] } | null = null;
 
@@ -1503,9 +1514,15 @@ export class CobrosPersonalesComponent implements OnDestroy {
   ): Observable<DecisionExcedente[] | null> {
     if (!this.destinoExcedenteActivo() || this.metodoPago() === 'debito' || !this.requiereComprobante()) return of([]);
 
-    const excedidos = prestamos
-      .map((p) => ({ ...p, exigible: this.exigibleAFechaDePago(p.prestamo) }))
-      .filter((p) => p.exigible !== null && p.monto > p.exigible + 0.005);
+    const conExigible = prestamos.map((p) => ({ ...p, exigible: this.exigibleAFechaDePago(p.prestamo) }));
+    // Sin el valor del backend no se sigue: ni con un exigible viejo ni saltándose la pregunta.
+    if (conExigible.some((p) => p.exigible === null)) {
+      this.errorOperacion.set(
+        this.motivoExigibleSinCalcular() ?? 'No se pudo calcular lo exigible a la fecha de pago. Intente nuevamente.'
+      );
+      return of(null);
+    }
+    const excedidos = conExigible.filter((p) => p.exigible !== null && p.monto > p.exigible + 0.005);
     if (!excedidos.length) return of([]);
 
     return new Observable<DecisionExcedente[] | null>((observador) => {
@@ -2138,9 +2155,6 @@ export class CobrosPersonalesComponent implements OnDestroy {
       saldoTotal: this.saldoTotalPrestamo(),
       saldoCapital: this.saldoCapitalPrestamo(),
       valorCuota: this.valorCuotaPrestamo(),
-      pendientesAcumulados: this.pendientesAcumulados(),
-      pendienteCuota: this.pendientesAcumulados()[0] ?? null,
-      pagosCargados: this.pagosCargadosDe(prestamo),
       respaldoSugerido: this.respaldoSugerido(),
     };
   }
