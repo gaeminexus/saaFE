@@ -27,6 +27,7 @@ import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda
 import { TitularSelectorDialogComponent } from '../../../../../shared/components/titular-selector-dialog/titular-selector-dialog.component';
 import { ProductoSelectorDialogComponent } from '../../../../../shared/components/producto-selector-dialog/producto-selector-dialog.component';
 import { MENSAJE_SIN_USUARIO_SESION, usuarioSesion } from '../../../../../shared/utils/usuario-sesion.util';
+import { avisoComprobanteEnviado } from '../comprobante-enviado.util';
 
 const IVA_GENERAL = '614';
 const FECHA_CAMBIO_IVA = new Date('2024-04-01');
@@ -380,10 +381,13 @@ export class FacturasIngresoComponent implements OnInit {
 
   /** Asiento de la última emisión (resp.idAsiento, puede venir null), para «Imprimir asiento». */
   asientoEmitido = signal<{ idAsiento: number | null; numeroAlterno?: string } | null>(null);
+  /** Con texto: el SRI ya recibió este comprobante y no se vuelve a emitir hasta empezar otro documento. */
+  emisionBloqueada = signal<string | null>(null);
 
   nueva(): void {
     this.asientoEmitido.set(null);
     this.vFactura = null;
+    this.emisionBloqueada.set(null);
     this.deshabilitado = false;
     this.listaDetFactura = [];
     this.dataSource.data = [];
@@ -627,6 +631,7 @@ export class FacturasIngresoComponent implements OnInit {
       this.mostrarError('La factura ya fue emitida');
       return;
     }
+    if (this.emisionBloqueada()) { this.mostrarError(this.emisionBloqueada()!); return; }
 
     if (this.listaDetFactura.length === 0) {
       this.mostrarError('Factura sin detalle');
@@ -750,7 +755,8 @@ export class FacturasIngresoComponent implements OnInit {
       },
       error: (err) => {
         this.guardando.set(false);
-        this.mostrarError(this.parseError(err, 'No se pudo grabar la factura'));
+        this.emisionBloqueada.set(avisoComprobanteEnviado(err, 'idFactura'));
+        this.mostrarError(this.emisionBloqueada() ?? this.parseError(err, 'No se pudo grabar la factura'));
       },
     });
   }

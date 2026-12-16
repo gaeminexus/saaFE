@@ -5,10 +5,13 @@
       <div class="subtitulo-pantalla">Se restauró el flujo completo de emisión con detalle, totales y formas de pago, siguiendo el patrón funcional aplicado en factura.</div>
     </div>
     <div class="barra-acciones">
-      <button mat-raised-button class="btn-principal" type="button" (click)="guardar()" [disabled]="guardando()">
+      <button mat-raised-button class="btn-principal" type="button" (click)="guardar()" [disabled]="guardando() || !!registroId || !!emisionBloqueada()">
         <mat-icon>save</mat-icon>
         {{ accionPrincipal }}
       </button>
+      @if (emisionBloqueada()) {
+        <p role="alert" style="color: #b3261e; margin: 8px 0; max-width: 640px;">{{ emisionBloqueada() }}</p>
+      }
       <button mat-stroked-button class="btn-secundario" type="button" (click)="nuevo()">
         <mat-icon>add</mat-icon>
         Nuevo

@@ -364,8 +364,11 @@
       </div>
     </div>
 
+    @if (emisionBloqueada()) {
+      <p role="alert" style="color: #b3261e; margin: 8px 0; max-width: 640px;">{{ emisionBloqueada() }}</p>
+    }
     <div class="pnlBtnsfinales">
-      <button mat-raised-button class="btn-nueva" matTooltip="Generar Factura" aria-label="Generar Factura" (click)="generaFactura()" [disabled]="guardando() || deshabilitado">
+      <button mat-raised-button class="btn-nueva" matTooltip="Generar Factura" aria-label="Generar Factura" (click)="generaFactura()" [disabled]="guardando() || deshabilitado || !!emisionBloqueada()">
         <mat-icon>shop_two</mat-icon>
         Generar Factura
       </button>

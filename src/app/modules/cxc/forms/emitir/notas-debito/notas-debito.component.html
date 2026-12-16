@@ -143,8 +143,11 @@
       </div>
 
       @if (!deshabilitado) {
+      @if (emisionBloqueada()) {
+        <p role="alert" style="color: #b3261e; margin: 8px 0; max-width: 640px;">{{ emisionBloqueada() }}</p>
+      }
       <div class="botonera-principal">
-        <button mat-raised-button color="primary" (click)="generaNotaDebito()" [disabled]="guardando()">
+        <button mat-raised-button color="primary" (click)="generaNotaDebito()" [disabled]="guardando() || !!emisionBloqueada()">
           <mat-icon>receipt</mat-icon>
           {{ guardando() ? 'Procesando...' : 'Emitir Nota de Débito' }}
         </button>

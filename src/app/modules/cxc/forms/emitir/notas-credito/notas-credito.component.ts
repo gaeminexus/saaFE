@@ -32,6 +32,7 @@ import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-
 import { TipoDatosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
 import { MENSAJE_SIN_USUARIO_SESION, usuarioSesion } from '../../../../../shared/utils/usuario-sesion.util';
+import { avisoComprobanteEnviado } from '../comprobante-enviado.util';
 
 const IVA_GENERAL = '614';
 const TABLA_IVA = '17';
@@ -325,6 +326,7 @@ export class NotasCreditoComponent implements OnInit {
   generaNotaCredito(): void {
     if (!(Number(this.vUsuario?.codigo) > 0)) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
     if (this.documentoActual()?.id) { this.mostrarError('La nota de crédito ya fue emitida'); return; }
+    if (this.emisionBloqueada()) { this.mostrarError(this.emisionBloqueada()!); return; }
     if (!this.listaDetalles.length) { this.mostrarError('Nota de crédito sin detalle'); return; }
     if (!this.personaSeleccionada()?.codigo) { this.mostrarError('Debe seleccionar un cliente para continuar'); return; }
     if (!this.ptoEmision?.id) { this.mostrarError('No existe punto de emisión configurado'); return; }
@@ -400,17 +402,19 @@ export class NotasCreditoComponent implements OnInit {
     this.service.procesarCompleta(payload).subscribe({
       next: (resp) => {
         this.guardando.set(false);
-        if (!resp?.id) {
-          this.mostrarError('No se pudo emitir la nota de crédito. Verifique los datos e inténtelo nuevamente.');
+        // El backend contesta { exito, idNotaCredito, notaCredito, ... }: el id del documento no viene en `id`.
+        const cuerpo = resp as any;
+        const idNc: number = Number(cuerpo?.idNotaCredito ?? cuerpo?.id) || 0;
+        if (cuerpo?.exito === false || !idNc) {
+          this.avisarFalloDeEmision(cuerpo, 'No se pudo emitir la nota de crédito. Verifique los datos e inténtelo nuevamente.');
           return;
         }
         this.deshabilitado = true;
         this.fechaControl.disable(); this.fechaDMControl.disable();
         this.mostrarExito('Nota de crédito generada correctamente');
         this.asientoEmitido.set({ idAsiento: (resp as any)?.idAsiento ?? null, numeroAlterno: (resp as any)?.asiento });
-        const idNc = resp.id;
         if (idNc) {
-          this.documentoActual.set(resp);
+          this.documentoActual.set({ ...(cuerpo.notaCredito ?? {}), id: idNc } as NotaCreditoEmitir);
           this.registroId = idNc;
           this.service.getById(String(idNc)).subscribe({
             next: (ncCompleta) => { if (ncCompleta?.id) { this.documentoActual.set(ncCompleta); this.registroId = ncCompleta.id; } },
@@ -421,7 +425,7 @@ export class NotasCreditoComponent implements OnInit {
           this.buscarNcRecienEmitida(this.personaSeleccionada()?.codigo ?? 0);
         }
       },
-      error: (err) => { this.guardando.set(false); this.mostrarError(this.parseError(err, 'No se pudo grabar la nota de crédito')); },
+      error: (err) => { this.guardando.set(false); this.avisarFalloDeEmision(err, this.parseError(err, 'No se pudo grabar la nota de crédito')); },
     });
   }
 
@@ -448,10 +452,18 @@ export class NotasCreditoComponent implements OnInit {
 
   /** Asiento de la última emisión (resp.idAsiento, puede venir null), para «Imprimir asiento». */
   asientoEmitido = signal<{ idAsiento: number | null; numeroAlterno?: string } | null>(null);
+  /** Con texto: el SRI ya recibió este comprobante y no se vuelve a emitir hasta empezar otro documento. */
+  emisionBloqueada = signal<string | null>(null);
+
+  private avisarFalloDeEmision(cuerpo: unknown, mensaje: string): void {
+    this.emisionBloqueada.set(avisoComprobanteEnviado(cuerpo, 'idNotaCredito'));
+    this.mostrarError(this.emisionBloqueada() ?? mensaje);
+  }
 
   nueva(): void {
     this.asientoEmitido.set(null);
     this.documentoActual.set(null); this.registroId = null; this.deshabilitado = false;
+    this.emisionBloqueada.set(null);
     this.fechaControl.enable(); this.fechaDMControl.enable();
     this.listaDetalles = []; this.dataSourceDetalle.data = [];
     this.setFecha();

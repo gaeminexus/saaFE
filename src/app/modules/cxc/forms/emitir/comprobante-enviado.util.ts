@@ -1,0 +1,19 @@
+/**
+ * El `procesarCompleta` de factura, liquidación, nota de crédito y nota de débito solo graba —y solo
+ * contesta con el id del documento o con una etapa GRABADO_*— después de que el SRI respondió RECIBIDA.
+ * Si la respuesta trae cualquiera de las dos, pulsar «Emitir» otra vez toma otro secuencial y manda
+ * OTRO comprobante.
+ *
+ * @param cuerpo cuerpo de la respuesta, haya sido de éxito o de error
+ * @param campoId idFactura | idLiquidacion | idNotaCredito | idNotaDebito
+ * @returns el aviso para la persona que emite, o null si nada indica que el SRI lo haya recibido
+ */
+export function avisoComprobanteEnviado(cuerpo: unknown, campoId: string): string | null {
+  if (!cuerpo || typeof cuerpo !== 'object') return null;
+  const r = cuerpo as Record<string, unknown>;
+  const etapa = typeof r['etapa'] === 'string' ? (r['etapa'] as string) : '';
+  if (!(Number(r[campoId]) > 0) && !etapa.startsWith('GRABADO_')) return null;
+  const detalle = typeof r['mensaje'] === 'string' && r['mensaje'] ? ` Respuesta: ${r['mensaje']}` : '';
+  return 'El SRI ya recibió este comprobante. No lo vuelva a emitir: saldría otro con un número nuevo. '
+    + 'Revise primero en qué estado quedó.' + detalle;
+}

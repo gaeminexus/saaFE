@@ -18,6 +18,7 @@ import { Permisos } from '../../../../../shared/model/permisos';
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
 import { FileService } from '../../../../../shared/services/file.service';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
+import { avisoComprobanteEnviado } from '../comprobante-enviado.util';
 import { criteriosDocumentoEmitido } from '../../../../../shared/utils/criterios-documento-emitido.util';
 import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
@@ -235,7 +236,7 @@ export class LiquidacionesComponent implements OnInit {
   }
 
   get accionPrincipal(): string {
-    return this.registroId ? 'Actualizar liquidación' : 'Emitir liquidación';
+    return this.registroId ? 'Liquidación registrada' : 'Emitir liquidación';
   }
 
   recargar(): void {
@@ -448,9 +449,12 @@ export class LiquidacionesComponent implements OnInit {
 
   /** Asiento de la última emisión (resp.idAsiento, puede venir null), para «Imprimir asiento». */
   asientoEmitido = signal<{ idAsiento: number | null; numeroAlterno?: string } | null>(null);
+  /** Con texto: el SRI ya recibió este comprobante y no se vuelve a emitir hasta empezar otro documento. */
+  emisionBloqueada = signal<string | null>(null);
 
   nuevo(): void {
     this.asientoEmitido.set(null);
+    this.emisionBloqueada.set(null);
     this.registroId = null;
     this.documentoActual.set(null);
     this.resultadoProceso.set(null);
@@ -622,6 +626,12 @@ export class LiquidacionesComponent implements OnInit {
   }
 
   guardar(): void {
+    // Esta pantalla solo emite. procesarCompleta no actualiza: con una liquidación cargada mandaría OTRA al SRI.
+    if (this.registroId || this.documentoActual()?.id) {
+      this.mostrarError('Esta liquidación ya está registrada. Para emitir otra use «Nuevo».');
+      return;
+    }
+    if (this.emisionBloqueada()) { this.mostrarError(this.emisionBloqueada()!); return; }
     if (!(Number(this.vUsuario?.codigo) > 0)) { this.mostrarError(MENSAJE_SIN_USUARIO_SESION); return; }
     if (!this.personaSeleccionada()?.codigo) {
       this.mostrarError('Seleccione un proveedor válido');
@@ -749,7 +759,8 @@ export class LiquidacionesComponent implements OnInit {
         error: (err) => {
           const cuerpo = this.extraerResultado(err);
           this.resultadoProceso.set(cuerpo ?? null);
-          this.mostrarError(this.mensajeDeResultado(err, 'No se pudo procesar la liquidación'));
+          this.emisionBloqueada.set(avisoComprobanteEnviado(err?.error ?? err, 'idLiquidacion'));
+          this.mostrarError(this.emisionBloqueada() ?? this.mensajeDeResultado(err, 'No se pudo procesar la liquidación'));
         },
       });
   }
