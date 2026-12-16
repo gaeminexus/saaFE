@@ -71,8 +71,43 @@
     color: #e65100;
   }
 
-  &--retencion {
+  &--retencion,
+  &--retencion_v1 {
     background-color: #f3e5f5;
     color: #6a1b9a;
   }
+}
+
+// Documento anulado: chip rojo en Estado, número tachado y el resto de la fila atenuado.
+.fila-anulada {
+  background-color: #fdf5f5;
+
+  .mat-mdc-cell {
+    color: rgba(0, 0, 0, 0.58);
+  }
+}
+
+.numero-anulado {
+  text-decoration: line-through;
+  text-decoration-color: #c62828;
+}
+
+.chip-anulada {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background-color: #c62828;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: help;
+}
+
+// El tooltip se dibuja en el overlay, fuera del componente.
+::ng-deep .tooltip-anulacion .mdc-tooltip__surface {
+  white-space: pre-line;
+  text-align: left;
+  max-width: 340px !important;
 }

@@ -22,6 +22,7 @@ import { NotaCreditoEmitirService } from '../../../service/emitir/nota-credito-e
 import { NotaDebitoEmitirService } from '../../../service/emitir/nota-debito-emitir.service';
 import { RetencionV2EmitirService } from '../../../service/emitir/retencion-v2-emitir.service';
 import { LiquidacionEmitirService } from '../../../service/emitir/liquidacion-emitir.service';
+import { RetencionEmitirService } from '../../../service/emitir/retencion-emitir.service';
 import { DetalleSriService } from '../../../service/detalle-sri.service';
 import { ActualizarEstadoResultadoDialogComponent } from '../actualizar-estado-resultado-dialog/actualizar-estado-resultado-dialog.component';
 import { ConsultaSriDialogComponent } from '../consulta-sri-dialog/consulta-sri-dialog.component';
@@ -32,7 +33,10 @@ import {
 import { criteriosDocumentoEmitido } from '../../../../../shared/utils/criterios-documento-emitido.util';
 import { usuarioSesion as usuarioDeSesion } from '../../../../../shared/services/usuario-sesion';
 
-export type TipoDocumento = 'TODOS' | 'FACTURA' | 'NOTA_CREDITO' | 'NOTA_DEBITO' | 'RETENCION' | 'LIQUIDACION';
+export type TipoDocumento = 'TODOS' | 'FACTURA' | 'NOTA_CREDITO' | 'NOTA_DEBITO' | 'RETENCION' | 'RETENCION_V1' | 'LIQUIDACION';
+
+/** `ESTADOEMISION` que graban los `anular` del backend en todos los documentos emitidos (LSRI 603). */
+const ESTADO_EMISION_ANULADA = 3;
 
 export interface DocumentoElectronico {
   id: number;
@@ -59,6 +63,11 @@ export interface DocumentoElectronico {
    * arriba) — se llamaba `estadoRetencion` cuando solo cubría RETENCION (reenviar al SRI).
    */
   estadoElectronico?: number;
+  anulada: boolean;
+  /** Los tres datos de la anulación llegan vacíos en la liquidación: `CBR.LQCS` no tiene esas columnas. */
+  fechaAnulacion: Date | null;
+  usuarioAnulacion: string;
+  motivoAnulacion: string;
 }
 
 @Component({
@@ -76,6 +85,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
   private ncService         = inject(NotaCreditoEmitirService);
   private ndService         = inject(NotaDebitoEmitirService);
   private retService        = inject(RetencionV2EmitirService);
+  private retV1Service      = inject(RetencionEmitirService);
   private liquidacionService = inject(LiquidacionEmitirService);
   private detalleSriService = inject(DetalleSriService);
   private jasperReportes    = inject(JasperReportesService);
@@ -201,6 +211,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
     const criteriosND = criteriosDocumentoEmitido(filtrosBase, 'titular', true);
     const criteriosRet = criteriosDocumentoEmitido(filtrosBase, 'proveedor', true);
     const criteriosLiq = criteriosDocumentoEmitido(filtrosBase, 'titular', true);
+    const criteriosRetV1 = criteriosDocumentoEmitido(filtrosBase, 'proveedor', true);
 
     const cargarFacturas   = (this.tipoDocumento === 'TODOS' || this.tipoDocumento === 'FACTURA')
       ? this.facturaService.selectByCriteria(criteriosFactura).pipe(catchError(() => of(null))) : of(null);
@@ -213,8 +224,12 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
     const cargarLiq        = (this.tipoDocumento === 'TODOS' || this.tipoDocumento === 'LIQUIDACION')
       ? this.liquidacionService.selectByCriteria(criteriosLiq).pipe(catchError(() => of(null))) : of(null);
 
-    forkJoin([cargarFacturas, cargarNC, cargarND, cargarRet, cargarLiq]).subscribe({
-      next: ([facturas, notasC, notasD, retenciones, liquidaciones]) => {
+    // «Retención» son dos tablas: la v2 (CBR.RTV2) y la v1 (CBR.RTNC).
+    const cargarRetV1      = (this.tipoDocumento === 'TODOS' || this.tipoDocumento === 'RETENCION')
+      ? this.retV1Service.selectByCriteria(criteriosRetV1).pipe(catchError(() => of(null))) : of(null);
+
+    forkJoin([cargarFacturas, cargarNC, cargarND, cargarRet, cargarLiq, cargarRetV1]).subscribe({
+      next: ([facturas, notasC, notasD, retenciones, liquidaciones, retencionesV1]) => {
         const docs: DocumentoElectronico[] = [];
 
         (facturas || []).forEach((f: any) => docs.push(this.normalizarFactura(f)));
@@ -222,6 +237,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
         (notasD   || []).forEach((n: any) => docs.push(this.normalizarNotaDebito(n)));
         (retenciones || []).forEach((r: any) => docs.push(this.normalizarRetencion(r)));
         (liquidaciones || []).forEach((l: any) => docs.push(this.normalizarLiquidacion(l)));
+        (retencionesV1 || []).forEach((r: any) => docs.push(this.normalizarRetencionV1(r)));
 
         const ordenados = docs.sort((a, b) => {
           const fa = this.asDate(a.fecha)?.getTime() || 0;
@@ -579,7 +595,32 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
    * nada que hacer) — duplicar esa cuenta acá es cómo el frontend y el backend se desincronizan.
    */
   puedeContabilizar(row: DocumentoElectronico): boolean {
-    return Number(row.estadoElectronico) === 5;
+    return !this.soloConsulta(row) && Number(row.estadoElectronico) === 5;
+  }
+
+  /**
+   * La retención v1 se lista para que la numeración esté completa, sin acciones que escriban: todas
+   * las de esta pantalla van contra los endpoints de la v2, y los ids de las dos tablas se cruzan.
+   */
+  soloConsulta(row: DocumentoElectronico): boolean {
+    return row.tipo === 'RETENCION_V1';
+  }
+
+  detalleAnulacion(row: DocumentoElectronico): string {
+    const lineas: string[] = [];
+    if (row.fechaAnulacion) lineas.push(`Anulada el ${this.formatearFechaHora(row.fechaAnulacion)}`);
+    if (row.usuarioAnulacion) lineas.push(`Por: ${row.usuarioAnulacion}`);
+    if (row.motivoAnulacion) lineas.push(`Motivo: ${row.motivoAnulacion}`);
+    if (lineas.length) return lineas.join('\n');
+    return row.tipo === 'LIQUIDACION'
+      ? 'La liquidación de compra no guarda la fecha, el usuario ni el motivo de la anulación.'
+      : 'No hay fecha, usuario ni motivo de anulación registrados.';
+  }
+
+  private formatearFechaHora(fecha: Date | null): string {
+    if (!fecha) return '';
+    const dos = (n: number) => String(n).padStart(2, '0');
+    return `${dos(fecha.getDate())}/${dos(fecha.getMonth() + 1)}/${fecha.getFullYear()} ${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`;
   }
 
   /**
@@ -708,11 +749,17 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
   exportarCSV(): void {
     if (!this.registros.length) { this.mostrarInfo('No hay datos para exportar'); return; }
 
-    const headers = ['Tipo', 'Número', 'CI/RUC', 'Nombre', 'Fecha', 'Autorización', 'Subtotal', 'Sub.Cero', 'Sub.5%', 'IVA', 'Total', 'Estado'];
-    const keys:    (keyof DocumentoElectronico)[] = ['tipoLabel', 'numero', 'clienteIdentificacion', 'clienteNombre', 'fecha', 'autorizacion', 'subtotal', 'subcero', 'subtotal5', 'vIVA', 'total', 'estadoEmision'];
+    const headers = ['Tipo', 'Número', 'CI/RUC', 'Nombre', 'Fecha', 'Autorización', 'Subtotal', 'Sub.Cero', 'Sub.5%', 'IVA', 'Total', 'Estado', 'Fecha anulación', 'Usuario anulación', 'Motivo anulación'];
+    const keys = ['tipoLabel', 'numero', 'clienteIdentificacion', 'clienteNombre', 'fecha', 'autorizacion', 'subtotal', 'subcero', 'subtotal5', 'vIVA', 'total', 'estado', 'fechaAnulacion', 'usuarioAnulacion', 'motivoAnulacion'];
+    // El estado va en texto: el código numérico el exportador lo escribía como «3.00».
+    const filas = this.registros.map((r) => ({
+      ...r,
+      estado: r.anulada ? 'ANULADA' : this.estadoLabel(r.estadoEmision),
+      fechaAnulacion: this.formatearFechaHora(r.fechaAnulacion),
+    }));
 
     const fecha = new Date().toISOString().slice(0, 10);
-    this.exportService.exportToCSV(this.registros, `documentos_electronicos_${fecha}`, headers, keys);
+    this.exportService.exportToCSV(filas, `documentos_electronicos_${fecha}`, headers, keys);
   }
 
   puedeImprimir(row: DocumentoElectronico): boolean {
@@ -745,6 +792,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
       estadoEmision:         f.estadoEmision,
       ambiente:              Number(f.ambiente || 1),
       estadoElectronico:     this.toEstadoElectronico(f.estado),
+      ...this.datosAnulacion(f),
     };
   }
 
@@ -766,6 +814,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
       estadoEmision:         n.estadoEmision,
       ambiente:              Number(n.ambiente || 1),
       estadoElectronico:     this.toEstadoElectronico(n.estado),
+      ...this.datosAnulacion(n),
     };
   }
 
@@ -787,6 +836,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
       estadoEmision:         n.estadoEmision,
       ambiente:              Number(n.ambiente || 1),
       estadoElectronico:     this.toEstadoElectronico(n.estado),
+      ...this.datosAnulacion(n),
     };
   }
 
@@ -808,6 +858,20 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
       estadoEmision:         r.estadoEmision,
       ambiente:              Number(r.ambiente || 1),
       estadoElectronico:     this.toEstadoElectronico(r.estado),
+      ...this.datosAnulacion(r),
+    };
+  }
+
+  private normalizarRetencionV1(r: any): DocumentoElectronico {
+    return { ...this.normalizarRetencion(r), tipo: 'RETENCION_V1', tipoLabel: 'Retención v1' };
+  }
+
+  private datosAnulacion(doc: any): Pick<DocumentoElectronico, 'anulada' | 'fechaAnulacion' | 'usuarioAnulacion' | 'motivoAnulacion'> {
+    return {
+      anulada:          Number(doc.estadoEmision) === ESTADO_EMISION_ANULADA,
+      fechaAnulacion:   this.asDate(doc.fechaAnulacion),
+      usuarioAnulacion: doc.usuarioAnulacion || '',
+      motivoAnulacion:  doc.motivoAnulacion || '',
     };
   }
 
@@ -829,6 +893,7 @@ export class ConsultaDocumentosElectronicosComponent implements OnInit {
       estadoEmision:         l.estadoEmision,
       ambiente:              Number(l.ambiente || 1),
       estadoElectronico:     this.toEstadoElectronico(l.estado),
+      ...this.datosAnulacion(l),
     };
   }
 

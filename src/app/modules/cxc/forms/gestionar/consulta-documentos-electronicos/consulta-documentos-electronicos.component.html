@@ -106,7 +106,7 @@
 
           <ng-container matColumnDef="numero">
             <th mat-header-cell *matHeaderCellDef>Num. Doc.</th>
-            <td mat-cell *matCellDef="let row">{{ row.numero }}</td>
+            <td mat-cell *matCellDef="let row"><span [class.numero-anulado]="row.anulada">{{ row.numero }}</span></td>
           </ng-container>
 
           <ng-container matColumnDef="clienteIdentificacion">
@@ -158,7 +158,13 @@
 
           <ng-container matColumnDef="estadoEmision">
             <th mat-header-cell *matHeaderCellDef>Estado</th>
-            <td mat-cell *matCellDef="let row">{{ estadoLabel(row.estadoEmision) }}</td>
+            <td mat-cell *matCellDef="let row">
+              @if (row.anulada) {
+                <span class="chip-anulada" [matTooltip]="detalleAnulacion(row)" matTooltipClass="tooltip-anulacion">ANULADA</span>
+              } @else {
+                {{ estadoLabel(row.estadoEmision) }}
+              }
+            </td>
           </ng-container>
 
           <ng-container matColumnDef="acciones">
@@ -175,7 +181,7 @@
           </ng-container>
 
           <tr mat-header-row *matHeaderRowDef="columnas"></tr>
-          <tr mat-row *matRowDef="let row; columns: columnas"></tr>
+          <tr mat-row *matRowDef="let row; columns: columnas" [class.fila-anulada]="row.anulada"></tr>
 
           @if (!cargando() && sinBusqueda()) {
             <tr class="mat-row">
@@ -204,22 +210,26 @@
       <mat-icon>manage_search</mat-icon>
       <span>Consultar SRI</span>
     </button>
-    <button mat-menu-item (click)="consultarYActualizarEstado(row)" [disabled]="!row.autorizacion || imprimiendo()">
-      <mat-icon>sync</mat-icon>
-      <span>Actualizar estado SRI</span>
-    </button>
-    <button mat-menu-item (click)="imprimir(row)" [disabled]="!puedeEmitida(row) || imprimiendo()">
-      <mat-icon>print</mat-icon>
-      <span>Imprimir RIDE</span>
-    </button>
-        <button mat-menu-item (click)="copiarClave(row)" [disabled]="!row.autorizacion">
+    @if (!soloConsulta(row)) {
+      <button mat-menu-item (click)="consultarYActualizarEstado(row)" [disabled]="!row.autorizacion || imprimiendo()">
+        <mat-icon>sync</mat-icon>
+        <span>Actualizar estado SRI</span>
+      </button>
+      <button mat-menu-item (click)="imprimir(row)" [disabled]="!puedeEmitida(row) || imprimiendo()">
+        <mat-icon>print</mat-icon>
+        <span>Imprimir RIDE</span>
+      </button>
+    }
+    <button mat-menu-item (click)="copiarClave(row)" [disabled]="!row.autorizacion">
       <mat-icon>content_copy</mat-icon>
       <span>Copiar clave</span>
     </button>
-    <button mat-menu-item (click)="autorizar(row)" [disabled]="!puedeAutorizar(row)">
-      <mat-icon>task</mat-icon>
-      <span>Autorizar</span>
-    </button>
+    @if (!soloConsulta(row)) {
+      <button mat-menu-item (click)="autorizar(row)" [disabled]="!puedeAutorizar(row)">
+        <mat-icon>task</mat-icon>
+        <span>Autorizar</span>
+      </button>
+    }
     @if (puedeReenviarSRI(row)) {
       <button mat-menu-item (click)="reenviarSRI(row)" [disabled]="idReenviando() !== null">
         <mat-icon>send</mat-icon>
@@ -232,13 +242,15 @@
         <span>{{ etiquetaContabilizar(row) }}</span>
       </button>
     }
-    <button mat-menu-item (click)="reenviarMail(row)" [disabled]="!puedeEmitida(row)">
-      <mat-icon>forward_to_inbox</mat-icon>
-      <span>Reenviar mail</span>
-    </button>
-    <button mat-menu-item (click)="anular(row)" [disabled]="!puedeAnular(row) || anulando()">
-      <mat-icon>cancel</mat-icon>
-      <span>Anular</span>
-    </button>
+    @if (!soloConsulta(row)) {
+      <button mat-menu-item (click)="reenviarMail(row)" [disabled]="!puedeEmitida(row)">
+        <mat-icon>forward_to_inbox</mat-icon>
+        <span>Reenviar mail</span>
+      </button>
+      <button mat-menu-item (click)="anular(row)" [disabled]="!puedeAnular(row) || anulando()">
+        <mat-icon>cancel</mat-icon>
+        <span>Anular</span>
+      </button>
+    }
   </ng-template>
 </mat-menu>
