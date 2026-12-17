@@ -291,6 +291,20 @@
                       <mat-error>Deben ser exactamente 6 letras o números</mat-error>
                     }
                   </mat-form-field>
+                  <mat-form-field appearance="outline" class="half-width">
+                    <mat-label>Nacionalidad</mat-label>
+                    <input matInput formControlName="nacionalidad" maxlength="100" autocomplete="off">
+                    <mat-icon matSuffix>public</mat-icon>
+                    <mat-hint>Opcional. Sale en el formulario de licitud de fondos</mat-hint>
+                    @if (esCampoInvalido('nacionalidad')) {
+                      <mat-error>{{ obtenerErrorCampo('nacionalidad') }}</mat-error>
+                    }
+                  </mat-form-field>
+                </div>
+                <div class="form-row">
+                  <div class="checkbox-group">
+                    <mat-checkbox formControlName="pep">¿Es PEP? (Persona Expuesta Políticamente)</mat-checkbox>
+                  </div>
                 </div>
                 <div class="form-row">
                   <div class="checkbox-group">
@@ -524,10 +538,19 @@
                   </mat-form-field>
                 </div>
                 <div class="form-row">
-                  <mat-form-field appearance="outline" class="full-width">
+                  <mat-form-field appearance="outline" class="half-width">
                     <mat-label>Actividad Ingreso Adicional</mat-label>
                     <input matInput formControlName="ingresoAdicionalActividad" maxlength="200">
                     <mat-icon matSuffix>description</mat-icon>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" class="half-width">
+                    <mat-label>Total de egresos</mat-label>
+                    <input matInput formControlName="totalEgresos" type="number" min="0" step="0.01">
+                    <mat-icon matSuffix>trending_down</mat-icon>
+                    <mat-hint>Opcional. Se resta de la remuneración al calcular la capacidad de pago</mat-hint>
+                    @if (esCampoInvalido('totalEgresos', 'participe')) {
+                      <mat-error>{{ obtenerErrorCampo('totalEgresos', 'participe') }}</mat-error>
+                    }
                   </mat-form-field>
                 </div>
               </mat-card-content>

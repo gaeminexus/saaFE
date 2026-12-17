@@ -135,7 +135,9 @@ export interface EvaluacionOtorgamientoSolicitud {
   aplicaReglas: boolean | null;
   motivoNoAplica: string | null;
   remuneracion: number | null;
-  /** 50 % de la remuneración. */
+  /** Total de egresos del partícipe (ficha); `null` si está vacío. `capacidadPago` ya viene con los egresos restados. */
+  egresos?: number | null;
+  /** 50 % de la remuneración, menos los egresos si los hay. */
   capacidadPago: number | null;
   cuotasVigentes: number | null;
   cuotaNueva: number | null;
@@ -430,6 +432,8 @@ export interface ParticipeComite {
   porcentajeCupoCuentaIndividual?: number | null;
   aportesUltimos12Meses?: AporteMesComite[] | null;
   remuneracion: number | null;
+  /** Total de egresos de la ficha del partícipe; `null` si está vacío. */
+  egresos?: number | null;
   aportes: AporteResumenComite[] | null;
   totalAportes: number | null;
   prestamosVigentes: PrestamoResumenComite[] | null;

@@ -775,6 +775,9 @@ export class EntidadEditComponent implements OnInit, OnChanges, OnDestroy {
       modalidadLaboral: formValue.modalidadLaboral || null,
       tituloProfesional: formValue.tituloProfesional?.trim() || null,
       ingresoAdicionalMensual: Number(formValue.ingresoAdicionalMensual || 0),
+      // PRTCTTEG: esta pantalla no lo edita (se captura en «Editar Información de Partícipe»), pero se reenvía el cargado
+      // para que este guardado no lo borre (el PUT es del partícipe completo).
+      totalEgresos: this.participeActual()?.totalEgresos ?? null,
       ingresoAdicionalActividad: formValue.ingresoAdicionalActividad || '',
       tipoCalificacion: Number(formValue.tipoCalificacion || 0),
       fechaIngresoFondo: this.funcionesDatosService.formatearFechaParaBackend(formValue.fechaIngresoFondo) as any,

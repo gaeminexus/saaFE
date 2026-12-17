@@ -98,6 +98,9 @@
                 <div><small>Edad</small><b>{{ p.edad != null ? p.edad + ' años' : '—' }}</b></div>
                 <div><small>Nacimiento</small><b>{{ fechaTolerante(p.fechaNacimiento) }}</b></div>
                 <div><small>Remuneración</small><b>{{ p.remuneracion != null ? (p.remuneracion | number: '1.2-2') : '—' }}</b></div>
+                @if (p.egresos != null && p.egresos > 0) {
+                  <div><small>Egresos</small><b>{{ p.egresos | number: '1.2-2' }}</b></div>
+                }
                 <div><small>Contacto</small><b>{{ p.telefono || '—' }} · {{ p.correo || '—' }}</b></div>
               </div>
               <h3 class="sub">Aportes <span class="total">{{ p.totalAportes | number: '1.2-2' }}</span></h3>
@@ -138,7 +141,7 @@
                     <div class="et"><span>Cupo: capital vigente frente a la cuenta individual</span><b>{{ c.saldoCapitalCupo | number: '1.2-2' }} de {{ c.saldoCuentaIndividual | number: '1.2-2' }}</b></div>
                     <div class="barra"><i [style.width.%]="ancho((cupoUsado() ?? 0) * 100, 100)" [style.background]="colorUso(cupoUsado())"></i></div>
                   </div>
-                  <p class="nota">La capacidad de pago es el {{ pctCapacidad() | number: '1.0-1' }} % de la remuneración ({{ c.remuneracion | number: '1.2-2' }}); el cupo, el {{ pctCupo() | number: '1.0-1' }} % de la cuenta individual. Cuota nueva {{ c.cuotaNueva | number: '1.2-2' }}.</p>
+                  <p class="nota">La capacidad de pago es el {{ pctCapacidad() | number: '1.0-1' }} % de la remuneración ({{ c.remuneracion | number: '1.2-2' }}@if (c.egresos != null && c.egresos > 0) { − egresos {{ c.egresos | number: '1.2-2' }} }); el cupo, el {{ pctCupo() | number: '1.0-1' }} % de la cuenta individual. Cuota nueva {{ c.cuotaNueva | number: '1.2-2' }}.</p>
                 </div>
               </div>
               @for (m of c.mensajes ?? []; track m) { <p class="msg">• {{ m }}</p> }

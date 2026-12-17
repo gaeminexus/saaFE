@@ -57,4 +57,8 @@ export interface Entidad {
     estadoCivil: EstadoCivil | null; // ESCVCDGO - FK Estado Civil
     /** ENTDSEXO - Sexo del partícipe: 'M' o 'F' (opcional; Anexo I del contrato de adhesión). */
     sexo?: 'M' | 'F' | null;
+    /** ENTDNCNL - Nacionalidad (texto, hasta 100). La imprime el formulario de licitud de fondos. */
+    nacionalidad?: string | null;
+    /** ENTDPEPX - Persona Expuesta Políticamente: 1 = Sí, 0 = No, null = sin marcar (se trata como No). Solo la casilla. */
+    pep?: number | null;
 }

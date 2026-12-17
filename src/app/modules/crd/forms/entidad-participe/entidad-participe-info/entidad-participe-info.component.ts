@@ -332,6 +332,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
     idCiudad: 'ID Ciudad',
     estadoCivil: 'Estado Civil',
     sexo: 'Sexo',
+    nacionalidad: 'Nacionalidad',
     idEstado: 'Estado',
     porcentajeSimilitud: 'Porcentaje de similitud',
   };
@@ -346,6 +347,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
     unidadAdministrativa: 'Unidad Administrativa',
     nivelEstudios: 'Nivel de Estudios',
     ingresoAdicionalMensual: 'Ingreso Adicional Mensual',
+    totalEgresos: 'Total de Egresos',
     tituloProfesional: 'Título Profesional',
     modalidadLaboral: 'Modalidad Laboral',
     ingresoAdicionalActividad: 'Actividad Ingreso Adicional',
@@ -433,6 +435,10 @@ export class EntidadParticipeInfoComponent implements OnInit {
       movil: ['', Validators.maxLength(200)],
       codigoDactilar: ['', [Validators.pattern(/^[A-Za-z0-9]{6}$/)]],
       cobrarPrestamosPetro: [false],
+      // ENTDNCNL: nacionalidad (texto libre, hasta 100). Opcional.
+      nacionalidad: ['', [Validators.maxLength(100)]],
+      // ENTDPEPX: «¿Es PEP?». Solo la casilla (sin cargo): marcada = 1, desmarcada = 0 al guardar.
+      pep: [false],
       tieneCorreoPersonal: [0],
       tieneCorreoTrabajo: [0],
       tieneTelefono: [0],
@@ -472,6 +478,8 @@ export class EntidadParticipeInfoComponent implements OnInit {
       modalidadLaboral: [null as number | null],
       tituloProfesional: ['', Validators.maxLength(300)],
       ingresoAdicionalMensual: [0, Validators.min(0)],
+      // PRTCTTEG: total de egresos mensuales. Opcional (vacío = 0); resta de la base de la capacidad de pago.
+      totalEgresos: [null as number | null, Validators.min(0)],
       ingresoAdicionalActividad: ['', Validators.maxLength(200)],
       tipoCalificacion: [null],
       fechaIngresoFondo: [null as Date | null, Validators.required],
@@ -725,6 +733,8 @@ export class EntidadParticipeInfoComponent implements OnInit {
       movil: entidad.movil || '',
       codigoDactilar: entidad.codigoDactilar || '',
       cobrarPrestamosPetro: Number(entidad.cobrarPrestamosPetro) === 1,
+      nacionalidad: entidad.nacionalidad || '',
+      pep: Number(entidad.pep) === 1,
       tieneCorreoPersonal: entidad.tieneCorreoPersonal || 0,
       tieneCorreoTrabajo: entidad.tieneCorreoTrabajo || 0,
       tieneTelefono: entidad.tieneTelefono || 0,
@@ -772,6 +782,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       modalidadLaboral: participe.modalidadLaboral ?? null,
       tituloProfesional: participe.tituloProfesional || '',
       ingresoAdicionalMensual: participe.ingresoAdicionalMensual || 0,
+      totalEgresos: participe.totalEgresos ?? null,
       ingresoAdicionalActividad: participe.ingresoAdicionalActividad || '',
       tipoCalificacion: participe.tipoCalificacion || null,
       fechaIngresoFondo: this.funcionesDatosService.convertirFechaDesdeBackend(participe.fechaIngresoFondo),
@@ -1531,6 +1542,10 @@ export class EntidadParticipeInfoComponent implements OnInit {
     formValue.sexo = formValue.sexo || null;
     // Código dactilar: 6 alfanuméricos en mayúsculas, o null si está vacío.
     formValue.codigoDactilar = String(formValue.codigoDactilar ?? '').trim().toUpperCase() || null;
+    // Nacionalidad (ENTDNCNL, hasta 100): texto recortado o null si está vacía.
+    formValue.nacionalidad = String(formValue.nacionalidad ?? '').trim() || null;
+    // «¿Es PEP?» (ENTDPEPX): casilla marcada = 1, desmarcada = 0 (el null del BE solo significa «nunca se marcó»).
+    formValue.pep = formValue.pep ? 1 : 0;
     // Código Petro: el rol si es > 0; si no, null (nunca 0).
     formValue.rolPetroComercial = rolPetroParaBackend(formValue.rolPetroComercial);
     // «Cobrar préstamos por Petro»: 0/1 solo con el estado 2/3/4/6/7; en los demás no se manda (el BE conserva el que tenga).
@@ -1588,6 +1603,9 @@ export class EntidadParticipeInfoComponent implements OnInit {
     formValue.entidad = { codigo: entidad.codigo };
     formValue.modalidadLaboral = formValue.modalidadLaboral || null;
     formValue.tituloProfesional = formValue.tituloProfesional?.trim() || null;
+    // Total de egresos (PRTCTTEG): opcional; vacío = null (el BE lo trata como 0). Nunca negativo.
+    const egresos = formValue.totalEgresos;
+    formValue.totalEgresos = egresos === null || egresos === undefined || String(egresos).trim() === '' ? null : Math.max(0, Number(egresos));
 
     // Formatear fechas
     const datosFormateados = this.funcionesDatosService.formatearFechasParaBackend(formValue, [
@@ -1657,6 +1675,7 @@ export class EntidadParticipeInfoComponent implements OnInit {
       estadoCesante: 0,
       remuneracionUnificada: 0,
       ingresoAdicionalMensual: 0,
+      totalEgresos: null,
       tipoCalificacion: null,
       tipoAporte: null
     });

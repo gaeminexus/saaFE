@@ -14,6 +14,8 @@ export interface EvaluacionOtorgamiento {
   aplicaReglas: boolean;
   motivoNoAplica: string | null;
   remuneracion: number | null;
+  /** Total de egresos del partícipe (ficha); `null` si está vacío. `capacidadPago` ya viene con los egresos restados. */
+  egresos?: number | null;
   capacidadPago: number | null;
   cuotasVigentes: number | null;
   cuotaNueva: number | null;

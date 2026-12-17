@@ -17,6 +17,8 @@ export interface Participe {
     /** PRTCTTPR - Título profesional, hasta 300 (opcional; Anexo I). */
     tituloProfesional?: string | null;
     ingresoAdicionalMensual: number; // PRTCIAMM - Ingreso adicional monto mensual
+    /** PRTCTTEG - Total de egresos mensuales (opcional, ≥ 0; vacío = 0). Resta de los ingresos en la capacidad de pago. */
+    totalEgresos?: number | null;
     ingresoAdicionalActividad: string; // PRTCIAAC - Ingreso adicional actividad
     tipoCalificacion: number;   // TPCLCDGO - FK Código Tipo Calificación
     fechaIngresoFondo: Date;          // PRTCFCIF - Fecha ingreso al fondo

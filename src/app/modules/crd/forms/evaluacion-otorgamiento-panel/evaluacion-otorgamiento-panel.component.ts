@@ -29,7 +29,10 @@ import { EvaluacionOtorgamiento } from '../../model/evaluacion-otorgamiento';
         } @else {
           <div class="eval-grid">
             <div class="eval-item"><span>Remuneración</span><strong>{{ ev.remuneracion | number: '1.2-2' }}</strong></div>
-            <div class="eval-item"><span>Capacidad de pago (50 %)</span><strong>{{ ev.capacidadPago | number: '1.2-2' }}</strong></div>
+            @if (ev.egresos != null && ev.egresos > 0) {
+              <div class="eval-item"><span>Egresos del partícipe</span><strong>{{ ev.egresos | number: '1.2-2' }}</strong></div>
+            }
+            <div class="eval-item"><span>{{ ev.egresos != null && ev.egresos > 0 ? 'Capacidad de pago (50 % de remuneración − egresos)' : 'Capacidad de pago (50 %)' }}</span><strong>{{ ev.capacidadPago | number: '1.2-2' }}</strong></div>
             <div class="eval-item"><span>Cuotas vigentes</span><strong>{{ ev.cuotasVigentes | number: '1.2-2' }}</strong></div>
             <div class="eval-item"><span>Cuota nueva</span><strong>{{ ev.cuotaNueva | number: '1.2-2' }}</strong></div>
             <div class="eval-item"><span>Cuenta individual</span><strong>{{ ev.saldoCuentaIndividual | number: '1.2-2' }}</strong></div>
