@@ -14,14 +14,17 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Observable, finalize } from 'rxjs';
+import { Observable, catchError, finalize, switchMap, tap, throwError } from 'rxjs';
 
 import { MotivoDialogComponent, MotivoDialogData } from '../../../../../shared/components/motivo-dialog/motivo-dialog.component';
 import { guardarArchivo, mensajeReporteFallido } from '../../../../../shared/services/descarga-reporte';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { JasperReportesService } from '../../../../../shared/services/jasper-reportes.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
+import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
+import { DocumentosFirmadosComponent } from '../../prestamo/documentos-firmados/documentos-firmados.component';
 import { PagareFirmadoLineaComponent } from '../../prestamo/pagare-firmado/pagare-firmado-linea.component';
+import { DocumentoAplicable, DocumentosAplicables } from '../../../model/documento-impreso';
 import { PrestamoSustituible, TipoOperacionPrestamo } from '../../../model/prestamo-sustituible';
 import { Producto } from '../../../model/producto';
 import {
@@ -33,9 +36,17 @@ import {
   SolicitudPrestamo,
   solicitudEditable,
 } from '../../../model/solicitud/solicitud-prestamo';
+import { DocumentoImpresoService } from '../../../service/documento-impreso.service';
 import { PrestamoService } from '../../../service/prestamo.service';
 import { ProductoService } from '../../../service/producto.service';
 import { ErrorSolicitud, SolicitudPrestamoService, textoErrorSolicitud } from '../../../service/solicitud-prestamo.service';
+import {
+  ErrorListaDocumentos,
+  MODULO_DOCUMENTOS_IMPRESOS,
+  nombreArchivoImpreso,
+  parametrosDeImpresion,
+  reportesDelLote,
+} from '../../../util/documentos-impresos';
 import { OpcionParticipe, ParticipeBuscadorComponent } from '../participe-buscador/participe-buscador.component';
 import { SolicitudDocumentosComponent } from '../solicitud-documentos/solicitud-documentos.component';
 import { SolicitudCondicionAbiertaComponent } from '../solicitud-condicion-abierta/solicitud-condicion-abierta.component';
@@ -45,13 +56,6 @@ import { ingresadaPor } from '../ingresada-por';
 
 /** Tasa única de los créditos nuevos y novaciones: el servidor rechaza con 422 cualquier otra. */
 const TASA_OTORGAMIENTO = 9;
-
-type Impreso = 'RPRT_SLPR_SLCT' | 'RPRT_SLPR_ADRL' | 'RPRT_SLPR_TBLA';
-const ARCHIVO_IMPRESO: Record<Impreso, string> = {
-  RPRT_SLPR_SLCT: 'solicitud-credito',
-  RPRT_SLPR_ADRL: 'autorizacion-descuento',
-  RPRT_SLPR_TBLA: 'tabla-simulada',
-};
 
 /**
  * Ingreso y edición de una solicitud de préstamo (módulo de solicitudes, `/rest/slpr`). No toca el préstamo: crédito arma la
@@ -82,6 +86,7 @@ const ARCHIVO_IMPRESO: Record<Impreso, string> = {
     SolicitudCondicionAbiertaComponent,
     SolicitudSesionesComiteComponent,
     PagareFirmadoLineaComponent,
+    DocumentosFirmadosComponent,
   ],
   templateUrl: './solicitud-edit.component.html',
   styleUrl: './solicitud-edit.component.scss',
@@ -93,6 +98,7 @@ export class SolicitudEditComponent implements OnInit {
   private productoService = inject(ProductoService);
   private prestamoService = inject(PrestamoService);
   private jasper = inject(JasperReportesService);
+  private documentoImpresoService = inject(DocumentoImpresoService);
   private funcionesDatos = inject(FuncionesDatosService);
   private snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
@@ -113,6 +119,24 @@ export class SolicitudEditComponent implements OnInit {
   solicitud = signal<SolicitudPrestamo | null>(null);
   simulacion = signal<SimulacionSolicitud | null>(null);
   evaluacion = signal<EvaluacionSolicitud | null>(null);
+
+  /** Documentos que se imprimen con esta solicitud según su monto (`GET /doim/aplicables/solicitud/{id}`); `null` mientras no llegó. */
+  documentosAplicables = signal<DocumentosAplicables | null>(null);
+  documentosAImprimir = computed<DocumentoAplicable[]>(() => this.documentosAplicables()?.documentos ?? []);
+  /** Mensaje del BE si no se pudo pedir la lista; sin ella no hay qué imprimir (no hay lista fija de respaldo). */
+  errorDocumentos = signal<string | null>(null);
+  /** El monto se puede cambiar: cada vez que la solicitud se guarda o cambia de estado se vuelve a pedir qué se imprime. */
+  private pedirDocumentosAlCambiarSolicitud = effect(() => {
+    const id = this.solicitud()?.codigo ?? null;
+    untracked(() => {
+      if (id) {
+        this.recargarDocumentos();
+      } else {
+        this.documentosAplicables.set(null);
+        this.errorDocumentos.set(null);
+      }
+    });
+  });
 
   productos = signal<Producto[]>([]);
   /** El nombre del producto se resuelve cuando llega la lista (aplicar() puede correr antes de que cargue). */
@@ -506,19 +530,75 @@ export class SolicitudEditComponent implements OnInit {
       });
   }
 
-  imprimir(reporte: Impreso): void {
+  recargarDocumentos(): void {
+    const id = this.solicitud()?.codigo;
+    if (!id) return;
+    this.pedirDocumentos(id).subscribe({
+      next: () => this.errorDocumentos.set(null),
+      error: (err: ErrorListaDocumentos) => {
+        this.documentosAplicables.set(null);
+        this.errorDocumentos.set(err.message);
+      },
+    });
+  }
+
+  /** Pide la lista, la deja en pantalla y la entrega; el error sale como `ErrorListaDocumentos` con el mensaje del BE. */
+  private pedirDocumentos(id: number): Observable<DocumentosAplicables> {
+    return this.documentoImpresoService.aplicablesSolicitud(id).pipe(
+      tap((ap) => {
+        // Una respuesta tardía de otra solicitud no pisa la lista de la actual.
+        if (this.solicitud()?.codigo === id) this.documentosAplicables.set(ap);
+      }),
+      catchError((err) => throwError(() => new ErrorListaDocumentos(mensajeDeError(err, 'No se pudo consultar los documentos que se imprimen con esta solicitud.')))),
+    );
+  }
+
+  /** Un documento de la lista del BE (`CRD.DOIM`): el reporte y el parámetro del id vienen armados; `P_USUARIO` solo si lleva usuario. */
+  imprimir(doc: DocumentoAplicable): void {
     const id = this.solicitud()?.codigo;
     if (!id) return;
     this.accion.set('imprimir');
     this.snackBar.open('Generando reporte...', '', { duration: 2000 });
     this.jasper
-      .generar('crd', reporte, { P_SLPRCDGO: id }, 'PDF')
+      .generar(doc.modulo || MODULO_DOCUMENTOS_IMPRESOS, doc.nombreReporte, parametrosDeImpresion(doc, usuarioSesion()), 'PDF')
       .pipe(finalize(() => this.accion.set(null)))
       .subscribe({
-        next: (blob) => guardarArchivo(blob, `${ARCHIVO_IMPRESO[reporte]}-${id}.pdf`),
+        next: (blob) => guardarArchivo(blob, nombreArchivoImpreso(doc, id)),
         error: async (err) =>
           this.snackBar.open(await mensajeReporteFallido(err), 'Cerrar', { duration: 6000, panelClass: ['error-snackbar'] }),
       });
+  }
+
+  /** Todos los documentos de la lista del BE en un solo PDF, en el orden recibido; la lista se pide de nuevo antes de imprimir (el monto pudo cambiar). */
+  imprimirLote(): void {
+    const id = this.solicitud()?.codigo;
+    if (!id || this.accion() !== null) return;
+    this.accion.set('imprimir');
+    this.snackBar.open('Generando documentos...', '', { duration: 2000 });
+    this.pedirDocumentos(id)
+      .pipe(
+        switchMap((ap) =>
+          ap.documentos.length
+            ? this.jasper.generarLote(MODULO_DOCUMENTOS_IMPRESOS, reportesDelLote(ap.documentos, usuarioSesion()), 'PDF')
+            : throwError(() => new ErrorListaDocumentos('El BE no devolvió documentos para imprimir con esta solicitud.')),
+        ),
+        finalize(() => this.accion.set(null)),
+      )
+      .subscribe({
+        next: (blob) => guardarArchivo(blob, `documentos-solicitud-${id}.pdf`),
+        error: async (err) =>
+          this.snackBar.open(err instanceof ErrorListaDocumentos ? err.message : await mensajeReporteFallido(err), 'Cerrar', {
+            duration: 8000,
+            panelClass: ['error-snackbar'],
+          }),
+      });
+  }
+
+  /** Texto del cargador del firmado en la solicitud: se sube en «Requisitos y documentos» y solo con la solicitud INGRESADA o DEVUELTA. */
+  get ayudaSubirFirmado(): string {
+    return this.editable()
+      ? 'Súbalo en «Requisitos y documentos» (sección Adjuntos), eligiendo el tipo de documento del firmado.'
+      : 'La solicitud ya no admite adjuntos: el firmado se carga con la solicitud Ingresada o Devuelta.';
   }
 
   formatFecha(f: unknown): string {

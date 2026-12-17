@@ -12,12 +12,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { finalize, firstValueFrom } from 'rxjs';
 
 import { MotivoDialogComponent, MotivoDialogData } from '../../../../../shared/components/motivo-dialog/motivo-dialog.component';
-import { FileService } from '../../../../../shared/services/file.service';
 import { FuncionesDatosService } from '../../../../../shared/services/funciones-datos.service';
 import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { ComprobanteViewerComponent } from '../../../dialog/cobros/comprobante-viewer.component';
 import { PagareFirmado } from '../../../model/pagare-firmado';
+import { AdjuntoPrestamoSubidaService } from '../../../service/adjunto-prestamo-subida.service';
 import { AdjuntoService } from '../../../service/adjunto.service';
 import { PrestamoService } from '../../../service/prestamo.service';
 import { SolicitudPrestamoService } from '../../../service/solicitud-prestamo.service';
@@ -119,7 +119,7 @@ export class PagareFirmadoComponent {
   private adjuntoService = inject(AdjuntoService);
   private tipoAdjuntoService = inject(TipoAdjuntoService);
   private solicitudService = inject(SolicitudPrestamoService);
-  private archivos = inject(FileService);
+  private subida = inject(AdjuntoPrestamoSubidaService);
   private fechas = inject(FuncionesDatosService);
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
@@ -246,35 +246,12 @@ export class PagareFirmadoComponent {
     }
   }
 
-  /** Mismo flujo que los adjuntos de siempre: archivo en `/file/upload/custom` y fila en `POST /adjn` con préstamo y tipo. */
+  /** Mismo flujo que los adjuntos de siempre (`AdjuntoPrestamoSubidaService`): archivo en `/file/upload/custom` y fila en `POST /adjn` con préstamo y tipo. */
   private async subir(idPrestamo: number, archivo: File): Promise<void> {
     const tipos = (await firstValueFrom(this.tipoAdjuntoService.getAll())) ?? [];
     const tipo = tipos.find((t) => (t.codigoAlterno ?? '').trim().toUpperCase() === CODIGO_ALTERNO_PAGARE_FIRMADO && (t.estado == null || t.estado === 1));
     if (!tipo) throw new Error('Falta el tipo PAGARE FIRMADO: correr el script 447.');
-    const dot = archivo.name.lastIndexOf('.');
-    const ext = dot >= 0 ? archivo.name.slice(dot).toLowerCase() : '';
-    const nombre = `pagare-firmado-${Date.now()}${ext}`;
-    const resp = await firstValueFrom(this.archivos.uploadFileCustomPath(archivo, `crd/prestamos/${idPrestamo}`, nombre));
-    if (!resp?.success || !resp.filePath) throw new Error(resp?.message || 'No se pudo subir el archivo.');
-    const idEntidad = this.idEntidad();
-    const fila = {
-      tipoAdjunto: { codigo: tipo.codigo },
-      prestamo: { codigo: idPrestamo },
-      ...(idEntidad ? { entidad: { codigo: idEntidad } } : {}),
-      nombreArchivo: archivo.name,
-      urlArchivo: resp.filePath,
-      mimeType: archivo.type || null,
-      estado: 1,
-      fechaRegistro: this.solicitudService.ahoraLocalIso(),
-      usuarioRegistro: usuarioSesion(),
-    };
-    try {
-      await firstValueFrom(this.adjuntoService.add(fila));
-    } catch (e) {
-      // La fila no se creó: el archivo huérfano se descarta.
-      this.archivos.deleteFile(resp.filePath).subscribe({ error: () => undefined });
-      throw e;
-    }
+    await firstValueFrom(this.subida.subir(idPrestamo, tipo.codigo, archivo, { idEntidad: this.idEntidad(), prefijo: 'pagare-firmado' }));
   }
 
   anular(): void {

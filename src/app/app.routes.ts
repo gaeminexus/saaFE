@@ -1359,6 +1359,12 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/crd/forms/parametrizacion/niveles-aprobacion/niveles-aprobacion.component').then((m) => m.NivelesAprobacionComponent),
         canActivate: [authGuard],
       },
+      // Documentos que se imprimen con la solicitud y el préstamo, por monto (CRD.DOIM, /doim); mismo permiso que «Niveles de Aprobación».
+      {
+        path: 'documentos-por-monto',
+        loadComponent: () => import('./modules/crd/forms/parametrizacion/documentos-impresos/documentos-impresos.component').then((m) => m.DocumentosImpresosComponent),
+        canActivate: [authGuard],
+      },
       // Consola de pruebas de Security Data (todos los usuarios; la protege el backend con saa.firma.securitydata.pruebas).
       {
         path: 'pruebas-security-data',

@@ -315,22 +315,12 @@
                 </button>
               </span>
             }
-            <button mat-raised-button type="button" (click)="imprimir('RPRT_PRST_SLCT')" [disabled]="!puedeImprimirSolicitud">
-              <mat-icon>assignment</mat-icon>
-              Imprimir solicitud
-            </button>
-            <button mat-raised-button type="button" (click)="imprimir('RPRT_PRST_ADRL')" [disabled]="!puedeImprimirAutorizacion">
-              <mat-icon>badge</mat-icon>
-              Imprimir autorización
-            </button>
-            <button mat-raised-button type="button" (click)="imprimir('RPRT_PRST_PGRE')" [disabled]="!puedeImprimirPagare">
-              <mat-icon>description</mat-icon>
-              Imprimir pagaré
-            </button>
-            <button mat-raised-button type="button" (click)="imprimir('RPRT_TBLA_ACML')" [disabled]="!puedeImprimirTabla">
-              <mat-icon>print</mat-icon>
-              Imprimir tabla
-            </button>
+            @for (d of documentosAImprimir(); track d.codigo) {
+              <button mat-raised-button type="button" (click)="imprimir(d)" [disabled]="!puedeImprimirDoc(d)">
+                <mat-icon>print</mat-icon>
+                Imprimir {{ d.etiqueta }}
+              </button>
+            }
             <button mat-raised-button type="button" (click)="imprimirLote()" [disabled]="!puedeImprimirLote">
               <mat-icon>picture_as_pdf</mat-icon>
               Imprimir documentos
@@ -345,6 +335,21 @@
             </button>
           </div>
           <p class="ayuda-pagare"><mat-icon>info_outline</mat-icon> Imprima el pagaré, hágalo firmar y súbalo firmado aquí: sin eso Tesorería no puede pagar el desembolso (cuando la regla esté encendida).</p>
+          @if (errorDocumentos(); as e) {
+            <div class="aviso-cuenta-destino" role="alert">
+              <mat-icon>warning</mat-icon>
+              <span>
+                No se pudo traer la lista de documentos que se imprimen: {{ e }}
+                <button mat-button type="button" (click)="recargarDocumentos()">Reintentar</button>
+              </span>
+            </div>
+          }
+          @if (avisoSinFirma(); as aviso) {
+            <div class="aviso-cuenta-destino" role="alert">
+              <mat-icon>warning</mat-icon>
+              <span>{{ aviso }}</span>
+            </div>
+          }
           @if (mostrarAprobarRechazar && motivoSinCuentaDestino) {
             <div class="aviso-cuenta-destino" role="alert">
               <mat-icon>warning</mat-icon>
@@ -360,6 +365,13 @@
 
         @if (ultimoPrestamoId()) {
           <app-pagare-firmado [idPrestamo]="ultimoPrestamoId()" [idEntidad]="codigoEntidadSeleccionada()" [idEstado]="idEstadoPrestamo()" />
+          <app-documentos-firmados
+            [aplicables]="documentosAplicables()"
+            [idPrestamo]="ultimoPrestamoId()"
+            [idEntidad]="codigoEntidadSeleccionada()"
+            [permiteSubir]="puedeSubirFirmados"
+            (cambio)="alCargarFirmado()"
+          />
         }
 
         @if (ultimoPrestamoId()) {

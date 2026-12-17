@@ -195,6 +195,8 @@ export class SolicitudDocumentosComponent {
   soloLectura = input(false);
   /** La solicitud cambió (por las marcas del informe legal). */
   actualizada = output<SolicitudPrestamo>();
+  /** Se subió o se quitó un adjunto: el padre vuelve a pedir qué documentos se imprimen y si el firmado ya está cargado. */
+  adjuntosCambiaron = output<void>();
 
   tiposRequisito = signal<TipoRequisitoPrestamo[]>([]);
   tiposAdjunto = signal<TipoAdjunto[]>([]);
@@ -373,6 +375,7 @@ export class SolicitudDocumentosComponent {
         this.adjuntos.update((l) => [...l, a]);
         this.archivo.set(null);
         this.observacion.set('');
+        this.adjuntosCambiaron.emit();
       },
       error: (e) => {
         this.guardando.set(false);
@@ -389,6 +392,7 @@ export class SolicitudDocumentosComponent {
         this.guardando.set(false);
         this.adjuntos.update((l) => l.filter((x) => x.codigo !== a.codigo));
         if (this.visor() === a.urlArchivo) this.visor.set(null);
+        this.adjuntosCambiaron.emit();
       },
       error: (e) => {
         this.guardando.set(false);

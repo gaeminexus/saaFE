@@ -123,6 +123,7 @@ export class ServiciosCrd {
   public static RS_RGAP = `${API_URL}/rgap`; // Reglas de aprobación de préstamos por tipo, monto y plazo (DISENO-SOLICITUD-V1 B4)
   public static RS_NVAP = `${API_URL}/nvap`; // Niveles de una regla de aprobación
   public static RS_UNAP = `${API_URL}/unap`; // Usuarios que pueden aprobar un nivel
+  public static RS_DOIM = `${API_URL}/doim`; // DocumentoImpreso (CRD.DOIM) — documentos que se imprimen con la solicitud y el préstamo, por monto (docs/logica-negocio/crd/API-DOCUMENTOS-IMPRESOS-POR-MONTO.md)
 }
 /*
 export class ServiciosCrd {

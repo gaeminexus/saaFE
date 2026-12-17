@@ -16,9 +16,10 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
-import { Observable, finalize, forkJoin, map, of } from 'rxjs';
+import { Observable, catchError, finalize, forkJoin, map, of, switchMap, tap, throwError } from 'rxjs';
 
 import { MotivoAnularPrestamoDialogComponent } from './motivo-anular-prestamo-dialog.component';
+import { DocumentosFirmadosComponent } from '../documentos-firmados/documentos-firmados.component';
 import { PagareFirmadoComponent } from '../pagare-firmado/pagare-firmado.component';
 import {
   ConfirmDialogComponent,
@@ -28,6 +29,7 @@ import { DatosBusqueda } from '../../../../../shared/model/datos-busqueda/datos-
 import { TipoComandosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
 import { TipoDatosBusqueda } from '../../../../../shared/model/datos-busqueda/tipo-datos-busqueda';
 import { DetallePrestamo } from '../../../model/detalle-prestamo';
+import { DocumentoAplicable, DocumentosAplicables } from '../../../model/documento-impreso';
 import {
   CLASES_ESTADO_CUOTA,
   CodigoEstadoCuota,
@@ -40,6 +42,15 @@ import { Prestamo } from '../../../model/prestamo';
 import { PrestamoSustituible, TipoOperacionPrestamo } from '../../../model/prestamo-sustituible';
 import { Producto } from '../../../model/producto';
 import { DetallePrestamoService } from '../../../service/detalle-prestamo.service';
+import { DocumentoImpresoService } from '../../../service/documento-impreso.service';
+import {
+  ErrorListaDocumentos,
+  MODULO_DOCUMENTOS_IMPRESOS,
+  esLicitudSinFirma,
+  nombreArchivoImpreso,
+  parametrosDeImpresion,
+  reportesDelLote,
+} from '../../../util/documentos-impresos';
 import { EstadoCuotaPrestamoService } from '../../../service/estado-cuota-prestamo.service';
 import { ParticipeService } from '../../../service/participe.service';
 import { GarantePrestamoComponent } from '../garante-prestamo/garante-prestamo.component';
@@ -81,17 +92,13 @@ enum CodigoEstadoPrestamo {
   ANULADO = 12,
 }
 
-type NombreImpreso = 'RPRT_PRST_SLCT' | 'RPRT_PRST_ADRL' | 'RPRT_PRST_PGRE' | 'RPRT_TBLA_ACML';
-
 /** Tasa única de los créditos nuevos (DISENO-SOLICITUD-V1 §B5): el backend rechaza con 422 cualquier otra. */
 const TASA_OTORGAMIENTO = 9;
 
-const ETIQUETA_IMPRESO: Record<NombreImpreso, { archivo: string }> = {
-  RPRT_PRST_SLCT: { archivo: 'solicitud-credito' },
-  RPRT_PRST_ADRL: { archivo: 'autorizacion-descuento' },
-  RPRT_PRST_PGRE: { archivo: 'pagare' },
-  RPRT_TBLA_ACML: { archivo: 'tabla-amortizacion' },
-};
+/** Reportes que necesitan la tabla de amortización ya generada (la lista de qué se imprime la da el BE, `CRD.DOIM`). */
+const REPORTE_TABLA = 'RPRT_TBLA_ACML';
+const REPORTE_PAGARE = 'RPRT_PRST_PGRE';
+const REPORTE_AUTORIZACION = 'RPRT_PRST_ADRL';
 
 const NOMBRES_ESTADO_PRESTAMO: Record<number, string> = {
   [CodigoEstadoPrestamo.PENDIENTE_DE_APROBACION]: 'Pendiente de aprobación',
@@ -124,6 +131,7 @@ const CLASES_ESTADO_PRESTAMO: Record<number, string> = {
     CommonModule,
     ReactiveFormsModule,
     PagareFirmadoComponent,
+    DocumentosFirmadosComponent,
     MatCardModule,
     MatFormFieldModule,
     MatInputModule,
@@ -152,6 +160,7 @@ export class PrestamoEditComponent implements OnInit {
   private funcionesDatosS = inject(FuncionesDatosService);
   private dialog = inject(MatDialog);
   private jasperReportes = inject(JasperReportesService);
+  private documentoImpresoService = inject(DocumentoImpresoService);
 
   loading = signal<boolean>(false);
   /** Evaluación del otorgamiento (capacidad de pago y cupo) del préstamo guardado; solo informa, no bloquea. */
@@ -202,8 +211,14 @@ export class PrestamoEditComponent implements OnInit {
     () => this.tipoOperacion() === 'NOVACION' && !!this.originalSeleccionado() && this.desembolsoNeto() <= 0
   );
   imprimiendo = signal<boolean>(false);
-  /** Espejo del control `idasoprep` (deshabilitado, no reactivo): habilita «Imprimir documentos». */
-  idAsoprepActual = signal<number | null>(null);
+  /** Documentos que se imprimen con este préstamo según su monto (`GET /doim/aplicables/prestamo/{id}`); `null` mientras no llegó. */
+  documentosAplicables = signal<DocumentosAplicables | null>(null);
+  documentosAImprimir = computed<DocumentoAplicable[]>(() => this.documentosAplicables()?.documentos ?? []);
+  cargandoDocumentos = signal<boolean>(false);
+  /** Mensaje del BE si no se pudo pedir la lista de documentos; sin ella no hay qué imprimir. */
+  errorDocumentos = signal<string | null>(null);
+  /** Mensaje del 409 `LICITUD_SIN_FIRMA` de la última aprobación: queda a la vista hasta que se cargue el firmado. */
+  avisoSinFirma = signal<string | null>(null);
   /** Respuesta de `GET prst/{id}/puedeAnular`; `null` mientras carga o si no aplica al estado. */
   puedeAnularInfo = signal<{ puede: boolean; motivo: string | null } | null>(null);
   private codigoEntidadFija: number | null = null;
@@ -314,10 +329,6 @@ export class PrestamoEditComponent implements OnInit {
     return !!this.ultimoPrestamoId() && estado != null && estado !== CodigoEstadoPrestamo.RECHAZADO && !this.imprimiendo();
   }
 
-  get puedeImprimirSolicitud(): boolean {
-    return this.puedeImprimirDocumento;
-  }
-
   /** El pagaré necesita tabla y que el préstamo no esté RECHAZADO ni ANULADO. */
   get puedeImprimirPagare(): boolean {
     return (
@@ -325,14 +336,45 @@ export class PrestamoEditComponent implements OnInit {
     );
   }
 
-  /** La autorización de descuento por rol sigue las mismas reglas que el pagaré; antes de aprobar sale como BORRADOR desde el BE. */
-  get puedeImprimirAutorizacion(): boolean {
-    return this.puedeImprimirPagare;
+  /**
+   * ¿Se puede imprimir este documento de la lista del BE? La tabla y el pagaré tienen su regla de siempre (el pagaré necesita
+   * tabla y no ANULADO; la autorización de descuento sigue la del pagaré y antes de aprobar sale como BORRADOR desde el BE);
+   * cualquier otro documento, incluido el formulario de licitud de fondos, sale desde GENERADO, antes de aprobar.
+   */
+  puedeImprimirDoc(doc: DocumentoAplicable): boolean {
+    switch (doc.nombreReporte) {
+      case REPORTE_TABLA:
+        return this.puedeImprimirTabla;
+      case REPORTE_PAGARE:
+      case REPORTE_AUTORIZACION:
+        return this.puedeImprimirPagare;
+      default:
+        return this.puedeImprimirDocumento;
+    }
   }
 
-  /** El lote (§7.4) solo sale con el préstamo aprobado, es decir, con idAsoprep. */
+  /**
+   * El lote (§7.4) sale desde que el préstamo existe, también en GENERADO: el formulario de licitud hay que imprimirlo, firmarlo
+   * y subirlo ANTES de aprobar. Si lleva la tabla o el pagaré, necesita la tabla de amortización generada.
+   */
   get puedeImprimirLote(): boolean {
-    return this.puedeImprimirDocumento && this.idAsoprepActual() != null;
+    const docs = this.documentosAImprimir();
+    if (!docs.length || !this.puedeImprimirDocumento) return false;
+    const necesitaTabla = docs.some((d) => d.nombreReporte === REPORTE_TABLA || d.nombreReporte === REPORTE_PAGARE);
+    return !necesitaTabla || this.detallePrestamoRaw().length > 0;
+  }
+
+  /** El firmado se sube mientras el préstamo no esté rechazado, anulado ni cancelado por novación o reestructuración. */
+  get puedeSubirFirmados(): boolean {
+    const estado = this.idEstadoPrestamo();
+    return (
+      !!this.ultimoPrestamoId() &&
+      estado != null &&
+      estado !== CodigoEstadoPrestamo.RECHAZADO &&
+      estado !== CodigoEstadoPrestamo.ANULADO &&
+      estado !== CodigoEstadoPrestamo.CANCELADO_POR_NOVACION &&
+      estado !== CodigoEstadoPrestamo.CANCELADO_POR_REESTRUCTURACION
+    );
   }
 
   get guardarDeshabilitado(): boolean {
@@ -599,7 +641,6 @@ export class PrestamoEditComponent implements OnInit {
       prestamo.entidad?.razonSocial || prestamo.entidad?.nombreComercial || 'Sin nombre'
     }`;
 
-    this.idAsoprepActual.set((prestamo as any).idAsoprep ?? null);
     this.form.patchValue({
       participe: this.modoEdicionPrestamo() ? null : (participeSeleccionado?.codigoParticipe ?? null),
       producto: prestamo.producto?.codigo ?? null,
@@ -1027,7 +1068,6 @@ export class PrestamoEditComponent implements OnInit {
     this.sustituyeA.set(null);
     this.errorSustituibles.set(null);
     this.form.controls.monto.enable();
-    this.idAsoprepActual.set(null);
     this.requiereValorAsegurado.set(false);
     this.form.reset({
       idasoprep: null,
@@ -1043,6 +1083,9 @@ export class PrestamoEditComponent implements OnInit {
     this.mostrarCanceladas.set(false);
     this.evaluacion.set(null);
     this.estadoAprobacion.set(null);
+    this.documentosAplicables.set(null);
+    this.errorDocumentos.set(null);
+    this.avisoSinFirma.set(null);
   }
 
   generarTablaAmortizacion(): void {
@@ -1158,6 +1201,7 @@ export class PrestamoEditComponent implements OnInit {
           .pipe(finalize(() => this.aprobando.set(false)))
           .subscribe({
             next: (detalle) => {
+              this.avisoSinFirma.set(null);
               this.cargarAprobacion(idPrestamo);
               // Aprobación por niveles: si falta alguno, el préstamo sigue GENERADO y no se imprime nada todavía.
               if (detalle && !detalle.aprobacionCompleta) {
@@ -1175,7 +1219,6 @@ export class PrestamoEditComponent implements OnInit {
               const idAsoprep = res?.idAsoprep ?? null;
               if (idAsoprep != null) {
                 this.form.controls.idasoprep.setValue(idAsoprep);
-                this.idAsoprepActual.set(idAsoprep);
               }
               // El estado sale de la respuesta: APROBADO (14) queda pendiente de desembolso por tesorería.
               const pendienteDesembolso = res?.idEstado === CodigoEstadoPrestamo.APROBADO;
@@ -1191,8 +1234,11 @@ export class PrestamoEditComponent implements OnInit {
             },
             error: (err) => {
               // El mensaje de CUENTA_DESTINO_NO_VALIDA es largo y accionable: se deja más tiempo en pantalla.
+              // El 409 LICITUD_SIN_FIRMA (falta el firmado) se muestra tal cual lo manda el BE y además queda a la vista en la página.
               this.cargarAprobacion(idPrestamo);
-              this.snackBar.open(this.extraerMensajeError(err, 'Error al aprobar el préstamo'), 'Cerrar', {
+              const mensaje = this.extraerMensajeError(err, 'Error al aprobar el préstamo');
+              this.avisoSinFirma.set(esLicitudSinFirma(err) ? mensaje : null);
+              this.snackBar.open(mensaje, 'Cerrar', {
                 duration: 15000,
                 panelClass: ['error-snackbar'],
               });
@@ -1246,37 +1292,60 @@ export class PrestamoEditComponent implements OnInit {
       });
   }
 
-  /** Parámetros de cada impreso (§7.3): solicitud y tabla llevan el usuario de la sesión; el pagaré no. */
-  private parametrosImpreso(nombreReporte: NombreImpreso, idPrestamo: number): Record<string, any> {
-    // La autorización (como la solicitud y la tabla) lleva el usuario de la sesión en el pie; el pagaré no.
-    return nombreReporte === 'RPRT_PRST_PGRE'
-      ? { P_PRSTCDGO: idPrestamo }
-      : { P_PRSTCDGO: idPrestamo, P_USUARIO: usuarioSesion() };
+  /**
+   * `GET /doim/aplicables/prestamo/{id}`: qué documentos se imprimen con este préstamo según su monto, en qué orden, con qué
+   * parámetros y si exigen firmado (y si ya está cargado). El monto se puede cambiar en la pantalla, por eso se vuelve a pedir
+   * cada vez que el préstamo se guarda, cambia de estado o se va a imprimir. Si falla, se dice el motivo: no hay lista fija de respaldo.
+   */
+  private cargarDocumentosAImprimir(idPrestamo: number): void {
+    this.cargandoDocumentos.set(true);
+    this.pedirDocumentosAImprimir(idPrestamo)
+      .pipe(finalize(() => this.cargandoDocumentos.set(false)))
+      .subscribe({
+        next: () => this.errorDocumentos.set(null),
+        error: (err: ErrorListaDocumentos) => {
+          this.documentosAplicables.set(null);
+          this.errorDocumentos.set(err.message);
+        },
+      });
   }
 
-  /** Solicitud (`RPRT_PRST_SLCT`), autorización (`RPRT_PRST_ADRL`), pagaré (`RPRT_PRST_PGRE`) o tabla (`RPRT_TBLA_ACML`), §7.3. */
-  imprimir(nombreReporte: NombreImpreso): void {
+  /** Pide la lista, la deja en pantalla y la entrega; el error sale como `ErrorListaDocumentos` con el mensaje del BE. */
+  private pedirDocumentosAImprimir(idPrestamo: number): Observable<DocumentosAplicables> {
+    return this.documentoImpresoService.aplicablesPrestamo(idPrestamo).pipe(
+      tap((ap) => {
+        // Una respuesta tardía de otro préstamo (el usuario cambió de pantalla) no pisa la lista del actual.
+        if (this.ultimoPrestamoId() === idPrestamo) this.documentosAplicables.set(ap);
+      }),
+      catchError((err) => throwError(() => new ErrorListaDocumentos(mensajeDeError(err, 'No se pudo consultar los documentos que se imprimen con este préstamo.')))),
+    );
+  }
+
+  /** El usuario cargó un firmado: se vuelve a pedir la lista para que muestre «Firmado cargado» y el aviso del 409 se retire. */
+  alCargarFirmado(): void {
+    this.avisoSinFirma.set(null);
+    this.recargarDocumentos();
+  }
+
+  recargarDocumentos(): void {
+    const id = this.ultimoPrestamoId();
+    if (id) this.cargarDocumentosAImprimir(id);
+  }
+
+  /** Un documento de la lista del BE (`CRD.DOIM`): el reporte y el parámetro del id vienen armados; `P_USUARIO` solo si lleva usuario. */
+  imprimir(doc: DocumentoAplicable): void {
     const idPrestamo = this.ultimoPrestamoId();
-    const habilitado =
-      nombreReporte === 'RPRT_TBLA_ACML'
-        ? this.puedeImprimirTabla
-        : nombreReporte === 'RPRT_PRST_SLCT'
-          ? this.puedeImprimirSolicitud
-          : nombreReporte === 'RPRT_PRST_ADRL'
-            ? this.puedeImprimirAutorizacion
-            : this.puedeImprimirPagare;
-    if (!idPrestamo || !habilitado) {
+    if (!idPrestamo || !this.puedeImprimirDoc(doc)) {
       return;
     }
 
-    const etiqueta = ETIQUETA_IMPRESO[nombreReporte];
     this.imprimiendo.set(true);
     this.snackBar.open('Generando reporte...', '', { duration: 2000 });
     this.jasperReportes
-      .generar('crd', nombreReporte, this.parametrosImpreso(nombreReporte, idPrestamo), 'PDF')
+      .generar(doc.modulo || MODULO_DOCUMENTOS_IMPRESOS, doc.nombreReporte, parametrosDeImpresion(doc, usuarioSesion()), 'PDF')
       .pipe(finalize(() => this.imprimiendo.set(false)))
       .subscribe({
-        next: (blob) => guardarArchivo(blob, `${etiqueta.archivo}-${idPrestamo}.pdf`),
+        next: (blob) => guardarArchivo(blob, nombreArchivoImpreso(doc, idPrestamo)),
         error: async (err) =>
           this.snackBar.open(await mensajeReporteFallido(err), 'Cerrar', {
             duration: 6000,
@@ -1286,9 +1355,9 @@ export class PrestamoEditComponent implements OnInit {
   }
 
   /**
-   * Solicitud + autorización + pagaré + tabla en un solo PDF (§7.4), en ese orden. Lo llama el botón «Imprimir
-   * documentos» y, de forma automática, la aprobación exitosa: en ese caso un fallo es solo un
-   * aviso, porque el préstamo ya quedó aprobado.
+   * Todos los documentos de la lista del BE en un solo PDF (§7.4), en el orden recibido. Lo llama el botón «Imprimir
+   * documentos» (desde GENERADO, antes de aprobar) y, de forma automática, la aprobación exitosa: en ese caso un fallo es solo un
+   * aviso, porque el préstamo ya quedó aprobado. La lista se pide de nuevo antes de imprimir: el monto pudo cambiar.
    */
   imprimirLote(trasAprobar = false): void {
     const idPrestamo = this.ultimoPrestamoId();
@@ -1296,20 +1365,21 @@ export class PrestamoEditComponent implements OnInit {
       return;
     }
 
-    const reportes = (['RPRT_PRST_SLCT', 'RPRT_PRST_ADRL', 'RPRT_PRST_PGRE', 'RPRT_TBLA_ACML'] as NombreImpreso[]).map((nombre) => ({
-      nombreReporte: nombre,
-      parametros: this.parametrosImpreso(nombre, idPrestamo),
-    }));
-
     this.imprimiendo.set(true);
     this.snackBar.open('Generando documentos...', '', { duration: 2000 });
-    this.jasperReportes
-      .generarLote('crd', reportes, 'PDF')
-      .pipe(finalize(() => this.imprimiendo.set(false)))
+    this.pedirDocumentosAImprimir(idPrestamo)
+      .pipe(
+        switchMap((ap) =>
+          ap.documentos.length
+            ? this.jasperReportes.generarLote(MODULO_DOCUMENTOS_IMPRESOS, reportesDelLote(ap.documentos, usuarioSesion()), 'PDF')
+            : throwError(() => new ErrorListaDocumentos('El BE no devolvió documentos para imprimir con este préstamo.')),
+        ),
+        finalize(() => this.imprimiendo.set(false)),
+      )
       .subscribe({
         next: (blob) => this.abrirPdf(blob, `documentos-prestamo-${idPrestamo}.pdf`),
         error: async (err) => {
-          const motivo = await mensajeReporteFallido(err);
+          const motivo = err instanceof ErrorListaDocumentos ? err.message : await mensajeReporteFallido(err);
           this.snackBar.open(
             trasAprobar
               ? `El préstamo quedó aprobado, pero no se pudieron generar los documentos: ${motivo} Use «Imprimir documentos» para reintentar.`
@@ -1395,6 +1465,8 @@ export class PrestamoEditComponent implements OnInit {
 
   /** `GET prst/estadoAprobacion/{id}?idUsuario=`. Un fallo se avisa pero no frena nada. */
   private cargarAprobacion(idPrestamo: number): void {
+    // Todo lo que cambia el préstamo (cargar, guardar, tabla, aprobar, rechazar) pasa por aquí: también vuelve a pedir lo que se imprime.
+    this.cargarDocumentosAImprimir(idPrestamo);
     this.cargandoAprobacion.set(true);
     this.prestamoService
       .estadoAprobacion(idPrestamo, idUsuarioSesion())

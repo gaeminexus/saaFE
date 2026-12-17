@@ -84,6 +84,13 @@ export class MenucreditosComponent {
           idPermiso: Permisos.CRD_PARAMETRIZACION,
           route: '/menucreditos/niveles-aprobacion',
         },
+        // Qué reportes salen en el lote de impresión de la solicitud y del préstamo, por monto (CRD.DOIM). 20 caracteres.
+        {
+          displayName: 'Documentos por monto',
+          iconName: 'print',
+          idPermiso: Permisos.CRD_PARAMETRIZACION,
+          route: '/menucreditos/documentos-por-monto',
+        },
         // Niveles y usuarios que autorizan los desembolsos; mismo permiso que «Niveles de Aprobación».
         {
           displayName: 'Aprobación desembolsos',

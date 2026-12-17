@@ -1,0 +1,171 @@
+<div class="doim-container">
+
+  <div class="header">
+    <div class="header-title">
+      <mat-icon class="header-icon">print</mat-icon>
+      <h1>Documentos que se imprimen por monto</h1>
+    </div>
+    @if (vista() === 'lista') {
+      <button mat-raised-button color="primary" (click)="nueva()">
+        <mat-icon>add</mat-icon> Nuevo documento
+      </button>
+    } @else {
+      <button mat-stroked-button (click)="volver()">
+        <mat-icon>arrow_back</mat-icon> Volver a la lista
+      </button>
+    }
+  </div>
+
+  @if (error(); as e) {
+    <div class="aviso error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ e }}</span></div>
+  }
+
+  @if (vista() === 'lista') {
+
+    <p class="ayuda">
+      Cada fila es un reporte que sale en el lote de impresión de la solicitud, del préstamo o de ambos, en el orden indicado. Si tiene
+      «monto desde», solo sale cuando el monto es igual o mayor. Si exige firmado, la aprobación final del préstamo pide el adjunto del
+      tipo elegido (cuando la regla esté encendida en el servidor). Para sacar un documento del lote basta con inactivarlo.
+    </p>
+
+    @if (cargando()) {
+      <mat-spinner diameter="28"></mat-spinner>
+    }
+
+    <table mat-table [dataSource]="filasOrdenadas()" class="tabla-doim">
+      <ng-container matColumnDef="etiqueta">
+        <th mat-header-cell *matHeaderCellDef>Etiqueta</th>
+        <td mat-cell *matCellDef="let f">{{ f.etiqueta }}</td>
+      </ng-container>
+      <ng-container matColumnDef="reporte">
+        <th mat-header-cell *matHeaderCellDef>Reporte</th>
+        <td mat-cell *matCellDef="let f"><code>{{ f.nombreReporte }}</code></td>
+      </ng-container>
+      <ng-container matColumnDef="aplica">
+        <th mat-header-cell *matHeaderCellDef>Dónde sale</th>
+        <td mat-cell *matCellDef="let f">{{ nombreAplica(f.aplica) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="orden">
+        <th mat-header-cell *matHeaderCellDef>Orden</th>
+        <td mat-cell *matCellDef="let f">{{ f.orden }}</td>
+      </ng-container>
+      <ng-container matColumnDef="monto">
+        <th mat-header-cell *matHeaderCellDef>Monto desde</th>
+        <td mat-cell *matCellDef="let f">{{ textoMonto(f.montoDesde) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="firmado">
+        <th mat-header-cell *matHeaderCellDef>Exige firmado</th>
+        <td mat-cell *matCellDef="let f">
+          @if (esSi(f.exigeFirmado)) {
+            Sí · {{ nombreTipoAdjunto(f.idTipoAdjunto) }}
+          } @else {
+            No
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="usuario">
+        <th mat-header-cell *matHeaderCellDef>Lleva usuario</th>
+        <td mat-cell *matCellDef="let f">{{ esSi(f.llevaUsuario) ? 'Sí' : 'No' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="estado">
+        <th mat-header-cell *matHeaderCellDef>Estado</th>
+        <td mat-cell *matCellDef="let f">
+          <span class="estado" [class.inactiva]="!esActivo(f)">{{ esActivo(f) ? 'Activo' : 'Inactivo' }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="acciones">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let f">
+          <button mat-icon-button matTooltip="Editar" [disabled]="ocupado()" (click)="editar(f)"><mat-icon>edit</mat-icon></button>
+          <button mat-icon-button [matTooltip]="esActivo(f) ? 'Inactivar (deja de salir en el lote)' : 'Activar'" [disabled]="ocupado()" (click)="alternarEstado(f)">
+            <mat-icon>{{ esActivo(f) ? 'block' : 'check_circle' }}</mat-icon>
+          </button>
+          <button mat-icon-button matTooltip="Eliminar" [disabled]="ocupado()" (click)="eliminar(f)"><mat-icon>delete</mat-icon></button>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+      <tr mat-row *matRowDef="let row; columns: columnas;" [class.fila-inactiva]="!esActivo(row)"></tr>
+    </table>
+
+    @if (!filas().length && !cargando() && !error()) {
+      <p class="vacio">No hay documentos parametrizados: la solicitud y el préstamo no imprimen nada.</p>
+    }
+
+  } @else {
+
+    <mat-card class="doim-card">
+      <mat-card-header>
+        <mat-card-title>{{ codigo != null ? 'Editar documento' : 'Nuevo documento' }}</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="campos-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Etiqueta *</mat-label>
+            <input matInput maxlength="200" [(ngModel)]="etiqueta" name="etiqueta" placeholder="Texto para el usuario" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Reporte *</mat-label>
+            <input matInput maxlength="100" [(ngModel)]="nombreReporte" name="nombreReporte" placeholder="RPRT_PRST_LCFN" />
+            <mat-hint>Nombre del reporte, tal como está en el servidor</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Dónde sale *</mat-label>
+            <mat-select [(ngModel)]="aplica" name="aplica">
+              @for (o of opcionesAplica; track o.valor) {
+                <mat-option [value]="o.valor">{{ o.nombre }}</mat-option>
+              }
+            </mat-select>
+            <mat-hint>La solicitud, el préstamo o ambas impresiones</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Orden *</mat-label>
+            <input matInput type="number" min="0" step="1" [(ngModel)]="orden" name="orden" />
+            <mat-hint>Posición en el lote, de menor a mayor</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Monto desde</mat-label>
+            <input matInput type="number" min="0" step="0.01" [(ngModel)]="montoDesde" name="montoDesde" />
+            <mat-hint>Vacío = sale siempre; con valor, sale si el monto es igual o mayor</mat-hint>
+          </mat-form-field>
+        </div>
+
+        <div class="opciones">
+          <mat-checkbox [(ngModel)]="exigeFirmado" name="exigeFirmado" (change)="alCambiarExigeFirmado()">
+            Exige firmado cargado para aprobar
+          </mat-checkbox>
+          <mat-checkbox [(ngModel)]="llevaUsuario" name="llevaUsuario">Lleva usuario (pie «Impreso por»)</mat-checkbox>
+          <mat-checkbox [(ngModel)]="activo" name="activo">Activo (sale en el lote)</mat-checkbox>
+        </div>
+
+        <div class="campos-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Tipo de adjunto del firmado{{ exigeFirmado ? ' *' : '' }}</mat-label>
+            <input matInput [value]="tipoTexto()" (input)="alEscribirTipo($any($event.target).value)"
+                   [matAutocomplete]="autoTipo" [disabled]="!exigeFirmado" placeholder="Nombre o código alterno" />
+            <mat-autocomplete #autoTipo="matAutocomplete" (optionSelected)="alElegirTipo($event.option.value)">
+              @for (t of tiposFiltrados(); track t.codigo) {
+                <mat-option [value]="t">{{ etiquetaTipo(t) }}</mat-option>
+              }
+            </mat-autocomplete>
+            @if (exigeFirmado && tipoTexto() && !tipoElegido) {
+              <mat-hint>Elija un tipo de la lista</mat-hint>
+            }
+          </mat-form-field>
+        </div>
+
+        <div class="acciones">
+          <button mat-raised-button color="primary" [disabled]="!puedeGuardar" (click)="guardar()">
+            @if (ocupado()) {
+              <mat-spinner diameter="18" style="display:inline-block;margin-right:6px"></mat-spinner>
+            } @else {
+              <mat-icon>save</mat-icon>
+            }
+            Guardar
+          </button>
+          <button mat-stroked-button [disabled]="ocupado()" (click)="volver()">Cancelar</button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+  }
+</div>

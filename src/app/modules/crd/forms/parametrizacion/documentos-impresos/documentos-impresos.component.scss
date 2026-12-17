@@ -1,0 +1,17 @@
+.doim-container { padding: 1.5rem; max-width: 1200px; margin: 0 auto; }
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; }
+.header-title { display: flex; align-items: center; gap: 0.6rem; }
+.header-title h1 { font-size: 1.4rem; margin: 0; }
+.header-icon { color: #667eea; }
+.ayuda { color: #5f6b73; font-size: 0.9rem; margin: 0 0 12px; }
+.vacio { color: #5f6b73; }
+.aviso.error { display: flex; align-items: center; gap: 8px; color: #c62828; margin: 8px 0; }
+.tabla-doim { width: 100%; margin-bottom: 16px; }
+.tabla-doim code { font-size: 0.85rem; }
+.fila-inactiva td { color: #6d6d6d; }
+.estado { font-weight: 500; color: #2e7d32; }
+.estado.inactiva { color: #6d6d6d; }
+.doim-card { margin-top: 16px; }
+.campos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 16px; margin-top: 8px; }
+.opciones { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 4px 0 12px; }
+.acciones { display: flex; align-items: center; gap: 12px; margin-top: 8px; }

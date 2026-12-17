@@ -200,7 +200,7 @@
       <mat-card>
         <mat-card-header><mat-card-title>Requisitos y documentos</mat-card-title></mat-card-header>
         <mat-card-content>
-          <app-solicitud-documentos [solicitud]="solicitud()!" [editable]="editable()" (actualizada)="alActualizarSolicitud($event)"></app-solicitud-documentos>
+          <app-solicitud-documentos [solicitud]="solicitud()!" [editable]="editable()" (actualizada)="alActualizarSolicitud($event)" (adjuntosCambiaron)="recargarDocumentos()"></app-solicitud-documentos>
           <app-solicitud-sesiones-comite [idSolicitud]="solicitud()?.codigo ?? null"></app-solicitud-sesiones-comite>
         </mat-card-content>
       </mat-card>
@@ -214,11 +214,19 @@
               <button mat-stroked-button color="warn" type="button" [disabled]="accion() !== null" (click)="desistir()"><mat-icon>person_off</mat-icon> Desistir</button>
             }
             <span class="espacio"></span>
-            <button mat-stroked-button type="button" [disabled]="accion() !== null" (click)="imprimir('RPRT_SLPR_SLCT')"><mat-icon>print</mat-icon> Solicitud</button>
-            <button mat-stroked-button type="button" [disabled]="accion() !== null" (click)="imprimir('RPRT_SLPR_ADRL')"><mat-icon>print</mat-icon> Autorización de descuento</button>
-            <button mat-stroked-button type="button" [disabled]="accion() !== null" (click)="imprimir('RPRT_SLPR_TBLA')"><mat-icon>print</mat-icon> Tabla simulada</button>
+            @for (d of documentosAImprimir(); track d.codigo) {
+              <button mat-stroked-button type="button" [disabled]="accion() !== null" (click)="imprimir(d)"><mat-icon>print</mat-icon> {{ d.etiqueta }}</button>
+            }
+            <button mat-stroked-button type="button" [disabled]="accion() !== null || !documentosAImprimir().length" (click)="imprimirLote()"><mat-icon>picture_as_pdf</mat-icon> Imprimir documentos</button>
             @if (accion() === 'enviar' || accion() === 'desistir' || accion() === 'imprimir') { <mat-spinner diameter="22"></mat-spinner> }
           </div>
+          @if (errorDocumentos(); as e) {
+            <p class="error" role="alert">
+              No se pudo traer la lista de documentos que se imprimen: {{ e }}
+              <button mat-button type="button" (click)="recargarDocumentos()">Reintentar</button>
+            </p>
+          }
+          <app-documentos-firmados [aplicables]="documentosAplicables()" [permiteSubir]="false" [ayudaSubida]="ayudaSubirFirmado" />
           @if (editable()) {
             <p class="nota">Para enviar, la solicitud necesita tabla simulada, valor asegurado (prendario o hipotecario) y que la capacidad de pago alcance (o una excepción del Comité).</p>
           }
