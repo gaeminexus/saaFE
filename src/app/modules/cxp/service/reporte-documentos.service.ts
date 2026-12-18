@@ -12,9 +12,12 @@ export type FormatoReporteDocumentos = 'PDF' | 'EXCEL';
 
 export interface FiltroReporteDocumentos {
   idEmpresa: number;
-  /** Fechas siempre como yyyy-MM-dd; `desde`/`hasta` son por fecha de emisión. */
-  desde: string;
-  hasta: string;
+  /**
+   * Fechas siempre como yyyy-MM-dd; `desde`/`hasta` son por fecha de emisión. Opcionales solo cuando
+   * hay `idTitular` (el backend arranca en el primer documento y termina hoy); vacías no se envían.
+   */
+  desde?: string | null;
+  hasta?: string | null;
   idTitular?: number | null;
   estado: EstadoReporteDocumentos;
   /** Vacío = saldos a hoy. */
@@ -50,9 +53,9 @@ export class ReporteDocumentosService {
   private parametros(f: Omit<FiltroReporteDocumentos, 'formato'>): HttpParams {
     let params = new HttpParams()
       .set('idEmpresa', String(f.idEmpresa))
-      .set('desde', f.desde)
-      .set('hasta', f.hasta)
       .set('estado', f.estado);
+    if (f.desde) params = params.set('desde', f.desde);
+    if (f.hasta) params = params.set('hasta', f.hasta);
     if (f.idTitular) params = params.set('idTitular', String(f.idTitular));
     if (f.corte) params = params.set('corte', f.corte);
     if (f.idUsuario != null) params = params.set('idUsuario', String(f.idUsuario));

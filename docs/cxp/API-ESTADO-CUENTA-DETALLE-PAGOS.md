@@ -266,6 +266,12 @@ No se tocan esas fechas: son de meses ya presentados. Por eso va la columna «Ob
 3. **«Resumen»** sigue en CSV y PDF del lado del FE. El Excel real es el del detalle.
 4. **El saldo a favor va solo en el archivo**, con titular y sin corte, para no tocar `/consultaDocumentos`.
 5. **`PENDIENTE` y `PARCIAL` se mapean a `CON_SALDO`** y se avisa.
+6. **(2026-12-18, a raíz de lo que encontró el FE.)** `pago-cuotas.component.ts:720` (crd) pasa un `\n` en el
+   título de `exportToPDF`. Su ruta está retirada (`app.routes.ts:1217`, lote U3) y el título ya salía encimado
+   con «Generado el». F3 se aplica tal cual: esa es la única pantalla que cambia de aspecto, y para mejor.
+7. **El caso `PAGADA` con «solo con saldo» marcado** es contradictorio: la pantalla queda vacía. «Con detalle de
+   pagos» usa la misma guarda que el resumen (`hayDatosParaExportar()`): si `documentosFiltrados()` está vacío, avisa
+   y no descarga.
 
 ## 9. Estado
 

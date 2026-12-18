@@ -82,8 +82,8 @@ export class ReporteDocumentosComponent implements OnInit {
     const h = this.hasta();
     if (!d || !h) return 'Indique las fechas desde y hasta.';
     if (h < d) return 'La fecha hasta no puede ser anterior a la fecha desde.';
-    // Mismo tope que el backend: menos de 366 días entre las dos fechas.
-    if ((Date.parse(h) - Date.parse(d)) / 86_400_000 >= 366) return 'El rango máximo es de un año.';
+    // Mismo tope que el backend: menos de 366 días entre las dos fechas. Con un titular elegido no hay tope.
+    if (!this.titular() && (Date.parse(h) - Date.parse(d)) / 86_400_000 >= 366) return 'El rango máximo es de un año.';
     return '';
   });
 

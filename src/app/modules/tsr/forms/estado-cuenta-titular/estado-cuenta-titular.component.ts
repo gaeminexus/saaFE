@@ -15,8 +15,11 @@ import {
   TipoDocPago,
 } from '../../../../shared/model/pagos-cobros/catalogos-aplicacion-pago';
 import { MaterialFormModule } from '../../../../shared/modules/material-form.module';
+import { AppStateService } from '../../../../shared/services/app-state.service';
+import { empresaSesionCodigo } from '../../../../shared/services/empresa-sesion';
 import { ExportService } from '../../../../shared/services/export.service';
 import { FuncionesDatosService } from '../../../../shared/services/funciones-datos.service';
+import { idUsuarioSesion } from '../../../../shared/services/usuario-sesion';
 import { etiquetaTipoComprobanteFactura } from '../../../../shared/utils/tipo-comprobante-cxp.util';
 import {
   AsientoRelacionado,
@@ -30,6 +33,11 @@ import {
 } from '../../model/estado-cuenta-titular';
 import { Titular } from '../../model/titular';
 import { NotaCreditoSaldoService } from '../../../cxp/service/nota-credito-saldo.service';
+import {
+  EstadoReporteDocumentos,
+  FormatoReporteDocumentos,
+  ReporteDocumentosService,
+} from '../../../cxp/service/reporte-documentos.service';
 import { EstadoCuentaTitularService } from '../../service/estado-cuenta-titular.service';
 
 /** Filtro de estado de pago; agrupa varios estadoPago en una sola opción. */
@@ -55,6 +63,8 @@ export class EstadoCuentaTitularComponent implements OnInit {
   private notaCreditoS = inject(NotaCreditoSaldoService);
   private funcionesDatos = inject(FuncionesDatosService);
   private exportS = inject(ExportService);
+  private reporteDocumentosS = inject(ReporteDocumentosService);
+  private appState = inject(AppStateService);
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
   private route = inject(ActivatedRoute);
@@ -70,6 +80,8 @@ export class EstadoCuentaTitularComponent implements OnInit {
   cargando = signal(false);
   consultado = signal(false);
   advertencias = signal<string[]>([]);
+  /** Formato del archivo con detalle de pagos que se está descargando; deshabilita los botones de exportar. */
+  descargandoDetalle = signal<FormatoReporteDocumentos | null>(null);
   private documentos = signal<DocumentoEstadoCuenta[]>([]);
 
   // ─── Saldo a favor de las notas de crédito (solo rol Proveedor) ───
@@ -603,17 +615,104 @@ export class EstadoCuentaTitularComponent implements OnInit {
   exportarPDF(): void {
     if (!this.hayDatosParaExportar()) return;
     const r = this.resumen();
-    const titulo = `Estado de Cuenta · ${this.nombreTitular} (${this.etiquetaRol})`
-      + ` · ${this.etiquetaSaldo}: ${this.formatearMonto(r.saldoPendiente)}`;
+    const identificacion = this.titular()?.identificacion?.trim();
+    const lineasCabecera = [
+      `${this.nombreTitular} (${this.etiquetaRol})`,
+      ...(identificacion ? [`Identificación: ${identificacion}`] : []),
+      `${this.etiquetaSaldo}: ${this.formatearMonto(r.saldoPendiente)}`,
+    ];
 
     this.exportS.exportToPDF(
       this.filasExportables(),
       this.nombreArchivo(),
-      titulo,
+      'Estado de Cuenta',
       this.cabecerasExport,
-      this.clavesExport
+      this.clavesExport,
+      lineasCabecera
     );
     this.snackBar.open('Generando PDF...', 'Cerrar', { duration: 2500 });
+  }
+
+  /**
+   * Archivo del reporte de documentos por tercero (PDF o Excel) con el detalle de cómo y cuándo se
+   * pagó cada factura. Lo arma el backend; docs/cxp/API-ESTADO-CUENTA-DETALLE-PAGOS.md §5 F1.
+   */
+  exportarDetalle(formato: FormatoReporteDocumentos): void {
+    if (this.descargandoDetalle()) return;
+    // Misma guarda que el resumen: sin documentos con los filtros actuales no se descarga.
+    if (!this.hayDatosParaExportar()) return;
+
+    const titular = this.titular();
+    if (!titular?.codigo) return;
+    const idEmpresa = empresaSesionCodigo() ?? this.appState.getEmpresa()?.codigo ?? null;
+    if (!idEmpresa) {
+      this.snackBar.open('No se pudo determinar la empresa de la sesión.', 'Cerrar', { duration: 5000 });
+      return;
+    }
+
+    const noAplicados = this.filtrosQueElDetalleNoAplica();
+    if (noAplicados.length) {
+      this.snackBar.open(
+        `El detalle de pagos no aplica estos filtros: ${noAplicados.join(', ')}; incluye todas las facturas del titular en el rango y estado elegidos.`,
+        'Cerrar',
+        { duration: 9000 }
+      );
+    }
+
+    const nombre = `${this.nombreArchivo()}_detalle.${formato === 'PDF' ? 'pdf' : 'xlsx'}`;
+    this.descargandoDetalle.set(formato);
+    this.reporteDocumentosS
+      .descargar(this.rol() === RolTitular.CLIENTE ? 'cxc' : 'cxp', {
+        idEmpresa,
+        idTitular: titular.codigo,
+        idUsuario: idUsuarioSesion(),
+        desde: this.fechaIso(this.fDesde()),
+        hasta: this.fechaIso(this.fHasta()),
+        estado: this.estadoParaReporte(),
+        formato,
+      })
+      .subscribe({
+        next: (archivo) => {
+          this.descargandoDetalle.set(null);
+          const url = URL.createObjectURL(archivo);
+          const enlace = document.createElement('a');
+          enlace.href = url;
+          enlace.download = nombre;
+          enlace.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+        error: (mensaje: string) => {
+          this.descargandoDetalle.set(null);
+          this.snackBar.open(mensaje, 'Cerrar', { duration: 7000 });
+        },
+      });
+  }
+
+  /** Estado del reporte: no distingue PENDIENTE de PARCIAL, así que ambos (y «solo con saldo») van como CON_SALDO. */
+  private estadoParaReporte(): EstadoReporteDocumentos {
+    const estado = this.fEstado();
+    if (estado === 'TODOS' && !this.fSoloConSaldo()) return 'TODOS';
+    if (estado === 'PENDIENTE' || estado === 'PARCIAL' || this.fSoloConSaldo()) return 'CON_SALDO';
+    return 'PAGADOS'; // PAGADA
+  }
+
+  /** Filtros de la pantalla que el reporte del backend no recibe. No bloquea la descarga: solo se avisa. */
+  private filtrosQueElDetalleNoAplica(): string[] {
+    const lista: string[] = [];
+    if (this.fTexto().trim()) lista.push('texto');
+    if (this.fMontoDesde().trim() || this.fMontoHasta().trim()) lista.push('monto');
+    if (this.fTipos().length) lista.push('tipos de documento');
+    if (this.fEstado() === 'PENDIENTE' || this.fEstado() === 'PARCIAL') {
+      lista.push(`estado ${this.fEstado() === 'PENDIENTE' ? 'Pendiente' : 'Parcial'} (el detalle trae ambos juntos)`);
+    }
+    return lista;
+  }
+
+  /** yyyy-MM-dd con la fecha local; vacío si no está puesta. Nunca un `Date` crudo ni zona horaria. */
+  private fechaIso(fecha: Date | null): string {
+    if (!fecha) return '';
+    const dos = (n: number) => String(n).padStart(2, '0');
+    return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}`;
   }
 
   private hayDatosParaExportar(): boolean {

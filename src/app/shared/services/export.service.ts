@@ -59,6 +59,7 @@ export class ExportService {
     title: string,
     headers: string[],
     dataKeys: string[],
+    lineasCabecera?: string[],
   ): void {
     // Intentar cargar jsPDF dinámicamente si no está disponible
     this.ensureJsPDFLoaded()
@@ -66,15 +67,33 @@ export class ExportService {
         try {
           const doc = new jsPDF();
 
-          // Título del documento
+          // Título del documento: se parte en líneas si no cabe en el ancho de la página.
+          // Con un título de una línea y sin lineasCabecera, las coordenadas son las de siempre
+          // (título y=15, «Generado el» y=25, tabla startY=35).
           doc.setFontSize(16);
-          doc.text(title, 14, 15);
+          const anchoPagina = doc.internal.pageSize.getWidth();
+          const lineasTitulo: string[] = doc.splitTextToSize(String(title ?? ''), anchoPagina - 28);
+          doc.text(lineasTitulo, 14, 15);
+          const altoLineaTitulo = doc.getLineHeight() / doc.internal.scaleFactor; // mm
+          let desplazamiento = Math.max(0, lineasTitulo.length - 1) * altoLineaTitulo;
 
           // Fecha de generación
           const d = new Date();
           const currentDate = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
           doc.setFontSize(10);
-          doc.text(`Generado el: ${currentDate}`, 14, 25);
+          doc.text(`Generado el: ${currentDate}`, 14, 25 + desplazamiento);
+
+          // Renglones de cabecera (fuente 10), debajo de «Generado el»
+          if (lineasCabecera?.length) {
+            const lineas: string[] = lineasCabecera.flatMap((l) => doc.splitTextToSize(l, anchoPagina - 28));
+            let yCabecera = 25 + desplazamiento;
+            for (const linea of lineas) {
+              yCabecera += 5;
+              doc.text(linea, 14, yCabecera);
+            }
+            desplazamiento = yCabecera - 25;
+          }
+          const inicioTabla = 35 + desplazamiento;
 
           // Configurar la tabla
           const tableData = data.map((item) =>
@@ -89,7 +108,7 @@ export class ExportService {
             doc.autoTable({
               head: [headers],
               body: tableData,
-              startY: 35,
+              startY: inicioTabla,
               theme: 'grid',
               styles: {
                 fontSize: 8,
@@ -107,7 +126,7 @@ export class ExportService {
             });
           } else {
             // Fallback básico sin autoTable
-            let yPosition = 35;
+            let yPosition = inicioTabla;
 
             // Headers
             doc.setFontSize(8);

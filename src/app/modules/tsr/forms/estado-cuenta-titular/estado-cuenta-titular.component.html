@@ -23,22 +23,45 @@
         </mat-button-toggle>
       </mat-button-toggle-group>
 
-      <button
-        mat-stroked-button
-        [disabled]="!titular() || cargando()"
-        matTooltip="Exportar los documentos filtrados a CSV"
-        (click)="exportarCSV()">
-        <mat-icon>table_view</mat-icon>
-        CSV
-      </button>
-      <button
-        mat-stroked-button
-        [disabled]="!titular() || cargando()"
-        matTooltip="Exportar los documentos filtrados a PDF"
-        (click)="exportarPDF()">
-        <mat-icon>picture_as_pdf</mat-icon>
-        PDF
-      </button>
+      <div class="grupo-exportar" role="group" aria-label="Resumen">
+        <span class="grupo-exportar-titulo">Resumen</span>
+        <button
+          mat-stroked-button
+          [disabled]="!titular() || cargando() || !!descargandoDetalle()"
+          matTooltip="Exportar los documentos filtrados a CSV"
+          (click)="exportarCSV()">
+          <mat-icon>table_view</mat-icon>
+          CSV
+        </button>
+        <button
+          mat-stroked-button
+          [disabled]="!titular() || cargando() || !!descargandoDetalle()"
+          matTooltip="Exportar los documentos filtrados a PDF"
+          (click)="exportarPDF()">
+          <mat-icon>picture_as_pdf</mat-icon>
+          PDF
+        </button>
+      </div>
+
+      <div class="grupo-exportar" role="group" aria-label="Con detalle de pagos">
+        <span class="grupo-exportar-titulo">Con detalle de pagos</span>
+        <button
+          mat-stroked-button
+          [disabled]="!titular() || cargando() || !!descargandoDetalle()"
+          matTooltip="PDF con cómo y cuándo se pagó cada factura (lo arma el servidor)"
+          (click)="exportarDetalle('PDF')">
+          <mat-icon>picture_as_pdf</mat-icon>
+          {{ descargandoDetalle() === 'PDF' ? 'Generando…' : 'PDF' }}
+        </button>
+        <button
+          mat-stroked-button
+          [disabled]="!titular() || cargando() || !!descargandoDetalle()"
+          matTooltip="Excel con cómo y cuándo se pagó cada factura (lo arma el servidor)"
+          (click)="exportarDetalle('EXCEL')">
+          <mat-icon>grid_on</mat-icon>
+          {{ descargandoDetalle() === 'EXCEL' ? 'Generando…' : 'Excel' }}
+        </button>
+      </div>
     </div>
   </div>
 

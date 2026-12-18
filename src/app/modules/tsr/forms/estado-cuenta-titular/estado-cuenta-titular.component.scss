@@ -12,6 +12,22 @@
     gap: 0.6rem;
   }
 
+  .grupo-exportar {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid #d7dcf0;
+    border-radius: 8px;
+  }
+
+  .grupo-exportar-titulo {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #5b6a8a;
+    margin-right: 0.2rem;
+  }
+
   .toggle-rol {
     border-radius: 999px;
     overflow: hidden;
