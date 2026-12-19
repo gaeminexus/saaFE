@@ -330,8 +330,9 @@
                 <th mat-header-cell *matHeaderCellDef>Acciones</th>
                 <td mat-cell *matCellDef="let d">
                   <div class="acciones-fila">
-                    @if (d.estadoDocumento === 1 || d.estadoDocumento === 6) {
-                      <button mat-stroked-button color="primary" (click)="abrirSelectorXml(d)" [disabled]="procesando()" matTooltip="Subir XML">
+                    @if (puedeSubirXml(d)) {
+                      <button mat-stroked-button color="primary" (click)="abrirSelectorXml(d)" [disabled]="procesando()"
+                              [matTooltip]="d.estadoDocumento === 4 ? 'Volver a subir el XML; el documento quedó en error y no tiene registro' : 'Subir XML'">
                         <mat-icon>upload</mat-icon> Subir XML
                       </button>
                     }

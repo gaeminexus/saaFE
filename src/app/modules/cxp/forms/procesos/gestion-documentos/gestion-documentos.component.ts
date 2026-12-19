@@ -1419,6 +1419,15 @@ export class GestionDocumentosComponent implements OnInit, AfterViewInit, OnDest
     });
   }
 
+  /**
+   * "Subir XML" se ofrece en LEIDO (1) y REVERTIDO (6), y en ERROR (4) solo si el documento no llegó
+   * a registrarse (`idDocumentoBD` nulo): ahí volver a cargar el XML es seguro; el backend lo valida.
+   */
+  puedeSubirXml(doc: DocumentoCxp): boolean {
+    if (doc.estadoDocumento === 1 || doc.estadoDocumento === 6) return true;
+    return doc.estadoDocumento === 4 && doc.idDocumentoBD == null;
+  }
+
   /** Solo factura de compra: las marcas de intermediario y seguros viven en ella. */
   puedeRecontabilizarComo(doc: DocumentoCxp): boolean {
     return this.esDecontabilizado(doc) && doc.tipoTablaDestino === 'FACTURA_COMPRA' && !!doc.idDocumentoBD;
