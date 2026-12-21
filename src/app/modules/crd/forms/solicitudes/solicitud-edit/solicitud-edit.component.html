@@ -229,7 +229,14 @@
               <button mat-button type="button" (click)="recargarDocumentos()">Reintentar</button>
             </p>
           }
-          <app-documentos-firmados [aplicables]="documentosAplicables()" [permiteSubir]="false" [ayudaSubida]="ayudaSubirFirmado" />
+          <app-documentos-firmados
+            [aplicables]="documentosAplicables()"
+            [idSolicitud]="solicitud()?.codigo ?? null"
+            [idEntidad]="idEntidad()"
+            [permiteSubir]="puedeSubirFirmado()"
+            [ayudaSubida]="ayudaSubirFirmado"
+            (cambio)="alCargarFirmado()"
+          />
           @if (editable()) {
             <p class="nota">Para enviar, la solicitud necesita tabla simulada, valor asegurado (prendario o hipotecario) y que la capacidad de pago alcance (o una excepción del Comité).</p>
           }

@@ -29,6 +29,7 @@ import { PrestamoSustituible, TipoOperacionPrestamo } from '../../../model/prest
 import { Producto } from '../../../model/producto';
 import {
   CLASE_ESTADO_SOLICITUD,
+  ESTADO_SOLICITUD,
   EvaluacionSolicitud,
   NOMBRE_ESTADO_SOLICITUD,
   NOMBRE_OPERACION_SOLICITUD,
@@ -159,6 +160,17 @@ export class SolicitudEditComponent implements OnInit {
   private garantiaOriginal = signal<number | null>(null);
 
   editable = computed(() => !this.solicitud()?.codigo || solicitudEditable(this.solicitud()?.estado));
+  /**
+   * El firmado exigido se puede subir con la solicitud Ingresada, En aprobación o Devuelta (el BE, en En aprobación, solo admite ese tipo de
+   * adjunto: docs/crd/API-FIRMADO-CON-SOLICITUD-EN-COMITE.md). En los demás estados la tarjeta queda de solo lectura.
+   */
+  puedeSubirFirmado = computed(() => {
+    const s = this.solicitud();
+    return (
+      !!s?.codigo &&
+      (s.estado === ESTADO_SOLICITUD.INGRESADA || s.estado === ESTADO_SOLICITUD.EN_APROBACION || s.estado === ESTADO_SOLICITUD.DEVUELTA)
+    );
+  });
   esNueva = computed(() => !this.solicitud()?.codigo);
   esReestructuracion = computed(() => this.tipoOperacion() === 'REESTRUCTURACION');
   productoElegido = computed(() => this.productos().find((p) => p.codigo === this.idProductoSig()) ?? null);
@@ -594,11 +606,16 @@ export class SolicitudEditComponent implements OnInit {
       });
   }
 
-  /** Texto del cargador del firmado en la solicitud: se sube en «Requisitos y documentos» y solo con la solicitud INGRESADA o DEVUELTA. */
+  /** Texto de la tarjeta del firmado cuando no se puede subir desde ella. */
   get ayudaSubirFirmado(): string {
     return this.editable()
       ? 'Súbalo en «Requisitos y documentos» (sección Adjuntos), eligiendo el tipo de documento del firmado.'
-      : 'La solicitud ya no admite adjuntos: el firmado se carga con la solicitud Ingresada o Devuelta.';
+      : 'La solicitud ya no admite adjuntos: el firmado se carga con la solicitud Ingresada, en aprobación o Devuelta.';
+  }
+
+  /** El usuario cargó un firmado: se vuelve a pedir la lista para que muestre «Firmado cargado». */
+  alCargarFirmado(): void {
+    this.recargarDocumentos();
   }
 
   formatFecha(f: unknown): string {

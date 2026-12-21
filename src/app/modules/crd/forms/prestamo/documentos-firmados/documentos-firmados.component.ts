@@ -6,6 +6,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 
+import { usuarioSesion } from '../../../../../shared/services/usuario-sesion';
 import { mensajeDeError } from '../../../../../shared/utils/mensaje-error.util';
 import { DocumentoAplicable, DocumentosAplicables } from '../../../model/documento-impreso';
 import { AdjuntoPrestamoSubidaService } from '../../../service/adjunto-prestamo-subida.service';
@@ -13,8 +14,8 @@ import { SolicitudPrestamoService } from '../../../service/solicitud-prestamo.se
 
 /**
  * Documentos de `CRD.DOIM` que exigen su firmado (formulario de licitud de fondos): muestra si el firmado está cargado
- * (`firmadoCargado` de `/doim/aplicables`, que cuenta el adjunto del préstamo y el de su solicitud) y, en el préstamo, deja
- * subirlo como adjunto del tipo que indica el documento (`idTipoAdjunto`). El candado de la aprobación es del BE
+ * (`firmadoCargado` de `/doim/aplicables`, que cuenta el adjunto del préstamo y el de su solicitud) y deja subirlo como
+ * adjunto del préstamo (`idPrestamo`) o de la solicitud (`idSolicitud`), del tipo que indica el documento (`idTipoAdjunto`). El candado de la aprobación es del BE
  * (409 `LICITUD_SIN_FIRMA`); aquí solo se informa. Sin `permiteSubir` queda en solo lectura con la `ayudaSubida`.
  */
 @Component({
@@ -93,8 +94,10 @@ export class DocumentosFirmadosComponent {
   /** Respuesta de `/doim/aplicables/...`; sin ella o sin documentos que exijan firmado, el panel no sale. */
   aplicables = input<DocumentosAplicables | null>(null);
   idPrestamo = input<number | null>(null);
+  /** Alternativo a `idPrestamo`: el firmado se sube como adjunto de la SOLICITUD (requiere `idEntidad`). Con `idPrestamo` no se usa. */
+  idSolicitud = input<number | null>(null);
   idEntidad = input<number | null>(null);
-  /** Solo el préstamo sube desde aquí; en la solicitud el cargador es el de «Requisitos y documentos». */
+  /** El padre decide cuándo se puede subir (préstamo; solicitud Ingresada, En aprobación o Devuelta). */
   permiteSubir = input(false);
   /** Texto cuando no se puede subir desde aquí. */
   ayudaSubida = input('');
@@ -129,13 +132,24 @@ export class DocumentosFirmadosComponent {
   }
 
   async subir(d: DocumentoAplicable, input: HTMLInputElement): Promise<void> {
-    const id = this.idPrestamo();
+    const idPrestamo = this.idPrestamo();
+    const idSolicitud = this.idSolicitud();
     const archivo = this.archivos()[d.codigo];
-    if (!id || !d.idTipoAdjunto || !archivo || this.trabajando() !== null) return;
+    if ((!idPrestamo && !idSolicitud) || !d.idTipoAdjunto || !archivo || this.trabajando() !== null) return;
     this.fijarError(d.codigo, '');
+    // El adjunto de una solicitud lleva la entidad obligatoria (misma fila que la sección Adjuntos).
+    if (!idPrestamo && !this.idEntidad()) {
+      this.fijarError(d.codigo, 'No se pudo determinar el partícipe de la solicitud.');
+      return;
+    }
     this.trabajando.set(d.codigo);
     try {
-      await firstValueFrom(this.subida.subir(id, d.idTipoAdjunto, archivo, { idEntidad: this.idEntidad(), prefijo: `firmado-${d.nombreReporte.toLowerCase()}` }));
+      if (idPrestamo) {
+        await firstValueFrom(this.subida.subir(idPrestamo, d.idTipoAdjunto, archivo, { idEntidad: this.idEntidad(), prefijo: `firmado-${d.nombreReporte.toLowerCase()}` }));
+      } else {
+        // Igual que la sección Adjuntos de la solicitud: carpeta `crd/solicitudes/{id}` y fila en `POST /adjn` con `idSolicitud`.
+        await firstValueFrom(this.solicitudes.subirAdjunto(idSolicitud!, this.idEntidad()!, d.idTipoAdjunto, archivo, '', usuarioSesion()));
+      }
       const resto = { ...this.archivos() };
       delete resto[d.codigo];
       this.archivos.set(resto);
