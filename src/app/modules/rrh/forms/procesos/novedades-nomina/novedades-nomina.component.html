@@ -245,7 +245,13 @@
                   </tr>
                 }
               } @else {
-                <tr class="fila-datos" (click)="editarFila(fila)" tabindex="0" (keydown.enter)="editarFila(fila)">
+                <tr
+                  class="fila-datos"
+                  [attr.title]="anulada(fila) ? 'Novedad anulada: no entra en el rol' : null"
+                  (click)="editarFila(fila)"
+                  tabindex="0"
+                  (keydown.enter)="editarFila(fila)"
+                >
                   <td>{{ etiquetaEmpleado(fila.empleado) }}</td>
                   <td>{{ nombreConcepto(fila) }}</td>
                   <td class="col-cantidad">{{ fila.cantidad }}</td>
@@ -260,7 +266,7 @@
                       <button
                         mat-icon-button
                         type="button"
-                        [disabled]="!!solicitudDeVacaciones(fila)"
+                        [disabled]="anulada(fila) || !!solicitudDeVacaciones(fila)"
                         (click)="eliminarFila(fila); $event.stopPropagation()"
                       >
                         <mat-icon>delete_outline</mat-icon>

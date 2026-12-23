@@ -60,6 +60,8 @@ function entraEnElCalculo(novedad: NovedadNomina): boolean {
 
 /** Por qué no entra, que es más útil que un «No» a secas. D19. */
 function motivoFueraDelCalculo(novedad: NovedadNomina): string {
+  // Anulada (estado no activo; p. ej. al anular la aprobación de una solicitud de vacaciones): no hay nada que aprobar.
+  if (Number(novedad?.estado) !== ESTADO_ACTIVO) return 'No · anulada';
   if (novedad?.aprobada !== 'S') return 'No · sin aprobar';
   return 'No · sin estado';
 }
@@ -179,7 +181,10 @@ export class NovedadesNominaComponent implements OnInit {
   /** Totales vivos: se ven sin buscarlos. */
   fueraDelCalculo = computed(() => this.novedades().filter((n) => !entraEnElCalculo(n)).length);
   entranAlCalculo = computed(() => this.novedades().length - this.fueraDelCalculo());
-  pendientesAprobar = computed(() => this.novedades().filter((n) => n.aprobada !== 'S'));
+  /** Por aprobar: sin aprobar Y activas. Una novedad anulada (estado 0) no se ofrece: el backend la rechazaría. */
+  pendientesAprobar = computed(() =>
+    this.novedades().filter((n) => n.aprobada !== 'S' && Number(n.estado) === ESTADO_ACTIVO),
+  );
   totalesPorConcepto = computed(() => {
     const mapa = new Map<string, number>();
     for (const n of this.novedades()) {
@@ -543,6 +548,7 @@ export class NovedadesNominaComponent implements OnInit {
   // ─── Edición en sitio ──────────────────────────────────────────────────
 
   editarFila(fila: NovedadNomina): void {
+    if (this.anulada(fila)) return;
     if (this.editando() === fila.codigo) return;
     this.editando.set(fila.codigo);
     this.edicion.set({
@@ -635,7 +641,13 @@ export class NovedadesNominaComponent implements OnInit {
     return m ? Number(m[1]) : null;
   }
 
+  /** Novedad anulada (estado no activo): no entra en el rol y no se edita ni se borra. */
+  anulada(fila: NovedadNomina): boolean {
+    return Number(fila?.estado) !== ESTADO_ACTIVO;
+  }
+
   textoEliminar(fila: NovedadNomina): string {
+    if (this.anulada(fila)) return 'Novedad anulada: no entra en el rol';
     const solicitud = this.solicitudDeVacaciones(fila);
     return solicitud
       ? `Esta novedad la creó la solicitud de vacaciones #${solicitud}. Para corregirla, anule la aprobación en Gestión → Vacaciones`
@@ -643,7 +655,7 @@ export class NovedadesNominaComponent implements OnInit {
   }
 
   eliminarFila(fila: NovedadNomina): void {
-    if (this.solicitudDeVacaciones(fila)) return;
+    if (this.anulada(fila) || this.solicitudDeVacaciones(fila)) return;
     this.novedadNominaService.delete(fila.codigo).subscribe({
       next: () => {
         this.novedades.set(this.novedades().filter((n) => n.codigo !== fila.codigo));
