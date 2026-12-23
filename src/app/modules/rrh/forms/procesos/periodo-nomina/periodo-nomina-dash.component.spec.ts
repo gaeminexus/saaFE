@@ -82,13 +82,15 @@ describe('PeriodoNominaDashComponent · motivo() y el aviso antes de Calcular', 
   });
 
   describe('novedadesSinAprobar — el aviso antes de Calcular', () => {
-    it('cuenta sólo las que no están aprobadas', async () => {
+    it('cuenta sólo las que no están aprobadas y siguen activas (una anulada no cuenta)', async () => {
       novedadNominaService = {
         selectByCriteria: jasmine.createSpy('selectByCriteria').and.returnValue(
           of([
-            { codigo: 1, aprobada: 'S' },
-            { codigo: 2, aprobada: 'N' },
-            { codigo: 3, aprobada: 'N' },
+            { codigo: 1, aprobada: 'S', estado: 1 },
+            { codigo: 2, aprobada: 'N', estado: 1 },
+            { codigo: 3, aprobada: 'N', estado: 1 },
+            // Anulada al anular la aprobación de una solicitud de vacaciones: no se ofrece ni se cuenta.
+            { codigo: 4, aprobada: 'N', estado: 0 },
           ]),
         ),
       };

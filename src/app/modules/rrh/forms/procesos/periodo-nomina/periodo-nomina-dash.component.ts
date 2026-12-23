@@ -42,6 +42,9 @@ import { opcionesAviso } from '../../comunes/avisos';
 const TIPO_ASIENTO_ROL = 1;
 const TIPO_ASIENTO_PROVISIONES = 2;
 
+/** `estado` activo de una novedad; la misma constante local que usa `novedades-nomina` (no se exporta de allí). */
+const ESTADO_ACTIVO = 1;
+
 /**
  * Pantalla central del módulo: el período de nómina.
  *
@@ -166,7 +169,11 @@ export class PeriodoNominaDashComponent implements OnInit {
       .selectByCriteria([db])
       .pipe(catchError(() => of([])))
       .subscribe((novedades) => {
-        this.novedadesSinAprobar.set((novedades ?? []).filter((n) => n.aprobada !== 'S').length);
+        // Sin aprobar Y activas: una novedad anulada (estado 0) no se aprueba ni entra en el rol, así que no cuenta.
+        // Mismo criterio que `pendientesAprobar` de Novedades de nómina.
+        this.novedadesSinAprobar.set(
+          (novedades ?? []).filter((n) => n.aprobada !== 'S' && Number(n.estado) === ESTADO_ACTIVO).length,
+        );
       });
   }
 
