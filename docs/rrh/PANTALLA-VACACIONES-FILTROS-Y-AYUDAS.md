@@ -93,3 +93,8 @@ pudieron aprobar las novedades seleccionadas»), y el usuario cree que algo anda
      anulada»**, en vez de «No · sin aprobar».
    - La fila anulada no se puede editar ni borrar. Tooltip: «Novedad anulada: no entra en el rol».
    - Revisar que «Entra» (l.~58) ya excluye las inactivas. Hoy lo hace.
+
+8. **FRONTEND, `periodo-nomina-dash.component.ts` l.~169.** El aviso «Este período tiene N novedad(es) sin aprobar»
+   cuenta `aprobada !== 'S'` sin mirar el estado. Por eso cuenta las anuladas de las solicitudes #83 y #84. Debe
+   contar solo las activas: `aprobada !== 'S'` y `estado` activo, el mismo criterio del punto 7. Si el `.spec.ts`
+   del componente cubre ese aviso, agregarle un caso con una anulada.
