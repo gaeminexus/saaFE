@@ -10,99 +10,77 @@
       <mat-card-content>
         <div class="toolbar">
           <div class="filters-grid">
-            <mat-form-field appearance="outline">
-              <mat-label>Identificacion</mat-label>
-              <input
-                matInput
-                [ngModel]="filtroIdentificacion()"
-                (ngModelChange)="filtroIdentificacion.set($event)"
-              />
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Codigo empleado</mat-label>
-              <input
-                matInput
-                type="number"
-                [ngModel]="filtroEmpleadoCodigo()"
-                (ngModelChange)="filtroEmpleadoCodigo.set($event)"
-              />
-            </mat-form-field>
-
             <app-inline-autocomplete
               modo="campo"
-              etiquetaCampo="Estado"
-              [opciones]="estadoOptions"
-              [etiqueta]="etiquetaEstadoOpcion"
-              [valorPor]="valorEstadoOpcion"
+              etiquetaCampo="Colaborador"
+              [opciones]="empleados()"
+              [etiqueta]="empleadoLabel"
+              [buscarPor]="buscarPorEmpleado"
               etiquetaVacio="Todos"
-              [ngModel]="filtroEstado()"
-              (ngModelChange)="filtroEstado.set($event)"
-              placeholder="Escriba el estado"
+              [ngModel]="filtroColaborador()"
+              (ngModelChange)="filtroColaborador.set($event)"
+              placeholder="Escriba cédula o nombre"
+              matTooltip="Filtra por colaborador: escriba su cédula, apellido o nombre. «Todos» no filtra por colaborador."
             />
 
             <mat-form-field appearance="outline">
-              <mat-label>Fecha inicio desde</mat-label>
-              <input
-                #inicioDesdeInput
-                matInput
-                [matDatepicker]="pickerInicioDesde"
-                [formControl]="filtroInicioDesdeControl"
-                placeholder="dd/mm/aaaa"
-                (input)="capturarInicioDesdeRaw($event)"
-                (dateChange)="onInicioDesdePickerChange($event.value)"
-                (blur)="syncInicioDesdeFromRaw($event)"
-              />
-              <mat-datepicker-toggle matIconSuffix [for]="pickerInicioDesde"></mat-datepicker-toggle>
-              <mat-datepicker #pickerInicioDesde></mat-datepicker>
+              <mat-label>Estado</mat-label>
+              <mat-select [ngModel]="filtroEstado()" (ngModelChange)="filtroEstado.set($event)">
+                @for (o of estadoOptions; track o.value) {
+                  <mat-option [value]="o.value">{{ o.label }}</mat-option>
+                }
+              </mat-select>
             </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Fecha inicio hasta</mat-label>
+            <mat-form-field
+              appearance="outline"
+              matTooltip="Elija un mes para llenar «Desde» y «Hasta» con su primer y último día. Opcional."
+            >
+              <mat-label>Mes</mat-label>
               <input
-                #inicioHastaInput
                 matInput
-                [matDatepicker]="pickerInicioHasta"
-                [formControl]="filtroInicioHastaControl"
-                placeholder="dd/mm/aaaa"
-                (input)="capturarInicioHastaRaw($event)"
-                (dateChange)="onInicioHastaPickerChange($event.value)"
-                (blur)="syncInicioHastaFromRaw($event)"
+                type="month"
+                [ngModel]="filtroMes()"
+                (ngModelChange)="onMesChange($event)"
               />
-              <mat-datepicker-toggle matIconSuffix [for]="pickerInicioHasta"></mat-datepicker-toggle>
-              <mat-datepicker #pickerInicioHasta></mat-datepicker>
             </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Fecha fin desde</mat-label>
+            <mat-form-field
+              appearance="outline"
+              matTooltip="Trae las solicitudes cuyo rango de vacaciones toca el periodo: también las que empiezan antes del «Desde» y terminan dentro."
+            >
+              <mat-label>Desde</mat-label>
               <input
-                #finDesdeInput
+                #desdeInput
                 matInput
-                [matDatepicker]="pickerFinDesde"
-                [formControl]="filtroFinDesdeControl"
+                [matDatepicker]="pickerDesde"
+                [formControl]="filtroDesdeControl"
                 placeholder="dd/mm/aaaa"
-                (input)="capturarFinDesdeRaw($event)"
-                (dateChange)="onFinDesdePickerChange($event.value)"
-                (blur)="syncFinDesdeFromRaw($event)"
+                (input)="capturarDesdeRaw($event)"
+                (dateChange)="onDesdePickerChange($event.value)"
+                (blur)="syncDesdeFromRaw($event)"
               />
-              <mat-datepicker-toggle matIconSuffix [for]="pickerFinDesde"></mat-datepicker-toggle>
-              <mat-datepicker #pickerFinDesde></mat-datepicker>
+              <mat-datepicker-toggle matIconSuffix [for]="pickerDesde"></mat-datepicker-toggle>
+              <mat-datepicker #pickerDesde></mat-datepicker>
             </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Fecha fin hasta</mat-label>
+            <mat-form-field
+              appearance="outline"
+              matTooltip="Trae las solicitudes cuyo rango de vacaciones toca el periodo: también las que empiezan dentro y terminan después del «Hasta»."
+            >
+              <mat-label>Hasta</mat-label>
               <input
-                #finHastaInput
+                #hastaInput
                 matInput
-                [matDatepicker]="pickerFinHasta"
-                [formControl]="filtroFinHastaControl"
+                [matDatepicker]="pickerHasta"
+                [formControl]="filtroHastaControl"
                 placeholder="dd/mm/aaaa"
-                (input)="capturarFinHastaRaw($event)"
-                (dateChange)="onFinHastaPickerChange($event.value)"
-                (blur)="syncFinHastaFromRaw($event)"
+                (input)="capturarHastaRaw($event)"
+                (dateChange)="onHastaPickerChange($event.value)"
+                (blur)="syncHastaFromRaw($event)"
               />
-              <mat-datepicker-toggle matIconSuffix [for]="pickerFinHasta"></mat-datepicker-toggle>
-              <mat-datepicker #pickerFinHasta></mat-datepicker>
+              <mat-datepicker-toggle matIconSuffix [for]="pickerHasta"></mat-datepicker-toggle>
+              <mat-datepicker #pickerHasta></mat-datepicker>
             </mat-form-field>
 
             <mat-form-field appearance="outline">
@@ -151,11 +129,22 @@
           </div>
 
           <div class="toolbar-actions">
-            <button mat-stroked-button (click)="limpiarFiltros()" [disabled]="loading()">
+            <button
+              mat-stroked-button
+              (click)="limpiarFiltros()"
+              [disabled]="loading()"
+              matTooltip="Borra todos los filtros (estado vuelve a «Todos») y vuelve a buscar"
+            >
               <mat-icon>restart_alt</mat-icon>
               Limpiar
             </button>
-            <button mat-stroked-button color="primary" (click)="buscar()" [disabled]="loading()">
+            <button
+              mat-stroked-button
+              color="primary"
+              (click)="buscar()"
+              [disabled]="loading()"
+              matTooltip="Busca las solicitudes con los filtros elegidos"
+            >
               <mat-icon>search</mat-icon>
               Buscar
             </button>
@@ -165,6 +154,7 @@
               class="btn-gradient"
               (click)="onNuevo()"
               [disabled]="loading()"
+              matTooltip="Registrar una nueva solicitud de vacaciones"
             >
               <mat-icon>add</mat-icon>
               Nueva solicitud
@@ -242,41 +232,63 @@
             <ng-container matColumnDef="acciones">
               <th mat-header-cell *matHeaderCellDef class="acciones">Acciones</th>
               <td mat-cell *matCellDef="let row" class="acciones">
-                <button mat-icon-button color="primary" (click)="onVer(row)">
+                <button
+                  mat-icon-button
+                  color="primary"
+                  (click)="onVer(row)"
+                  matTooltip="Ver la solicitud sin modificarla"
+                  aria-label="Ver la solicitud"
+                >
                   <mat-icon>visibility</mat-icon>
                 </button>
-                <button
-                  mat-icon-button
-                  color="primary"
-                  class="action-btn edit-btn"
-                  (click)="onEditar(row)"
-                >
-                  <mat-icon>edit</mat-icon>
-                </button>
-                <button
-                  mat-icon-button
-                  color="primary"
-                  class="action-btn approve-btn"
-                  (click)="onAprobar(row)"
-                >
-                  <mat-icon>check_circle</mat-icon>
-                </button>
-                <button
-                  mat-icon-button
-                  color="warn"
-                  class="action-btn reject-btn"
-                  (click)="onRechazar(row)"
-                >
-                  <mat-icon>cancel</mat-icon>
-                </button>
-                <button
-                  mat-icon-button
-                  color="accent"
-                  class="action-btn cancel-btn"
-                  (click)="onCancelar(row)"
-                >
-                  <mat-icon>block</mat-icon>
-                </button>
+                @if (isPendiente(row?.estado)) {
+                  <button
+                    mat-icon-button
+                    color="primary"
+                    class="action-btn edit-btn"
+                    (click)="onEditar(row)"
+                    matTooltip="Modificar fechas u observación (solo mientras está Solicitada)"
+                    aria-label="Editar la solicitud"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    color="primary"
+                    class="action-btn approve-btn"
+                    (click)="onAprobar(row)"
+                    matTooltip="Aprobar: descuenta los días del saldo y crea la novedad “Vacaciones pagadas” en el periodo de nómina"
+                    aria-label="Aprobar la solicitud"
+                  >
+                    <mat-icon>check_circle</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    color="warn"
+                    class="action-btn reject-btn"
+                    (click)="onRechazar(row)"
+                    matTooltip="Rechazar la solicitud pendiente: no descuenta días ni crea novedad"
+                    aria-label="Rechazar la solicitud"
+                  >
+                    <mat-icon>cancel</mat-icon>
+                  </button>
+                }
+                @if (canCancelar(row?.estado)) {
+                  <button
+                    mat-icon-button
+                    color="accent"
+                    class="action-btn cancel-btn"
+                    (click)="onCancelar(row)"
+                    [matTooltip]="
+                      esAprobada(row?.estado)
+                        ? 'Anular la aprobación: borra la novedad de vacaciones pagadas, devuelve los días al saldo y deja la solicitud ANULADA (no se puede volver a aprobar; cree una nueva)'
+                        : 'Anular la solicitud pendiente'
+                    "
+                    aria-label="Anular la solicitud"
+                  >
+                    <mat-icon>block</mat-icon>
+                  </button>
+                }
               </td>
             </ng-container>
 
@@ -318,18 +330,17 @@
 
       <mat-card-content>
         <div class="saldo-toolbar">
-          <mat-form-field appearance="outline">
-            <mat-label>Identificacion empleado</mat-label>
-            <input
-              matInput
-              [ngModel]="saldoEmpleadoBusqueda()"
-              (ngModelChange)="saldoEmpleadoBusqueda.set($event)"
-            />
-          </mat-form-field>
-          <button mat-stroked-button color="primary" (click)="buscarSaldoEmpleado()">
-            <mat-icon>search</mat-icon>
-            Buscar
-          </button>
+          <app-inline-autocomplete
+            modo="campo"
+            etiquetaCampo="Colaborador"
+            [opciones]="empleados()"
+            [etiqueta]="empleadoLabel"
+            [buscarPor]="buscarPorEmpleado"
+            [ngModel]="saldoEmpleado()"
+            (ngModelChange)="onSaldoEmpleadoChange($event)"
+            placeholder="Escriba cédula o nombre"
+            matTooltip="Elija un colaborador: su saldo de vacaciones se muestra al instante"
+          />
         </div>
 
         @if (saldoError()) {

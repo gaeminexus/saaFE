@@ -57,36 +57,50 @@ export class VacacionesListComponent implements OnInit {
   private appState = inject(AppStateService);
   private permisosService = inject(PermisosService);
 
-  @ViewChild('inicioDesdeInput', { read: ElementRef }) inicioDesdeInputRef!: ElementRef<HTMLInputElement>;
-  @ViewChild('inicioHastaInput', { read: ElementRef }) inicioHastaInputRef!: ElementRef<HTMLInputElement>;
-  @ViewChild('finDesdeInput', { read: ElementRef }) finDesdeInputRef!: ElementRef<HTMLInputElement>;
-  @ViewChild('finHastaInput', { read: ElementRef }) finHastaInputRef!: ElementRef<HTMLInputElement>;
+  @ViewChild('desdeInput', { read: ElementRef }) desdeInputRef!: ElementRef<HTMLInputElement>;
+  @ViewChild('hastaInput', { read: ElementRef }) hastaInputRef!: ElementRef<HTMLInputElement>;
 
-  private _rawInicioDesde = '';
-  private _rawInicioHasta = '';
-  private _rawFinDesde = '';
-  private _rawFinHasta = '';
+  private _rawDesde = '';
+  private _rawHasta = '';
 
-  filtroIdentificacion = signal<string>('');
-  filtroEmpleadoCodigo = signal<string>('');
-  filtroEstado = signal<string | null>('SOLICITADA');
-  filtroInicioDesdeControl = new UntypedFormControl(null);
-  filtroInicioHastaControl = new UntypedFormControl(null);
-  filtroFinDesdeControl = new UntypedFormControl(null);
-  filtroFinHastaControl = new UntypedFormControl(null);
+  /** Colaborador elegido en el filtro (`empleado.codigo IGUAL`); `null` = todos. */
+  filtroColaborador = signal<Empleado | null>(null);
+  /** Empleados de la empresa para los dos selectores de colaborador (filtro y tarjeta de saldo). */
+  empleados = signal<Empleado[]>([]);
+  /** `TODOS` no agrega criterio. */
+  filtroEstado = signal<string>('TODOS');
+  /** Mes opcional (`yyyy-MM`): llena «Desde» y «Hasta» con su primer y último día. */
+  filtroMes = signal<string>('');
+  /** Periodo: trae las solicitudes cuyo rango (fechaDesde–fechaHasta) toca [Desde, Hasta]. */
+  filtroDesdeControl = new UntypedFormControl(null);
+  filtroHastaControl = new UntypedFormControl(null);
   filtroAnio = signal<string>('');
   filtroAprobador = signal<string>('');
   orderBy = signal<string>('fechaInicio');
   orderDir = signal<'ASC' | 'DESC'>('DESC');
 
   estadoOptions = [
+    { value: 'TODOS', label: 'Todos' },
     { value: 'SOLICITADA', label: 'Solicitada' },
     { value: 'APROBADA', label: 'Aprobada' },
     { value: 'RECHAZADA', label: 'Rechazada' },
     { value: 'ANULADA', label: 'Anulada' },
   ];
-  readonly etiquetaEstadoOpcion = (o: { value: string; label: string }): string => o.label;
-  readonly valorEstadoOpcion = (o: { value: string; label: string }): string => o.value;
+
+  /**
+   * Arrow functions, no métodos: `InlineAutocomplete` las invoca sin `this` (mismo motivo que en `vacaciones-form`).
+   */
+  readonly empleadoLabel = (value: Empleado | null): string => {
+    if (!value) return '';
+    const ident = this.formatIdentificacion(value.identificacion);
+    const nombre = `${value.apellidos ?? ''} ${value.nombres ?? ''}`.replace(/\s+/g, ' ').trim();
+    return `${ident} - ${nombre}`.trim();
+  };
+  readonly buscarPorEmpleado = (e: Empleado): string[] => [
+    e.identificacion != null ? String(e.identificacion) : '',
+    e.apellidos ?? '',
+    e.nombres ?? '',
+  ];
 
   allData = signal<SolicitudVacaciones[]>([]);
   pageSize = signal<number>(10);
@@ -98,7 +112,6 @@ export class VacacionesListComponent implements OnInit {
   });
   totalItems = computed(() => this.allData().length);
 
-  saldoEmpleadoBusqueda = signal<string>('');
   saldoEmpleado = signal<Empleado | null>(null);
   /** Total no caducado de GET /sldv/disponible/{id} — lo que realmente se puede solicitar. */
   saldoDisponibleTotal = signal<number>(0);
@@ -114,10 +127,30 @@ export class VacacionesListComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.cargarEmpleados();
     this.buscar();
   }
 
+  /**
+   * Todos los empleados de la empresa en una sola llamada, para que el selector filtre en el cliente por cédula, apellido o nombre
+   * (`buscarPorEmpleado`), igual que `vacaciones-form`. A diferencia de ese formulario NO se limitan a los activos: un colaborador
+   * que ya salió puede tener solicitudes que hay que poder encontrar.
+   */
+  private cargarEmpleados(): void {
+    this.empleadoService.selectByCriteria(criteriosPorEmpresa('apellidos')).subscribe({
+      next: (rows: Empleado[] | null) => this.empleados.set(this.extractRows(rows)),
+      error: (err) => this.showError(this.extractError(err) || 'Error al cargar los colaboradores'),
+    });
+  }
+
   buscar(): void {
+    const desde = this.toISODateOrEmpty(this.filtroDesdeControl.value);
+    const hasta = this.toISODateOrEmpty(this.filtroHastaControl.value);
+    if (desde && hasta && hasta < desde) {
+      this.showError('La fecha «Hasta» no puede ser anterior a «Desde».');
+      return;
+    }
+
     this.loading.set(true);
     const criterios = this.buildCriteria();
     this.solicitudService.selectByCriteria(criterios).subscribe({
@@ -135,18 +168,14 @@ export class VacacionesListComponent implements OnInit {
   }
 
   limpiarFiltros(): void {
-    this.filtroIdentificacion.set('');
-    this.filtroEmpleadoCodigo.set('');
-    this.filtroEstado.set('SOLICITADA');
-    this.filtroInicioDesdeControl.setValue(null, { emitEvent: false });
-    this.filtroInicioHastaControl.setValue(null, { emitEvent: false });
-    this.filtroFinDesdeControl.setValue(null, { emitEvent: false });
-    this.filtroFinHastaControl.setValue(null, { emitEvent: false });
+    this.filtroColaborador.set(null);
+    this.filtroEstado.set('TODOS');
+    this.filtroMes.set('');
+    this.filtroDesdeControl.setValue(null, { emitEvent: false });
+    this.filtroHastaControl.setValue(null, { emitEvent: false });
     setTimeout(() => {
-      if (this.inicioDesdeInputRef?.nativeElement) this.inicioDesdeInputRef.nativeElement.value = '';
-      if (this.inicioHastaInputRef?.nativeElement) this.inicioHastaInputRef.nativeElement.value = '';
-      if (this.finDesdeInputRef?.nativeElement) this.finDesdeInputRef.nativeElement.value = '';
-      if (this.finHastaInputRef?.nativeElement) this.finHastaInputRef.nativeElement.value = '';
+      if (this.desdeInputRef?.nativeElement) this.desdeInputRef.nativeElement.value = '';
+      if (this.hastaInputRef?.nativeElement) this.hastaInputRef.nativeElement.value = '';
     });
     this.filtroAnio.set('');
     this.filtroAprobador.set('');
@@ -193,45 +222,61 @@ export class VacacionesListComponent implements OnInit {
     };
   }
 
-  private hInicioDesde = this.crearHandlersFecha(
-    () => this.filtroInicioDesdeControl,
-    () => this._rawInicioDesde,
-    (v) => (this._rawInicioDesde = v),
-    () => this.inicioDesdeInputRef,
+  private hDesde = this.crearHandlersFecha(
+    () => this.filtroDesdeControl,
+    () => this._rawDesde,
+    (v) => (this._rawDesde = v),
+    () => this.desdeInputRef,
   );
-  capturarInicioDesdeRaw(event: Event): void { this.hInicioDesde.capturar(event); }
-  syncInicioDesdeFromRaw(event: FocusEvent): void { this.hInicioDesde.sync(event); }
-  onInicioDesdePickerChange(date: Date | null | undefined): void { this.hInicioDesde.onPickerChange(date); }
+  capturarDesdeRaw(event: Event): void { this.hDesde.capturar(event); }
+  syncDesdeFromRaw(event: FocusEvent): void { this.hDesde.sync(event); this.revisarMes(); }
+  onDesdePickerChange(date: Date | null | undefined): void { this.hDesde.onPickerChange(date); this.revisarMes(); }
 
-  private hInicioHasta = this.crearHandlersFecha(
-    () => this.filtroInicioHastaControl,
-    () => this._rawInicioHasta,
-    (v) => (this._rawInicioHasta = v),
-    () => this.inicioHastaInputRef,
+  private hHasta = this.crearHandlersFecha(
+    () => this.filtroHastaControl,
+    () => this._rawHasta,
+    (v) => (this._rawHasta = v),
+    () => this.hastaInputRef,
   );
-  capturarInicioHastaRaw(event: Event): void { this.hInicioHasta.capturar(event); }
-  syncInicioHastaFromRaw(event: FocusEvent): void { this.hInicioHasta.sync(event); }
-  onInicioHastaPickerChange(date: Date | null | undefined): void { this.hInicioHasta.onPickerChange(date); }
+  capturarHastaRaw(event: Event): void { this.hHasta.capturar(event); }
+  syncHastaFromRaw(event: FocusEvent): void { this.hHasta.sync(event); this.revisarMes(); }
+  onHastaPickerChange(date: Date | null | undefined): void { this.hHasta.onPickerChange(date); this.revisarMes(); }
 
-  private hFinDesde = this.crearHandlersFecha(
-    () => this.filtroFinDesdeControl,
-    () => this._rawFinDesde,
-    (v) => (this._rawFinDesde = v),
-    () => this.finDesdeInputRef,
-  );
-  capturarFinDesdeRaw(event: Event): void { this.hFinDesde.capturar(event); }
-  syncFinDesdeFromRaw(event: FocusEvent): void { this.hFinDesde.sync(event); }
-  onFinDesdePickerChange(date: Date | null | undefined): void { this.hFinDesde.onPickerChange(date); }
+  /** Primer y último día del mes `yyyy-MM`; `null` si el texto no es un mes válido. */
+  private rangoDelMes(valor: string): [Date, Date] | null {
+    const m = /^(\d{4})-(\d{2})$/.exec(valor ?? '');
+    if (!m) return null;
+    const anio = Number(m[1]);
+    const mes = Number(m[2]);
+    if (anio < 1900 || mes < 1 || mes > 12) return null;
+    return [new Date(anio, mes - 1, 1), new Date(anio, mes, 0)];
+  }
 
-  private hFinHasta = this.crearHandlersFecha(
-    () => this.filtroFinHastaControl,
-    () => this._rawFinHasta,
-    (v) => (this._rawFinHasta = v),
-    () => this.finHastaInputRef,
-  );
-  capturarFinHastaRaw(event: Event): void { this.hFinHasta.capturar(event); }
-  syncFinHastaFromRaw(event: FocusEvent): void { this.hFinHasta.sync(event); }
-  onFinHastaPickerChange(date: Date | null | undefined): void { this.hFinHasta.onPickerChange(date); }
+  /** Al elegir un mes se llenan «Desde» y «Hasta»; al vaciarlo se retiran las fechas que él había puesto. */
+  onMesChange(valor: string | null): void {
+    const anterior = this.rangoDelMes(this.filtroMes());
+    const nuevo = valor ?? '';
+    this.filtroMes.set(nuevo);
+    const rango = this.rangoDelMes(nuevo);
+    if (rango) {
+      this.hDesde.onPickerChange(rango[0]);
+      this.hHasta.onPickerChange(rango[1]);
+    } else if (anterior) {
+      const igual = (c: UntypedFormControl, d: Date) => this.toISODateOrEmpty(c.value) === this.toISODateOrEmpty(d);
+      if (igual(this.filtroDesdeControl, anterior[0])) this.hDesde.onPickerChange(null);
+      if (igual(this.filtroHastaControl, anterior[1])) this.hHasta.onPickerChange(null);
+    }
+  }
+
+  /** Si el usuario cambia a mano «Desde» o «Hasta» y ya no coinciden con el mes elegido, el mes se suelta. */
+  private revisarMes(): void {
+    const rango = this.rangoDelMes(this.filtroMes());
+    if (!rango) return;
+    const coincide =
+      this.toISODateOrEmpty(this.filtroDesdeControl.value) === this.toISODateOrEmpty(rango[0]) &&
+      this.toISODateOrEmpty(this.filtroHastaControl.value) === this.toISODateOrEmpty(rango[1]);
+    if (!coincide) this.filtroMes.set('');
+  }
 
   onNuevo(): void {
     this.permisosService.ejecutarSiPermitido(
@@ -362,38 +407,16 @@ export class VacacionesListComponent implements OnInit {
     return String(value);
   }
 
-  buscarSaldoEmpleado(): void {
-    const busqueda = this.saldoEmpleadoBusqueda().trim();
-    if (!busqueda) {
-      this.saldoError.set('Ingrese una identificacion para buscar');
-      this.saldoData.set([]);
-      this.saldoEmpleado.set(null);
+  /** Se eligió (o se quitó) el colaborador de la tarjeta de saldo: con uno elegido se carga su saldo, sin él se limpia la tarjeta. */
+  onSaldoEmpleadoChange(empleado: Empleado | null): void {
+    this.saldoEmpleado.set(empleado);
+    this.saldoError.set('');
+    if (empleado?.codigo) {
+      this.loadSaldo(empleado.codigo);
       return;
     }
-
-    this.saldoLoading.set(true);
-    this.saldoError.set('');
-
-    const criterios = this.buildEmpleadoCriteria(busqueda);
-    this.empleadoService.selectByCriteria(criterios).subscribe({
-      next: (rows: Empleado[] | null) => {
-        const items = this.extractRows(rows);
-        const first = items[0] ?? null;
-        this.saldoEmpleado.set(first);
-        if (!first) {
-          this.saldoError.set('No se encontraron empleados');
-          this.saldoData.set([]);
-          this.saldoLoading.set(false);
-          return;
-        }
-        this.loadSaldo(first.codigo);
-      },
-      error: (err) => {
-        this.saldoError.set(this.extractError(err) || 'Error al buscar empleado');
-        this.saldoData.set([]);
-        this.saldoLoading.set(false);
-      },
-    });
+    this.saldoData.set([]);
+    this.saldoDisponibleTotal.set(0);
   }
 
   /** Total disponible (todos los años no caducados, FIFO) + desglose por año ascendente. */
@@ -522,34 +545,23 @@ export class VacacionesListComponent implements OnInit {
   private buildCriteria(): DatosBusqueda[] {
     const criterios: DatosBusqueda[] = [];
 
-    const identificacion = this.normalizeText(this.filtroIdentificacion());
-    if (identificacion) {
-      const db = new DatosBusqueda();
-      db.asignaValorConCampoPadre(
-        TipoDatosBusqueda.STRING,
-        'empleado',
-        'identificacion',
-        identificacion,
-        TipoComandosBusqueda.LIKE,
-      );
-      criterios.push(db);
-    }
-
-    const empleadoCodigo = this.normalizeText(this.filtroEmpleadoCodigo());
-    if (empleadoCodigo) {
+    // Colaborador elegido en el selector: `empleado.codigo IGUAL`. Vacío = todos los colaboradores.
+    const colaborador = this.filtroColaborador();
+    if (colaborador?.codigo) {
       const db = new DatosBusqueda();
       db.asignaValorConCampoPadre(
         TipoDatosBusqueda.LONG,
         'empleado',
         'codigo',
-        empleadoCodigo,
+        String(colaborador.codigo),
         TipoComandosBusqueda.IGUAL,
       );
       criterios.push(db);
     }
 
+    // «Todos» no agrega criterio.
     const estado = this.filtroEstado();
-    if (estado) {
+    if (estado && estado !== 'TODOS') {
       const db = new DatosBusqueda();
       db.asignaUnCampoSinTrunc(
         TipoDatosBusqueda.STRING,
@@ -572,18 +584,20 @@ export class VacacionesListComponent implements OnInit {
       criterios.push(db);
     }
 
-    this.pushDateCriteria(
-      criterios,
-      'fechaDesde',
-      this.toISODateOrEmpty(this.filtroInicioDesdeControl.value),
-      this.toISODateOrEmpty(this.filtroInicioHastaControl.value),
-    );
-    this.pushDateCriteria(
-      criterios,
-      'fechaHasta',
-      this.toISODateOrEmpty(this.filtroFinDesdeControl.value),
-      this.toISODateOrEmpty(this.filtroFinHastaControl.value),
-    );
+    // Periodo: las solicitudes cuyo rango TOCA [desde, hasta] (una del 28-nov al 3-dic sale en diciembre).
+    // Con los dos: fechaDesde <= hasta Y fechaHasta >= desde; con uno solo, la mitad que corresponda.
+    const desde = this.toISODateOrEmpty(this.filtroDesdeControl.value);
+    const hasta = this.toISODateOrEmpty(this.filtroHastaControl.value);
+    if (desde) {
+      const db = new DatosBusqueda();
+      db.asignaUnCampoSinTrunc(TipoDatosBusqueda.DATE, 'fechaHasta', desde, TipoComandosBusqueda.MAYOR_IGUAL);
+      criterios.push(db);
+    }
+    if (hasta) {
+      const db = new DatosBusqueda();
+      db.asignaUnCampoSinTrunc(TipoDatosBusqueda.DATE, 'fechaDesde', hasta, TipoComandosBusqueda.MENOR_IGUAL);
+      criterios.push(db);
+    }
 
     const anio = Number(this.filtroAnio());
     if (Number.isFinite(anio) && anio > 1900) {
@@ -608,66 +622,6 @@ export class VacacionesListComponent implements OnInit {
     criterios.push(order);
 
     return criterios;
-  }
-
-  private buildEmpleadoCriteria(busqueda: string): DatosBusqueda[] {
-    // RHH.MPLD lleva PJRQCDGO desde el script 05: la búsqueda se acota a la empresa activa
-    const criterios: DatosBusqueda[] = criteriosPorEmpresa();
-    const texto = this.normalizeText(busqueda);
-    if (texto) {
-      const db = new DatosBusqueda();
-      db.asignaUnCampoSinTrunc(
-        TipoDatosBusqueda.STRING,
-        'identificacion',
-        texto,
-        TipoComandosBusqueda.LIKE,
-      );
-      criterios.push(db);
-    }
-
-    const order = new DatosBusqueda();
-    order.orderBy('apellidos');
-    order.setTipoOrden(DatosBusqueda.ORDER_ASC);
-    criterios.push(order);
-
-    return criterios;
-  }
-
-  private pushDateCriteria(
-    criterios: DatosBusqueda[],
-    field: string,
-    desde: string,
-    hasta: string,
-  ): void {
-    if (desde && hasta) {
-      const db = new DatosBusqueda();
-      db.asignaUnCampoConBetween(
-        field,
-        TipoDatosBusqueda.DATE,
-        desde,
-        TipoComandosBusqueda.BETWEEN,
-        hasta,
-      );
-      criterios.push(db);
-    } else if (desde) {
-      const db = new DatosBusqueda();
-      db.asignaUnCampoSinTrunc(
-        TipoDatosBusqueda.DATE,
-        field,
-        desde,
-        TipoComandosBusqueda.MAYOR_IGUAL,
-      );
-      criterios.push(db);
-    } else if (hasta) {
-      const db = new DatosBusqueda();
-      db.asignaUnCampoSinTrunc(
-        TipoDatosBusqueda.DATE,
-        field,
-        hasta,
-        TipoComandosBusqueda.MENOR_IGUAL,
-      );
-      criterios.push(db);
-    }
   }
 
   private toISODateOrEmpty(date: Date | null): string {
@@ -741,13 +695,19 @@ export class VacacionesListComponent implements OnInit {
     }
   }
 
-  private isPendiente(value?: string | null): boolean {
+  /** Editar, aprobar y rechazar solo aplican a una solicitud SOLICITADA (las mismas reglas de `onEditar`/`onAprobar`/`onRechazar`). */
+  isPendiente(value?: string | null): boolean {
     return (value ?? '').toString().toUpperCase() === 'SOLICITADA';
   }
 
-  private canCancelar(value?: string | null): boolean {
+  /** Cancelar/anular aplica a una SOLICITADA o a una APROBADA. */
+  canCancelar(value?: string | null): boolean {
     const normalized = (value ?? '').toString().toUpperCase();
     return normalized === 'SOLICITADA' || normalized === 'APROBADA';
+  }
+
+  esAprobada(value?: string | null): boolean {
+    return (value ?? '').toString().toUpperCase() === 'APROBADA';
   }
 
   private normalizeText(value: string | null | undefined): string {

@@ -619,7 +619,31 @@ export class NovedadesNominaComponent implements OnInit {
     });
   }
 
+  /**
+   * Número de la solicitud de vacaciones que creó esta línea, o `null` si no la creó una. Las crea la aprobación de una solicitud
+   * (concepto «Vacaciones pagadas», descripción «Solicitud de vacaciones #N»). Borrarlas aquí no devuelve los días al saldo y después
+   * la solicitud ya no se podría anular: se corrigen anulando la aprobación en Gestión → Vacaciones.
+   */
+  solicitudDeVacaciones(fila: NovedadNomina): number | null {
+    const concepto = this.nombreConcepto(fila)
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .trim()
+      .toLowerCase();
+    if (concepto !== 'vacaciones pagadas') return null;
+    const m = /^Solicitud de vacaciones #(\d+)/i.exec((fila.descripcion ?? '').trim());
+    return m ? Number(m[1]) : null;
+  }
+
+  textoEliminar(fila: NovedadNomina): string {
+    const solicitud = this.solicitudDeVacaciones(fila);
+    return solicitud
+      ? `Esta novedad la creó la solicitud de vacaciones #${solicitud}. Para corregirla, anule la aprobación en Gestión → Vacaciones`
+      : 'Eliminar';
+  }
+
   eliminarFila(fila: NovedadNomina): void {
+    if (this.solicitudDeVacaciones(fila)) return;
     this.novedadNominaService.delete(fila.codigo).subscribe({
       next: () => {
         this.novedades.set(this.novedades().filter((n) => n.codigo !== fila.codigo));

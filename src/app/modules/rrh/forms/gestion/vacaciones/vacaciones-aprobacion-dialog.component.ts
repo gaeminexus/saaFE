@@ -42,7 +42,12 @@ export class VacacionesAprobacionDialogComponent {
   titulo(): string {
     if (this.data.action === 'approve') return 'Aprobar solicitud';
     if (this.data.action === 'reject') return 'Rechazar solicitud';
-    return 'Cancelar solicitud';
+    return this.esAnulacionDeAprobada() ? 'Anular aprobación' : 'Cancelar solicitud';
+  }
+
+  /** Cancelar una solicitud APROBADA deshace la aprobación (novedad y saldo), no solo la cancela. */
+  private esAnulacionDeAprobada(): boolean {
+    return this.data.action === 'cancel' && (this.data.item?.estado ?? '').toString().toUpperCase() === 'APROBADA';
   }
 
   descripcion(): string {
@@ -52,6 +57,8 @@ export class VacacionesAprobacionDialogComponent {
     if (this.data.action === 'reject') {
       return 'La solicitud sera rechazada con observacion.';
     }
-    return 'La solicitud sera cancelada.';
+    return this.esAnulacionDeAprobada()
+      ? 'Se borrara la novedad de vacaciones pagadas, se devolveran los dias al saldo y la solicitud quedara ANULADA.'
+      : 'La solicitud sera cancelada.';
   }
 }

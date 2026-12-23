@@ -255,14 +255,17 @@
                     <span class="pill" [class.pill-ok]="entra(fila)">{{ calculoLabel(fila) }}</span>
                   </td>
                   <td class="col-acciones">
-                    <button
-                      mat-icon-button
-                      type="button"
-                      (click)="eliminarFila(fila); $event.stopPropagation()"
-                      matTooltip="Eliminar"
-                    >
-                      <mat-icon>delete_outline</mat-icon>
-                    </button>
+                    <!-- El tooltip va en el span: un botón deshabilitado no recibe el ratón y no lo mostraría. -->
+                    <span class="envoltura-eliminar" [matTooltip]="textoEliminar(fila)">
+                      <button
+                        mat-icon-button
+                        type="button"
+                        [disabled]="!!solicitudDeVacaciones(fila)"
+                        (click)="eliminarFila(fila); $event.stopPropagation()"
+                      >
+                        <mat-icon>delete_outline</mat-icon>
+                      </button>
+                    </span>
                   </td>
                 </tr>
               }
