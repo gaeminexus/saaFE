@@ -78,3 +78,18 @@ punto 6, `rrh/forms/procesos/novedades-nomina/novedades-nomina.component.{ts,htm
   - elegir «Todos» → el texto se ve;
   - pasar el mouse por cada botón → sale el texto;
   - una solicitud Aprobada no muestra Aprobar, Rechazar ni Editar.
+
+## Agregado (2026-12-23, tarde) — Novedades: las anuladas no se ofrecen para aprobar
+
+**Caso.** Al anular la aprobación de las solicitudes #83 y #84, sus novedades quedaron con `estado = 0` y
+`aprobada = 'N'`, como debe ser. Pero `novedades-nomina.component.ts` l.~182 arma «Por aprobar» con
+`aprobada !== 'S'`, **sin mirar el estado**. Por eso las ofrece para aprobar. El backend las rechaza («No se
+pudieron aprobar las novedades seleccionadas»), y el usuario cree que algo anda mal.
+
+7. **FRONTEND, `novedades-nomina.component.{ts,html}`:**
+   - `pendientesAprobar` = `aprobada !== 'S'` **y** `estado` activo (`ESTADO_ACTIVO`, la constante que ya usa el
+     componente). Las anuladas no entran en «Por aprobar» ni en «Seleccionar todas las pendientes».
+   - En Captura, la etiqueta de la columna «Entra» para una fila con `estado` distinto de activo dice **«No ·
+     anulada»**, en vez de «No · sin aprobar».
+   - La fila anulada no se puede editar ni borrar. Tooltip: «Novedad anulada: no entra en el rol».
+   - Revisar que «Entra» (l.~58) ya excluye las inactivas. Hoy lo hace.
