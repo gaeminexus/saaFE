@@ -89,3 +89,35 @@ ORDER BY r.FECHA, r.NUMERO;
 (`notas-debito.component.ts` l.~262 y l.~302). Esa pantalla graba en `subtotal` **solo la base gravada** y en
 `subcero` la base 0. La suma es el total sin impuestos y el asiento es **correcto**. Ni la carga de XML ni la
 histórica escriben la ND de cxc.
+
+## Resultado de R1 (2026-12-29) y consulta corregida R2
+
+El usuario corrió R1 y salieron 6 filas, de 2025-06 a 2026-06. **Ninguna está inflada.** En las seis,
+`DOCRESTSINIMPUESTOS` es igual al `SUBTOTAL` del documento de compra. La suma `subtotal + subcero` entró en la pantalla
+con el commit `1d2b5dc5` del **2026-08-04**, y las seis retenciones son anteriores. **R1 da falsos positivos:**
+supone que toda retención con base 0 salió inflada, y eso solo vale desde esa fecha.
+
+R2 compara contra el documento de compra. Una fila de R2 es una retención cuya base de renta **no** es el subtotal del
+documento:
+
+```sql
+-- R2) Retenciones de renta (factura o nota de venta) cuya base no es el subtotal del documento de compra (solo lectura)
+SELECT r.ID AS id_retencion, r.NUMERO AS retencion, r.FECHA, r.ESTADO, t.TTLRIDNT AS proveedor_ident,
+       d.TIPODOCRETEN, d.NUMDOCRETEN, d.CODRETENCION, d.PORCENTAJERETEN,
+       f.SUBTOTAL AS subtotal_documento, f.SUBCERO AS base_cero_documento,
+       d.BASEIMPONIBLE, d.VALORRETEN,
+       ROUND(f.SUBTOTAL * d.PORCENTAJERETEN / 100, 2)                 AS valor_correcto,
+       ROUND(d.VALORRETEN - f.SUBTOTAL * d.PORCENTAJERETEN / 100, 2)  AS retenido_de_mas
+FROM CBR.DRV2 d
+JOIN CBR.RTV2 r ON r.ID = d.RETENCIONV2
+LEFT JOIN TSR.TTLR t ON t.TTLRCDGO = r.PROVEEDOR
+JOIN PGS.FCTC f ON f.TITULAR = r.PROVEEDOR AND f.NUMERO = d.NUMDOCRETEN AND f.TIPOCOMPROBANTE = d.TIPODOCRETEN
+WHERE d.CODIMPUESTO = '1'
+  AND d.TIPODOCRETEN IN ('01', '02')
+  AND r.FECHA >= DATE '2026-08-01'
+  AND ABS(d.BASEIMPONIBLE - f.SUBTOTAL) >= 0.01
+ORDER BY r.FECHA, r.NUMERO;
+```
+
+Una retención con dos códigos de renta para el mismo documento (la base repartida) también sale en R2, sin que sea un
+error. Esos casos se miran a mano.
