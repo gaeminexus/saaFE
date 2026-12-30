@@ -310,7 +310,11 @@ export class Retencionesv2Component implements OnInit {
       this.fechaEmiDocV2InputRef.nativeElement.value =
         this.funcionesDatosS.formatoFecha(fechaDoc, FuncionesDatosService.SOLO_FECHA) || '';
     }
-    // FacturaCompra: subtotal = base IVA gravado, subcero = base IVA cero
+    // `subtotal` NO significa lo mismo en todos los documentos:
+    //  - 01 factura, 02 nota de venta, 04 NC y 05 ND de compra: `subtotal` es el total sin impuestos,
+    //    que YA incluye la base 0 (`subcero` es solo una parte de él).
+    //  - 03 liquidación de compra emitida (LiquidacionEmitir, CBR.LQCS): `subtotal` es solo la base
+    //    gravada y la base 0 va aparte en `subcero`.
     const fac = doc as FacturaCompra;
     const subtotal = Number(fac.subtotal || 0);
     const subcero  = Number(fac.subcero  || 0);
@@ -318,7 +322,10 @@ export class Retencionesv2Component implements OnInit {
     const total    = Number(fac.total    || 0);
     const pIVA     = Number(fac.pIVA     || 0);
     this.docResIVACero       = this.rd(subcero);
-    this.docResTSinImpuestos = this.rd(subtotal + subcero);  // Total sin impuestos = base gravada + base cero
+    // El tipo se toma de `idDocumento.codigo`: el selector devuelve un objeto sin discriminador propio,
+    // y cambiar el tipo limpia el documento elegido (onCambioTipoDocRetenido), así que no se desfasan.
+    const esLiquidacion = this.idDocumento?.codigo === '03';
+    this.docResTSinImpuestos = this.rd(esLiquidacion ? subtotal + subcero : subtotal);
     this.docResPorIVA        = this.rd(pIVA);
     this.docResTotalIVA      = this.rd(vIVA);
     this.docResTotal         = this.rd(total);
@@ -389,7 +396,8 @@ export class Retencionesv2Component implements OnInit {
     if (this.docResTSinImpuestos <= 0 && this.docResTotal <= 0) return; // sin documento
     const cod = this.idImpuesto.codigo;
     if (cod === '1') {
-      // Renta: base = total sin impuestos (subcero + subtotal)
+      // Renta: base = total sin impuestos del documento (ya calculado en onSelectDocumentoRetenido:
+      // `subtotal` en 01/02/04/05, que incluye la base 0; `subtotal + subcero` en la liquidación 03)
       this.txtBaseImponible = this.rd(this.docResTSinImpuestos);
     } else if (cod === '2') {
       // IVA: base = valor total del IVA del documento
