@@ -15,7 +15,16 @@ Pantallas: `crd/forms/archivos-petro/carga/detalle-consulta-carga` y `crd/dialog
 GET /SaaBE/rest/dssb/estimacion/{idCarga}/{idEntidad}
 ```
 
+```
+GET /SaaBE/rest/dssb/estimacion/{idCarga}/{idEntidad}?tipoDestino=3
+```
+
 - `idEntidad` es el `codigo` de la entidad del partícipe, el mismo que va en `entidad.codigo` del `POST /dssb`.
+- **`tipoDestino`, opcional (1, 2 o 3)** (agregado el 2026-12-31). Estima **como si** ese fuera el destino del
+  partícipe, sin registrarlo. Así el diálogo muestra cuánto se devolvería **mientras el operador elige** y antes de
+  guardar.
+  - Sin el parámetro, se usa el destino activo registrado.
+  - Con un valor distinto de 1, 2 o 3 responde 400 con `{mensaje}`.
 - Es **solo lectura**: no graba mora, estados ni nada. Se puede llamar las veces que haga falta.
 - Calcula con la misma regla que usa el proceso. Sobrante = lo recibido en la fila (con el HS en PH/PP) menos lo
   exigible al corte, que es el último día del mes de afectación: atrasos, mora al corte y cuota del mes. Con varios
@@ -49,7 +58,8 @@ GET /SaaBE/rest/dssb/estimacion/{idCarga}/{idEntidad}
 
 | Campo | Tipo | Nota |
 |---|---|---|
-| `tipoDestino` | `1 \| 2 \| 3 \| null` | El destino **activo** del partícipe en la carga; `null` si no tiene |
+| `tipoDestino` | `1 \| 2 \| 3 \| null` | El destino con que **se estimó**: el del parámetro si vino; si no, el activo. `null` si no hay ninguno de los dos |
+| `tipoDestinoRegistrado` | `1 \| 2 \| 3 \| null` | El destino **activo** registrado en la carga, venga o no el parámetro; `null` si no tiene |
 | `corte` | `"yyyy-MM-dd"` (texto) | Último día del mes de afectación |
 | `recibido`, `exigible`, `sobrante` | número, 2 decimales | Suma de las filas |
 | `filas[].producto` | texto | Código Petro de la fila (PH, PP, PQ, PE…). **Las filas AH no aparecen** (ver avisos) |
@@ -68,13 +78,14 @@ GET /SaaBE/rest/dssb/estimacion/{idCarga}/{idEntidad}
 - no hay cuota pendiente en los préstamos activos;
 - el HS de la fila no tiene seguro en la cuota: iría entero al destino;
 - las filas de aportes (AH) no entran en la estimación;
-- el partícipe no tiene destino registrado;
+- el partícipe no tiene destino registrado (solo sin el parámetro `tipoDestino`);
 - el partícipe no tiene filas de préstamo en la carga.
 
 ### Errores
 
 | HTTP | Cuándo | Cuerpo |
 |---|---|---|
+| 400 | `tipoDestino` fuera de 1, 2 o 3 | `{"mensaje": "..."}` |
 | 404 | No existe la carga o la entidad | `{"mensaje": "No existe la carga X o el partícipe Y."}` |
 | 500 | La carga no tiene mes/año de afectación, o cualquier otro error | `{"mensaje": "Error al estimar el sobrante del destino: ..."}` |
 
