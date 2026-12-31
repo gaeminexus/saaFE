@@ -30,10 +30,15 @@
             @case (DESTINO.DEVOLUCION) { Devolución al partícipe }
           }
         </p>
-        <p><strong>Aplicado a aportes:</strong> {{ (d.valorAplicadoAportes ?? 0) | number : '1.2-2' }}</p>
-        <p><strong>Aplicado a préstamos:</strong> {{ (d.valorAplicadoPrestamos ?? 0) | number : '1.2-2' }}</p>
-        @if (d.idPagoProgramado) {
-          <p><strong>Pago programado de Tesorería:</strong> {{ d.idPagoProgramado }}</p>
+        @if (d.tipoDestino === DESTINO.DEVOLUCION) {
+          <p><strong>Devuelto al partícipe:</strong> {{ totalDevuelto | number : '1.2-2' }}</p>
+          <p><strong>Orden de pago:</strong> {{ d.idPagoProgramado ?? 'pendiente' }}</p>
+        } @else {
+          <p><strong>Aplicado a aportes:</strong> {{ (d.valorAplicadoAportes ?? 0) | number : '1.2-2' }}</p>
+          <p><strong>Aplicado a préstamos:</strong> {{ (d.valorAplicadoPrestamos ?? 0) | number : '1.2-2' }}</p>
+          @if (d.idPagoProgramado) {
+            <p><strong>Pago programado de Tesorería:</strong> {{ d.idPagoProgramado }}</p>
+          }
         }
         @if (d.observacion) {
           <p><strong>Observación:</strong> {{ d.observacion }}</p>
@@ -43,7 +48,7 @@
       <p class="sin-destino">Este partícipe no tenía destino elegido en esta carga.</p>
     }
   } @else {
-    <mat-radio-group class="opciones" [(ngModel)]="tipoDestino">
+    <mat-radio-group class="opciones" [ngModel]="tipoDestino" (ngModelChange)="alElegirDestino($event)">
       <mat-radio-button [value]="DESTINO.SIGUIENTE_CUOTA">Siguiente cuota</mat-radio-button>
       @if (tipoDestino === DESTINO.SIGUIENTE_CUOTA) {
         <mat-form-field appearance="outline" class="campo">
@@ -75,6 +80,64 @@
         <p class="nota">Se lleva a la cuenta de devolución al partícipe y se genera un pago programado en Tesorería.</p>
       }
     </mat-radio-group>
+
+    <!-- Estimación informativa: no bloquea el guardado -->
+    @if (cargandoEstimacion()) {
+      <div class="cargando"><mat-spinner diameter="20"></mat-spinner><span>Estimando el sobrante…</span></div>
+    }
+    @if (errorEstimacion()) {
+      <div class="aviso aviso-error">
+        <mat-icon>error</mat-icon>
+        <span>{{ errorEstimacion() }}</span>
+      </div>
+    }
+    @if (estimacion(); as e) {
+      <div class="estimacion" [class.recalculando]="cargandoEstimacion()">
+        <p class="estimacion-titulo"><strong>Estimación al {{ e.corte }}</strong></p>
+        <p><span>Recibido:</span> {{ e.recibido | number : '1.2-2' }}</p>
+        <p><span>Exigible:</span> {{ e.exigible | number : '1.2-2' }}</p>
+        <p class="estimacion-sobrante"><strong>{{ rotuloSobrante }}:</strong> {{ e.sobrante | number : '1.2-2' }}</p>
+
+        @if (e.filas.length) {
+          <details class="estimacion-detalle">
+            <summary>Detalle por fila y préstamo</summary>
+            <table>
+              <thead>
+                <tr><th>Producto</th><th>Préstamo</th><th>Exigible</th><th>Al préstamo</th></tr>
+              </thead>
+              <tbody>
+                @for (f of e.filas; track $index) {
+                  @if (f.prestamos.length) {
+                    @for (p of f.prestamos; track p.idPrestamo; let i = $index) {
+                      <tr>
+                        <td>{{ i === 0 ? f.producto + (f.incluyeHs ? ' (con HS)' : '') : '' }}</td>
+                        <td>{{ p.idPrestamo }}</td>
+                        <td class="num">{{ p.exigible | number : '1.2-2' }}</td>
+                        <td class="num">{{ p.alPrestamo | number : '1.2-2' }}</td>
+                      </tr>
+                    }
+                  } @else {
+                    <tr>
+                      <td>{{ f.producto + (f.incluyeHs ? ' (con HS)' : '') }}</td>
+                      <td colspan="3">Sin préstamo con cuota pendiente</td>
+                    </tr>
+                  }
+                  <tr class="fila-sobrante">
+                    <td colspan="3">Sobrante de la fila {{ f.producto }} (recibido {{ f.recibido | number : '1.2-2' }})</td>
+                    <td class="num">{{ f.sobrante | number : '1.2-2' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </details>
+        }
+
+        @for (a of e.avisos; track $index) {
+          <div class="aviso aviso-info"><mat-icon>info</mat-icon><span>{{ a }}</span></div>
+        }
+        <p class="nota-estimado">Estimado; el valor final se fija al procesar.</p>
+      </div>
+    }
 
     <mat-form-field appearance="outline" class="campo campo-completo">
       <mat-label>Observación (opcional)</mat-label>

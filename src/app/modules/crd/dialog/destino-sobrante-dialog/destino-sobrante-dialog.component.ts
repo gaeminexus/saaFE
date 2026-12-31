@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, Inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, Inject, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { Subject, catchError, of, switchMap, tap } from 'rxjs';
 
 import { DatosBusqueda } from '../../../../shared/model/datos-busqueda/datos-busqueda';
 import { TipoComandosBusqueda } from '../../../../shared/model/datos-busqueda/tipo-comandos-busqueda';
@@ -16,6 +18,7 @@ import {
   TIPO_APORTE_CESANTIA,
   TIPO_APORTE_JUBILACION,
 } from '../../model/destino-sobrante';
+import { EstimacionDestinoSobrante } from '../../model/estimacion-destino-sobrante';
 import { EstadoPrestamoOperativo } from '../../model/pagos/catalogos-pago';
 import { Prestamo } from '../../model/prestamo';
 import { DescuentoIndebidoService } from '../../service/descuento-indebido.service';
@@ -64,6 +67,14 @@ export class DestinoSobranteDialogComponent implements OnInit {
   guardando = signal(false);
   errorContexto = signal('');
 
+  /** Estimación informativa del sobrante (no bloquea el guardado). */
+  estimacion = signal<EstimacionDestinoSobrante | null>(null);
+  cargandoEstimacion = signal(false);
+  errorEstimacion = signal('');
+  /** Cada emisión pide una estimación; switchMap descarta la que esté en curso. El valor es el destino elegido o null. */
+  private readonly pedirEstimacion = new Subject<number | null>();
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor(
     @Inject(MAT_DIALOG_DATA) public data: DestinoSobranteDialogData,
     private dialogRef: MatDialogRef<DestinoSobranteDialogComponent, DestinoSobranteDialogResult>,
@@ -75,6 +86,27 @@ export class DestinoSobranteDialogComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.pedirEstimacion
+      .pipe(
+        tap(() => {
+          this.cargandoEstimacion.set(true);
+          this.errorEstimacion.set('');
+        }),
+        switchMap((tipo) =>
+          this.destinoService.estimacion(this.data.idCarga, this.entidadCodigo as number, tipo ?? undefined).pipe(
+            catchError((error) => {
+              this.errorEstimacion.set(mensajeDeError(error, 'No se pudo calcular la estimación del sobrante'));
+              return of(null);
+            }),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((est) => {
+        this.estimacion.set(est);
+        this.cargandoEstimacion.set(false);
+      });
+
     const actual = this.data.destinoActual;
     if (actual) {
       this.tipoDestino = actual.tipoDestino;
@@ -138,6 +170,7 @@ export class DestinoSobranteDialogComponent implements OnInit {
 
   private cargarPrestamos(entidad: number): void {
     this.filtrarTiposAporte(entidad);
+    this.solicitarEstimacion();
     const dbEntidad = new DatosBusqueda();
     dbEntidad.asignaValorConCampoPadre(
       TipoDatosBusqueda.LONG,
@@ -166,6 +199,38 @@ export class DestinoSobranteDialogComponent implements OnInit {
         this.cargandoContexto.set(false);
       },
     });
+  }
+
+  /** Cambio del radio: se re-estima con el destino elegido. */
+  alElegirDestino(tipo: number | null): void {
+    this.tipoDestino = tipo;
+    this.solicitarEstimacion();
+  }
+
+  private solicitarEstimacion(): void {
+    if (this.esSoloLectura || !this.entidadCodigo) return;
+    this.pedirEstimacion.next(this.tipoDestino);
+  }
+
+  /** Rótulo del sobrante según el destino elegido (si no hay, el con que se estimó). */
+  get rotuloSobrante(): string {
+    const tipo = this.tipoDestino ?? this.estimacion()?.tipoDestino ?? null;
+    switch (tipo) {
+      case DESTINO_SOBRANTE.DEVOLUCION:
+        return 'Se devolvería';
+      case DESTINO_SOBRANTE.APORTE:
+        return 'Iría al aporte';
+      case DESTINO_SOBRANTE.SIGUIENTE_CUOTA:
+        return 'Va a la siguiente cuota (no hay devolución)';
+      default:
+        return 'Sobrante';
+    }
+  }
+
+  /** Lo devuelto al partícipe (carga procesada): aportes + préstamos, con null como 0. */
+  get totalDevuelto(): number {
+    const d = this.data.destinoActual;
+    return (d?.valorAplicadoAportes ?? 0) + (d?.valorAplicadoPrestamos ?? 0);
   }
 
   etiquetaPrestamo(p: Prestamo): string {
